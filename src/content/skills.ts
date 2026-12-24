@@ -68,8 +68,13 @@ const list: SkillSpec[] = [
     cooldown: 5,
     cast: 8,
     total: 26,
-    text: 'Hook a foe from afar and drag them to you.',
-    upgrades: ['+25% damage', 'Hook burns', 'Longer reach', 'Hook goes through foes'],
+    text: 'Hook a foe from afar and drag them to you, even through a shield.',
+    upgrades: [
+      '+25% damage',
+      'Hook burns',
+      'Longer reach',
+      'Faster and stronger, goes through foes',
+    ],
   },
   {
     id: 'eruption',
@@ -85,11 +90,11 @@ const list: SkillSpec[] = [
     id: 'bloodpact',
     faction: 'hell',
     name: 'Blood Pact',
-    cooldown: 11,
+    cooldown: 10,
     cast: 6,
     total: 13,
-    text: 'For 5s: +25% damage, +15% speed, 8% lifesteal.',
-    upgrades: ['Lasts 6s', '+35% damage', 'Lasts 7s', '+45% damage'],
+    text: 'Burst with blood. For 5s: +25% damage, +15% speed, 8% lifesteal. Weapon hits prolong it.',
+    upgrades: ['Lasts 6s', '+35% damage', 'Lasts 7s', '+50% damage'],
   },
   {
     id: 'lance',
@@ -119,7 +124,7 @@ const list: SkillSpec[] = [
     cast: 12,
     total: 30,
     text: 'A column of light falls on the nearest foe.',
-    upgrades: ['+25% damage', 'Two columns', '+25% damage', 'Four columns'],
+    upgrades: ['+25% damage', 'Two columns', '+25% damage', 'Three columns'],
   },
   {
     id: 'halo',
@@ -139,7 +144,7 @@ const list: SkillSpec[] = [
     cast: 4,
     total: 16,
     text: 'For 2s, block hits and send shots back. Bursts when it ends.',
-    upgrades: ['+40% burst damage', 'Lasts 2.6s', '+40% burst damage', 'Lasts 3.2s, bigger burst'],
+    upgrades: ['+40% burst damage', 'Lasts 2.6s', '+40% burst damage', 'Lasts 2.8s, bigger burst'],
   },
   {
     id: 'sanctuary',
@@ -148,7 +153,7 @@ const list: SkillSpec[] = [
     cooldown: 11,
     cast: 10,
     total: 26,
-    text: 'Push foes away and bless the ground for 4s. It heals you and sears foes.',
+    text: 'Push foes away and bless the ground for 4s. It heals you, mends your shield and sears foes.',
     upgrades: ['+30% healing', 'Wider circle', 'Lasts 5s', '+60% healing and damage'],
   },
 ];

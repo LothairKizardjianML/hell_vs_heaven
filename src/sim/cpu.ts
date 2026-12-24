@@ -1,5 +1,5 @@
 import type { Fighter } from './entities';
-import { reachOf } from './fighter';
+import { canRise, reachOf } from './fighter';
 import type { Difficulty } from './run';
 import { STAGE_FLOOR } from '../content/stages';
 import { TILE } from './tilemap';
@@ -13,17 +13,21 @@ interface Skill {
   react: number;
   /** Chance to dodge a swing it notices. */
   dodge: number;
+  /** Share of those dodges made with the shield. */
+  shield: number;
   /** Chance to attack when in range. */
   attack: number;
   /** Chance to chase a launched foe off the stage. */
   chase: number;
   heavy: number;
+  /** Extra attack chance as Heaven, whose air moves a slow player hardly uses. */
+  zeal: number;
 }
 
 const LEVELS: Record<Difficulty, Skill> = {
-  easy: { react: 22, dodge: 0.12, attack: 0.4, chase: 0, heavy: 0.2 },
-  normal: { react: 12, dodge: 0.32, attack: 0.65, chase: 0.25, heavy: 0.3 },
-  hard: { react: 6, dodge: 0.58, attack: 0.85, chase: 0.6, heavy: 0.36 },
+  easy: { react: 22, dodge: 0.12, shield: 0.5, attack: 0.4, chase: 0, heavy: 0.2, zeal: 0.04 },
+  normal: { react: 12, dodge: 0.32, shield: 0.55, attack: 0.65, chase: 0.25, heavy: 0.3, zeal: 0 },
+  hard: { react: 6, dodge: 0.58, shield: 0.6, attack: 0.85, chase: 0.6, heavy: 0.36, zeal: 0 },
 };
 
 /** Plays the arena by pressing the same buttons a person would. */
@@ -32,6 +36,8 @@ export class CpuBrain {
   private tap = 0;
   private wait = 0;
   private charge = 0;
+  /** Frames left to keep the shield up. */
+  private guard = 0;
   private beat = 0;
   private chasing = false;
 
@@ -52,6 +58,13 @@ export class CpuBrain {
     if (this.charge > 0) {
       this.charge--;
       return B.Heavy | (this.hold & (B.Left | B.Right | B.Up));
+    }
+
+    if (me.state === 'dizzy') return this.pulse(B.Attack);
+    if (this.guard > 0) {
+      this.guard--;
+      if (me.grounded && me.shield > 5) return B.Block;
+      this.guard = 0;
     }
 
     const left = Math.min(...w.ledges.map((l) => l.x));
@@ -105,6 +118,7 @@ export class CpuBrain {
       (s, i) => s && (s.id === 'ascend' || s.id === 'rush') && me.cd[i] <= 0,
     );
     if (climb >= 0) return out | B.Up | this.pulse(climb === 0 ? B.Skill1 : B.Skill2);
+    if (canRise(me)) return out | B.Up | this.pulse(B.Heavy);
     if (me.dashesLeft > 0 && me.dashCd <= 0) return out | B.Up | this.pulse(B.Dash);
     return out | (me.faction === 'heaven' ? B.Jump : 0);
   }
@@ -144,10 +158,21 @@ export class CpuBrain {
         Math.abs(s.y - me.y + 13) < 34 &&
         Math.sign(s.vx) === Math.sign(me.x - s.x),
     );
-    if ((swing || shot) && rng.chance(skill.dodge)) {
+    if (swing || shot) {
+      // Aegis is one button, so even a slow player gets it up in time now and then.
       const aegis = me.build.skills.findIndex((s, i) => s?.id === 'aegis' && me.cd[i] <= 0);
-      if (aegis >= 0) this.tap = aegis === 0 ? B.Skill1 : B.Skill2;
-      else if (me.dashCd <= 0) {
+      if (aegis >= 0 && rng.chance(0.3 + 0.5 * skill.dodge)) {
+        this.tap = aegis === 0 ? B.Skill1 : B.Skill2;
+        return;
+      }
+    }
+    if ((swing || shot) && rng.chance(skill.dodge)) {
+      if (me.grounded && me.shield > 12 && rng.chance(skill.shield)) {
+        this.guard = 12 + rng.int(0, 10);
+        this.hold = 0;
+        this.wait = 0;
+        this.tap = B.Block;
+      } else if (me.dashCd <= 0) {
         const back = rng.chance(0.5) ? away : toward;
         const side = this.safe(me, back, left, right, 90) ? back : back === away ? toward : away;
         this.tap = B.Dash | side;
@@ -178,12 +203,20 @@ export class CpuBrain {
       return;
     }
 
+    if (foe.state === 'dizzy' && dist < reach && Math.abs(dy) < 34) {
+      // A broken shield is the time for the biggest swing there is.
+      this.tap = B.Heavy | toward;
+      this.hold = toward;
+      this.charge = foe.stun - foe.t > 60 ? 34 : 0;
+      return;
+    }
     if (dist < reach && Math.abs(dy) < 34) {
-      if (!rng.chance(skill.attack)) {
+      if (!rng.chance(this.eagerness(me))) {
         this.hold = rng.chance(0.5) ? away : 0;
         return;
       }
-      const kill = foe.percent > 70;
+      // Heavy hits are what wears a shield down.
+      const kill = foe.percent > 70 || foe.state === 'shield' || me.grudge > 0;
       if (rng.chance(kill ? skill.heavy * 2 : skill.heavy * 0.6)) {
         this.tap = B.Heavy | toward;
         this.hold = toward;
@@ -243,12 +276,16 @@ export class CpuBrain {
         aegis: false,
         sanctuary: me.percent > 40 && me.grounded,
       }[s.id];
-      if (good && this.rng.chance(0.5 * this.skill.attack + 0.1)) {
+      if (good && this.rng.chance(0.5 * this.eagerness(me) + 0.1)) {
         this.tap = (i === 0 ? B.Skill1 : B.Skill2) | (s.id === 'ascend' ? 0 : toward);
         return true;
       }
     }
     return false;
+  }
+
+  private eagerness(me: Fighter): number {
+    return this.skill.attack + (me.faction === 'heaven' ? this.skill.zeal : 0);
   }
 
   /** Whether walking on in a direction stays over the stage. */

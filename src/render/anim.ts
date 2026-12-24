@@ -71,8 +71,11 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
       return loop('dash', 0);
     case 'stun':
       return loop('hurt', time * 4);
+    case 'dizzy':
+      return loop('hurt', time);
     case 'ledge':
       return loop('ledge', 0);
+    case 'shield':
     case 'lag':
       return loop('crouch', 0);
     default:
@@ -95,6 +98,9 @@ const BOSS_ANIM: Record<string, AnimId> = {
   call: 'raise',
   pillars: 'raise',
   fan: 'cast',
+  blink: 'heavy',
+  rain: 'raise',
+  spiral: 'cast',
 };
 
 export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
@@ -123,7 +129,7 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
       return hopperFrame(e.faction, squash, time);
     }
     default: {
-      const look = FOE_LOOKS[e.kind][e.faction];
+      const look = FOE_LOOKS[e.kind === 'boss' && e.variant ? 'boss2' : e.kind][e.faction];
       const swing: AnimId =
         e.kind === 'boss'
           ? (BOSS_ANIM[e.pattern] ?? 'heavy')

@@ -1,4 +1,5 @@
 import type { Build } from './build';
+import { SHIELD } from './combat';
 import type { Fighter } from './entities';
 import { newFighter, setState } from './fighter';
 import { TILE, TileMap } from './tilemap';
@@ -13,7 +14,7 @@ export const COUNTDOWN = 200;
 export const SUDDEN_DEATH = 4 * 60 * 60;
 const RESPAWN = 80;
 /** Damage Hell's champion sheds for taking a life. */
-export const BLOODLUST = 15;
+export const BLOODLUST = 8;
 
 export class ArenaMatch {
   readonly world: World;
@@ -74,7 +75,9 @@ export class ArenaMatch {
     f.percent = 0;
     f.burn = null;
     f.aegis = 0;
+    f.shield = SHIELD.max;
     f.rage = 0;
+    f.grudge = 0;
     f.skill = null;
     f.hitstop = 0;
     setState(f, 'dead');
@@ -99,6 +102,7 @@ export class ArenaMatch {
     f.invuln = 130;
     f.stunHits = 0;
     f.fastFall = false;
+    f.rose = false;
     f.jumpsLeft = f.stats.airJumps;
     f.dashesLeft = f.stats.airDashes;
     f.facing = f.slot ? -1 : 1;

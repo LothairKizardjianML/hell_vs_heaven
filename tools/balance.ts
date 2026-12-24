@@ -1,9 +1,9 @@
 /**
  * Measures balance by letting computer players fight with chosen builds.
  *
- *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed]
+ *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
- * Topics: factions, weapons, hell, heaven, passives, relics, runs, all.
+ * Topics: factions, weapons, hell, heaven, passives, relics, runs, late, all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
@@ -17,7 +17,7 @@ import { newBuild, type Build } from '../src/sim/build';
 import { CpuBrain } from '../src/sim/cpu';
 import { RivalRun, type Difficulty } from '../src/sim/run';
 
-const [topic = 'all', count = '60', level = 'hard', first = '0'] = process.argv.slice(2);
+const [topic = 'all', count = '60', level = 'hard', first = '0', only = ''] = process.argv.slice(2);
 const N = Number(count);
 const difficulty = level as Difficulty;
 const LIMIT = 60 * 60 * 8;
@@ -77,8 +77,12 @@ function base(faction: Faction, skills?: [SkillId, SkillId]): Build {
   return b;
 }
 
-const grown = (f: Faction, seed: number, progress = 1): Build => {
+const grown = (f: Faction, seed: number, progress = 1, rounds = 1): Build => {
   const r = new RivalRun(f, seed, 'normal');
+  for (let i = 1; i < rounds; i++) {
+    r.update(1);
+    r.nextRound();
+  }
   r.update(progress);
   return r.build;
 };
@@ -95,7 +99,7 @@ const topics: Record<string, () => void> = {
     );
   },
   weapons() {
-    for (const cls of WEAPON_CLASSES) {
+    for (const cls of WEAPON_CLASSES.filter((c) => c.includes(only))) {
       const others = WEAPON_CLASSES.filter((c) => c !== cls);
       const make = (c: typeof cls, i: number): Build => {
         const b = base(i % 4 < 2 ? 'hell' : 'heaven');
@@ -115,7 +119,7 @@ const topics: Record<string, () => void> = {
   hell: () => skills('hell'),
   heaven: () => skills('heaven'),
   passives() {
-    for (const id of PASSIVE_IDS) {
+    for (const id of PASSIVE_IDS.filter((p) => p.includes(only))) {
       const rank = Math.min(3, PASSIVES[id].max);
       report(
         `passive ${id} x${rank}`,
@@ -127,12 +131,23 @@ const topics: Record<string, () => void> = {
     }
   },
   relics() {
-    for (const id of RELIC_IDS)
+    for (const id of RELIC_IDS.filter((r) => r.includes(only)))
       report(
         `relic ${id}`,
         duel(
           (i) => ({ ...base(i % 4 < 2 ? 'hell' : 'heaven'), relics: [id] }),
           (i) => base(i % 4 < 2 ? 'hell' : 'heaven'),
+        ),
+      );
+  },
+  /** Hell against Heaven in the last round of each match length. */
+  late() {
+    for (const round of [3, 5, 7])
+      report(
+        `hell vs heaven, round ${round}`,
+        duel(
+          (i) => grown('hell', i + 1, 1, round),
+          (i) => grown('heaven', i + 901, 1, round),
         ),
       );
   },

@@ -94,3 +94,9 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
     names: { hell: 'Moloch, the Gatekeeper', heaven: 'Justicar, the First Blade' },
   },
 };
+
+/** The bosses that take turns with the ones above. */
+export const SECOND_BOSS: Record<Faction, string> = {
+  hell: 'Vexa, the Ash Widow',
+  heaven: 'Seraphine, the Last Choir',
+};

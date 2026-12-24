@@ -14,7 +14,7 @@ import { drawIcon, panel, rect } from '../render/ui';
 import type { Build } from '../sim/build';
 import { ArenaScene } from './arena-scene';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
-import type { RunTally } from './run-scene';
+import type { RunTally } from '../sim/series';
 
 /** Shows both finished builds and lets the players choose where to fight. */
 export class VersusScene implements Scene {
@@ -27,7 +27,8 @@ export class VersusScene implements Scene {
     private readonly builds: [Build, Build],
     private readonly tally: [RunTally, RunTally],
   ) {
-    this.stage = config.seed % STAGES.length;
+    // A different place is suggested every round.
+    this.stage = (config.seed + config.series.round - 1) % STAGES.length;
     game.input.solo = config.solo;
     game.track('menu');
     builds.forEach((b, i) => preloadHero(heroFor(b.faction, this.alt(i), b.weapon)));
@@ -46,9 +47,9 @@ export class VersusScene implements Scene {
     }
     if (nav.ok && this.t > 50) {
       play('gong');
-      const { game, config, builds, tally } = this;
+      const { game, config, builds } = this;
       const stage = STAGES[this.stage];
-      game.go(() => new ArenaScene(game, config, builds, tally, stage));
+      game.go(() => new ArenaScene(game, config, builds, stage));
     }
   }
 
@@ -66,10 +67,18 @@ export class VersusScene implements Scene {
       edge: 0x5a1030,
     });
 
+    const { series } = this.config;
+    text(g, `Round ${series.round} of ${series.bestOf}`, 320, 20, { align: 'center' });
+    text(g, `${series.wins[0]} - ${series.wins[1]}`, 320, 34, {
+      align: 'center',
+      scale: 2,
+      color: 0xffe9a0,
+    });
+
     panel(g, 210, 288, 220, 34, 0xb8a8d0, true);
     text(g, 'Stage', 320, 293, { align: 'center', color: 0xb8acc8 });
     text(g, `←  ${stage.name}  →`, 320, 306, { align: 'center', color: 0xffe9a0 });
-    const key = this.config.solo ? 'Enter' : this.game.input.label(0, 'Attack');
+    const key = this.config.solo ? this.game.input.okLabel() : this.game.input.label(0, 'Attack');
     if (this.t > 50)
       text(g, `${key} to fight`, 320, 334, {
         align: 'center',
@@ -95,7 +104,10 @@ export class VersusScene implements Scene {
     const name = i === 0 ? 'Player 1' : this.config.solo ? 'Computer' : 'Player 2';
     text(g, name, tx, 26);
     text(g, f.name, tx, 38, { scale: 2, color: f.color });
-    text(g, `Level ${b.level}`, tx, 60, { color: 0xa8e4ff });
+    const mastery = Object.values(b.mastery).reduce((a, n) => a + n, 0);
+    text(g, `Level ${b.level}${mastery ? `, mastery ${mastery}` : ''}`, tx, 60, {
+      color: 0xa8e4ff,
+    });
     text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { color: 0xc4b8d0 });
 
     const y = 122;

@@ -1,6 +1,6 @@
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
-import { stepBurn } from './combat';
+import { Contact, SHIELD, breakShield, stepBurn } from './combat';
 import type { Fighter, FighterState, Hit } from './entities';
 import { SKILL_CASTS } from './skills';
 import type { Mode, World } from './world';
@@ -31,6 +31,8 @@ export const MOVE = {
   dashJump: 4.6,
   glideSpeed: 1.7,
   glideFrames: 80,
+  /** Upward speed of Hell's rising uppercut. */
+  rise: 5.1,
   chargeFrames: 40,
 } as const;
 
@@ -69,6 +71,7 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     dashY: 0,
     wallJumps: 0,
     glide: 0,
+    rose: false,
     fastFall: false,
     jumpHeld: false,
     downHeld: 0,
@@ -90,9 +93,11 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     ledge: -1,
     ledgeCd: 0,
     ledgeGrabs: 0,
+    shield: SHIELD.max,
     aegis: 0,
     rage: 0,
     rageLevel: 1,
+    grudge: 0,
     hitCount: 0,
     lastHitBy: 0,
     safeX: x,
@@ -145,6 +150,7 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   if (f.cd[0] > 0) f.cd[0]--;
   if (f.cd[1] > 0) f.cd[1]--;
   if (f.rage > 0) f.rage--;
+  if (f.grudge > 0) f.grudge--;
   if (f.aegis > 0 && --f.aegis === 0) SKILL_CASTS.aegis.end!(w, f, f.skillLevel);
   stepBurn(w, f);
 
@@ -153,6 +159,8 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
     return;
   }
   f.t++;
+  if (f.state !== 'shield' && f.state !== 'dizzy')
+    f.shield = Math.min(SHIELD.max, f.shield + SHIELD.regen);
   f.downHeld = held(f, B.Down) ? f.downHeld + 1 : 0;
   if (f.comboT > 0 && --f.comboT === 0) f.combo = 0;
 
@@ -169,8 +177,14 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
     case 'dash':
       stepDash(w, f);
       break;
+    case 'shield':
+      stepShield(w, f);
+      break;
     case 'stun':
       stepStun(w, f);
+      break;
+    case 'dizzy':
+      stepDizzy(f, pressed);
       break;
     case 'ledge':
       stepLedge(w, f, pressed);
@@ -196,6 +210,7 @@ function land(w: World, f: Fighter, wasGrounded: boolean, fell: number): void {
   f.dashesLeft = f.stats.airDashes;
   f.wallJumps = 0;
   f.glide = 0;
+  f.rose = false;
   f.ledgeGrabs = 0;
   if (!onPlatformOnly(w.map, f)) {
     f.safeX = f.x;
@@ -273,6 +288,12 @@ function stepFree(w: World, f: Fighter, pressed: number): void {
   const dir = axisX(f);
   if (dir !== 0) f.facing = dir;
   if (tryAct(w, f)) return;
+  if (f.grounded && held(f, B.Block) && f.shield > 2) {
+    f.stun = 0;
+    setState(f, 'shield');
+    w.emit('shield', f.x, f.y - f.h / 2, { id: f.id, tag: f.faction });
+    return;
+  }
   steer(f);
 
   if (f.grounded) {
@@ -305,6 +326,48 @@ function stepFree(w: World, f: Fighter, pressed: number): void {
     }
   }
   if (f.vy > 0) f.jumpHeld = false;
+}
+
+/** Frames before anything else can start after lowering the shield. */
+const SHIELD_DROP = 10;
+/** Shorter when an attack is waiting, so that the press is not lost. */
+const SHIELD_ATTACK = 6;
+
+function stepShield(w: World, f: Fighter): void {
+  friction(f, 0.2);
+  gravity(f);
+  if (!f.grounded) {
+    setState(f, 'free');
+    return;
+  }
+  // Blocked hits push back, but never off the edge.
+  if (f.vx !== 0 && !groundAhead(w.map, f, Math.sign(f.vx))) f.vx = 0;
+  if (f.stun > 0) {
+    f.stun--;
+    return;
+  }
+  f.shield -= SHIELD.drain;
+  if (f.shield <= 0) {
+    breakShield(w, f);
+    return;
+  }
+  const dir = axisX(f);
+  if (dir !== 0) f.facing = dir;
+  // Jumps and dashes come straight out. Everything else has to lower it first.
+  if (tryDash(w, f) || tryJump(w, f)) return;
+  const act = Math.max(f.buf.attack, f.buf.heavy, f.buf.skill1, f.buf.skill2) > 0;
+  if (act || !held(f, B.Block)) {
+    f.lag = act ? SHIELD_ATTACK : SHIELD_DROP;
+    setState(f, 'lag');
+  }
+}
+
+/** Mashing buttons shakes it off sooner. */
+function stepDizzy(f: Fighter, pressed: number): void {
+  friction(f, 0.2);
+  gravity(f);
+  if (pressed) f.stun -= 4;
+  if (f.t >= f.stun) setState(f, 'free');
 }
 
 /** Starts whatever action is buffered. Returns true if the state changed. */
@@ -439,6 +502,9 @@ function startMove(w: World, f: Fighter, id: MoveId): void {
   });
 }
 
+/** Hell climbs with an upward heavy, once each time it leaves the ground. */
+export const canRise = (f: Fighter): boolean => f.faction === 'hell' && !f.rose;
+
 function stepAttack(w: World, f: Fighter): void {
   const m = currentMove(f);
   if (
@@ -459,6 +525,12 @@ function stepAttack(w: World, f: Fighter): void {
   if (m.lunge && f.moveT === m.lunge.at) {
     f.vx = Math.abs(f.vx) > Math.abs(m.lunge.vx) ? f.vx : m.lunge.vx * f.facing;
     if (m.lunge.vy !== undefined) f.vy = m.lunge.vy;
+  }
+  if (f.moveT === m.startup && f.move === 'heavyUp' && !f.grounded && canRise(f)) {
+    f.rose = true;
+    f.vy = -MOVE.rise;
+    w.emit('airjump', f.x, f.y, { id: f.id, tag: f.faction });
+    w.emit('shoot', f.x, f.y - 12, { tag: 'fire' });
   }
   if (f.grounded) {
     friction(f, 0.24);
@@ -492,10 +564,12 @@ function stepAttack(w: World, f: Fighter): void {
         heavy: m.heavy,
       };
       const n = w.strike({ x, y: f.y + h.y - h.h / 2, w: h.w, h: h.h }, f.team, hit, f.struck);
-      if (n > 0) onConnect(w, f, m);
+      // A blocked swing cannot be cancelled, so the defender gets a turn.
+      if (n === Contact.Hit) onConnect(w, f, m);
     }
   }
-  if (f.moveT === m.startup && f.move === 'light3' && f.build.relics.includes('echo'))
+  const wave = f.move === 'light3' || f.move === 'heavy';
+  if (f.moveT === m.startup && wave && f.build.relics.includes('echo'))
     w.shoot(
       'wave',
       f.team,
@@ -504,7 +578,7 @@ function stepAttack(w: World, f: Fighter): void {
       f.facing * 6.5,
       0,
       {
-        ...meleeHit(f, { dmg: 8, angle: 30, base: 2.4, growth: 0.02 }, false),
+        ...meleeHit(f, { dmg: 12, angle: 30, base: 2.8, growth: 0.03 }, false),
         source: 'shot',
       },
       { r: 11, life: 26, pierce: true },
@@ -627,6 +701,7 @@ function grabLedge(w: World, f: Fighter): void {
     f.jumpsLeft = f.stats.airJumps;
     f.dashesLeft = f.stats.airDashes;
     f.wallJumps = 0;
+    f.rose = false;
     f.fastFall = false;
     if (f.ledgeGrabs++ === 0) f.invuln = Math.max(f.invuln, 32);
     f.skill = null;

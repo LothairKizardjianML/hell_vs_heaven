@@ -1,8 +1,9 @@
+import { MASTERIES } from '../content/upgrades';
 import { paragraph, text } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
 import { mix } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
-import { ENEMIES } from '../content/enemies';
+import { ENEMIES, SECOND_BOSS } from '../content/enemies';
 import { FACTIONS } from '../content/factions';
 import { RARITY_COLORS, weaponName } from '../content/weapons';
 import { clamp } from '../core/math';
@@ -10,7 +11,7 @@ import type { Input } from '../input/input';
 import type { ArenaMatch } from '../sim/arena';
 import { describeChoice, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
-import { RESPAWN_FRAMES, ROOM_LABELS, type RunSession, type ShopItem } from '../sim/run';
+import { RESPAWN_FRAMES, ROOM_LABELS, TWISTS, type RunSession, type ShopItem } from '../sim/run';
 import { bar, drawIcon, drawSkill, panel, rect } from './ui';
 import type { View, WorldView } from './world-view';
 
@@ -76,14 +77,21 @@ export function drawRunHud(
   if (boss) {
     const w2 = Math.min(260, v.w - 40);
     const bx = v.x + (v.w - w2) / 2;
-    text(g, ENEMIES.boss.names[boss.faction], v.x + v.w / 2, 50, {
-      align: 'center',
-      color: 0xffd0b0,
-    });
+    text(
+      g,
+      boss.variant ? SECOND_BOSS[boss.faction] : ENEMIES.boss.names[boss.faction],
+      v.x + v.w / 2,
+      50,
+      {
+        align: 'center',
+        color: 0xffd0b0,
+      },
+    );
     bar(g, bx, 61, w2, 5, boss.hp / boss.maxHp, 0xff4030);
   } else if (!s.cleared) {
     const n = s.world.enemies.length;
     text(g, `${n} left`, right, 31, { align: 'right', color: 0xff9a8a });
+    drawTwist(g, s, v, time);
     arrow(g, s, v, wv, time);
   } else if (!s.pick && s.fade === 0) {
     const closed = s.chest && !s.chest.open;
@@ -129,8 +137,8 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
   const id: IconId =
     c.kind === 'heal'
       ? 'heal'
-      : c.kind === 'coins'
-        ? 'coins'
+      : c.kind === 'mastery'
+        ? MASTERIES[c.id].icon
         : c.kind === 'weapon'
           ? 'weapon'
           : c.id;
@@ -147,6 +155,21 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
 }
 
 /** Points at the nearest foe when none is on screen. */
+/** Names the surprise of a room, with the time left to catch a thief. */
+function drawTwist(g: G, s: RunSession, v: View, time: number): void {
+  if (!s.twist || s.pick) return;
+  const t = TWISTS[s.twist];
+  const thief = s.world.enemies.find((e) => e.thief > 0);
+  const caught = s.twist === 'thief' && !thief && !s.outcome;
+  const x = v.x + v.w / 2;
+  text(g, t.name, x, 54, { align: 'center', color: 0xffd050 });
+  const line = caught
+    ? 'Caught!'
+    : s.outcome || (thief ? `${t.text}: ${Math.ceil(thief.thief / 60)}` : t.text);
+  const alpha = thief && thief.thief < 300 ? 0.6 + 0.4 * Math.sin(time * 12) : 0.85;
+  text(g, line, x, 65, { align: 'center', color: 0xe8dcf4, alpha });
+}
+
 function arrow(g: G, s: RunSession, v: View, wv: WorldView, time: number): void {
   const { enemies } = s.world;
   if (!enemies.length || enemies.some((e) => e.x > wv.cam.x && e.x < wv.cam.x + v.w)) return;

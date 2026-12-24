@@ -55,6 +55,35 @@ describe('fighter movement', () => {
   });
 });
 
+describe('rising uppercut', () => {
+  /** Height gained by an upward heavy in the air, with every jump already spent. */
+  const climb = (faction: 'hell' | 'heaven', rose = false): number => {
+    const { w, f } = flatWorld('arena', faction);
+    Object.assign(f, { y: 120, grounded: false, coyote: 0, jumpsLeft: 0, rose });
+    let top = f.y;
+    for (let i = 0; i < 42; i++) {
+      w.step([i < 2 ? B.Up | B.Heavy : 0]);
+      top = Math.min(top, f.y);
+    }
+    return 120 - top;
+  };
+
+  it('lifts Hell about as high as a jump, and Heaven not at all', () => {
+    expect(climb('hell')).toBeGreaterThan(45);
+    expect(climb('hell')).toBeLessThan(90);
+    expect(climb('heaven')).toBeLessThan(5);
+  });
+
+  it('works once, then again after landing', () => {
+    expect(climb('hell', true)).toBeLessThan(5);
+    const { w, f } = flatWorld('arena', 'hell');
+    Object.assign(f, { y: 150, grounded: false, coyote: 0, rose: true });
+    hold(w, 0, 30);
+    expect(f.grounded).toBe(true);
+    expect(f.rose).toBe(false);
+  });
+});
+
 describe('fighter attacks', () => {
   it('chains three light hits into a grunt', () => {
     const { w, f } = flatWorld('run');
@@ -69,6 +98,49 @@ describe('fighter attacks', () => {
     }
     expect([...moves]).toEqual(['light1', 'light2', 'light3']);
     expect(e.hp).toBeLessThan(e.maxHp - 25);
+  });
+
+  it("answers a hit with one stronger heavy when wearing Martyr's Horn", () => {
+    const heavy = (grudge: number): [number, number] => {
+      const { w, f } = flatWorld('arena');
+      const foe = newFighter(w, 1, newBuild('heaven'), f.x + 26, 160);
+      w.fighters.push(foe);
+      f.stats.crit = 0;
+      f.grudge = grudge;
+      for (let i = 0; i < 50; i++) w.step([i < 2 ? B.Heavy : 0, 0]);
+      return [foe.percent, f.grudge];
+    };
+    const [plain] = heavy(0);
+    const [angry, left] = heavy(200);
+    expect(plain).toBeGreaterThan(0);
+    expect(angry).toBeCloseTo(plain * 1.5, 1);
+    expect(left).toBe(0);
+  });
+
+  it('limits how much health one hit can steal in phase 1', () => {
+    const { w, f } = flatWorld('run');
+    const e = newEnemy(w, 'brute', 'hell', f.x + 24, f.y, 30);
+    e.state = 'recover';
+    w.enemies.push(e);
+    f.stats.dmg = 60;
+    f.stats.leech = 0.2;
+    f.hp = 10;
+    for (let i = 0; i < 20; i++) w.step([i < 2 ? B.Attack : 0]);
+    expect(e.hp).toBeLessThan(e.maxHp - 100);
+    expect(f.hp).toBeGreaterThan(10);
+    expect(f.hp).toBeLessThan(10 + f.stats.maxHp * 0.1);
+  });
+
+  it('prolongs Blood Pact with weapon hits, up to a limit', () => {
+    const left = (start: number, swing: boolean): number => {
+      const { w, f } = flatWorld('arena');
+      w.fighters.push(newFighter(w, 1, newBuild('heaven'), f.x + 26, 160));
+      f.rage = start;
+      for (let i = 0; i < 20; i++) w.step([swing && i < 2 ? B.Attack : 0, 0]);
+      return f.rage;
+    };
+    expect(left(200, true)).toBeGreaterThan(left(200, false) + 20);
+    expect(left(480, true)).toBeLessThanOrEqual(480);
   });
 
   it('hits harder after a charge', () => {
@@ -95,6 +167,19 @@ describe('fighter attacks', () => {
       return foe.x - f.x;
     };
     expect(launch(['ember'])).toBeGreaterThanOrEqual(launch([]) * 0.95);
+  });
+
+  it('throws the Echo Blade wave from a heavy swing, far past the weapon itself', () => {
+    const far = (relics: RelicId[]): number => {
+      const { w, f } = flatWorld('arena');
+      const foe = newFighter(w, 1, newBuild('heaven'), f.x + 110, 160);
+      f.build.relics = relics;
+      w.fighters.push(foe);
+      for (let i = 0; i < 50; i++) w.step([i < 2 ? B.Heavy | B.Right : 0, 0]);
+      return foe.percent;
+    };
+    expect(far([])).toBe(0);
+    expect(far(['echo'])).toBeGreaterThan(3);
   });
 
   it('launches farther as damage builds up', () => {

@@ -10,6 +10,7 @@ export const B = {
   Dash: 128,
   Skill1: 256,
   Skill2: 512,
+  Block: 1024,
 } as const;
 
 export type ButtonName = keyof typeof B;

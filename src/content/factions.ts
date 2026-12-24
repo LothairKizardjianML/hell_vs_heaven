@@ -21,7 +21,7 @@ export const FACTIONS: Record<Faction, FactionSpec> = {
     champion: 'The Damned',
     motto: 'Burn what you cannot keep.',
     trait: 'Bloodlust',
-    traitText: 'Heavier and hits 8% harder. Kills restore health.',
+    traitText: 'Hits 8% harder, and kills heal. Up + Heavy in the air soars upward, once per jump.',
     color: 0xff4a2a,
     pale: 0xffb48a,
     dark: 0x4a0f18,

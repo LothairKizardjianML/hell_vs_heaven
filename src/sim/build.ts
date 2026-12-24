@@ -1,4 +1,4 @@
-import { FACTIONS, type Faction } from '../content/factions';
+import type { Faction } from '../content/factions';
 import { MAX_SKILL_LEVEL, SKILLS, skillsOf, type SkillId } from '../content/skills';
 import {
   PASSIVES,
@@ -7,6 +7,9 @@ import {
   RELIC_IDS,
   type PassiveId,
   type RelicId,
+  MASTERIES,
+  MASTERY_IDS,
+  type MasteryId,
 } from '../content/upgrades';
 import {
   AFFIX_TEXT,
@@ -33,6 +36,7 @@ export interface Build {
   skills: [SkillSlot | null, SkillSlot | null];
   passives: Partial<Record<PassiveId, number>>;
   relics: RelicId[];
+  mastery: Record<MasteryId, number>;
 }
 
 export const newBuild = (faction: Faction): Build => ({
@@ -44,6 +48,7 @@ export const newBuild = (faction: Faction): Build => ({
   skills: [null, null],
   passives: {},
   relics: [],
+  mastery: { power: 0, body: 0, focus: 0 },
 });
 
 export interface Stats {
@@ -65,15 +70,22 @@ export interface Stats {
   greed: number;
 }
 
+/** Hell's damage trait, and what is left of it in the arena. */
+const HELL_DAMAGE = 1.08;
+const HELL_ARENA_DAMAGE = 1.062;
+/** Gives the Glass Idol back some of what the arena takes, so the risk stays worth it. */
+const GLASS_ARENA_DAMAGE = 1.11;
+
 export function computeStats(b: Build): Stats {
   const p = (id: PassiveId): number => b.passives[id] ?? 0;
   const has = (id: RelicId): boolean => b.relics.includes(id);
   const hell = b.faction === 'hell';
   const affix = b.weapon.affix;
   return {
-    maxHp: 100 + 20 * p('vigor') + 3 * (b.level - 1),
+    maxHp: 100 + 20 * p('vigor') + 8 * b.mastery.body + 3 * (b.level - 1),
     dmg:
-      (1 + 0.12 * p('might') + 0.015 * (b.level - 1) + (hell ? 0.08 : 0)) *
+      (1 + 0.12 * p('might') + 0.03 * b.mastery.power + 0.015 * (b.level - 1)) *
+      (hell ? HELL_DAMAGE : 1) *
       (1 + b.weapon.rarity * 0.16) *
       (has('titan') ? 1.15 : 1) *
       (has('glass') ? 1.3 : 1),
@@ -82,14 +94,15 @@ export function computeStats(b: Build): Stats {
       2.45 * (1 + 0.07 * p('swift') + (affix === 'swift' ? 0.1 : 0)) * (has('titan') ? 0.94 : 1),
     crit: 0.05 + 0.07 * p('precision') + (affix === 'keen' ? 0.12 : 0),
     leech: 0.03 * p('leech') + (affix === 'leeching' ? 0.05 : 0),
-    cooldown: Math.pow(0.92, p('haste')),
+    cooldown: Math.pow(0.92, p('haste')) * Math.pow(0.98, b.mastery.focus),
     airJumps: 1 + p('wings') + (hell ? 0 : 1),
     airDashes: 1 + (has('feather') ? 1 : 0),
     dashCooldown: 38 * Math.pow(0.82, p('dashing')),
     dashDamage: p('dashing') * 6,
     burn: p('brand') + (affix === 'burning' ? 1 : 0),
     kb: 1 + 0.08 * p('force'),
-    weight: (hell ? 1.09 : 0.98) + 0.035 * p('vigor') + (has('titan') ? 0.08 : 0),
+    weight:
+      (hell ? 1 : 1.02) + 0.035 * p('vigor') + 0.005 * b.mastery.body + (has('titan') ? 0.03 : 0),
     greed: 1 + 0.3 * p('fortune'),
   };
 }
@@ -103,12 +116,16 @@ export function arenaStats(b: Build): Stats {
   const soften = (v: number, k: number): number => 1 + (v - 1) * k;
   return {
     ...s,
-    // Hell keeps its whole damage trait, which softening would mostly remove.
-    dmg: soften(s.dmg, 0.4) + (b.faction === 'hell' ? 0.05 : 0),
+    // Hell's trait is left out of the softening, so it is worth the same for every build.
+    dmg:
+      (b.faction === 'hell'
+        ? soften(s.dmg / HELL_DAMAGE, 0.4) * HELL_ARENA_DAMAGE
+        : soften(s.dmg, 0.4)) * (b.relics.includes('glass') ? GLASS_ARENA_DAMAGE : 1),
     taken: soften(s.taken, 0.6),
-    kb: soften(s.kb, 0.6),
+    kb: soften(s.kb, 0.36),
     crit: s.crit * 0.7,
-    leech: s.leech * 0.6,
+    // Healing takes off a third as much percent as it gives health, so it counts for more.
+    leech: s.leech * 2,
     burn: s.burn > 0 ? soften(s.burn, 0.4) : 0,
     dashDamage: s.dashDamage * 0.6,
   };
@@ -123,7 +140,7 @@ export type Choice =
   | { kind: 'relic'; id: RelicId }
   | { kind: 'weapon'; weapon: Weapon }
   | { kind: 'heal' }
-  | { kind: 'coins'; amount: number };
+  | { kind: 'mastery'; id: MasteryId; rank: number };
 
 export type ChoicePool = 'skill' | 'level' | 'relic' | 'weapon' | 'passive';
 
@@ -154,7 +171,7 @@ export function passiveChoices(b: Build, rng: Rng): Choice[] {
     .map((id) => ({ kind: 'passive', id, rank: (b.passives[id] ?? 0) + 1 }));
 }
 
-/** Three different cards from a pool, topped up with coins if it runs dry. */
+/** Three different cards from a pool, topped up with masteries if it runs dry. */
 export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number): Choice[] {
   let out: Choice[] = [];
   if (pool === 'skill') out = skillChoices(b, rng).slice(0, 3);
@@ -174,7 +191,9 @@ export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number)
     out.push(skill);
     out = rng.shuffle(out);
   }
-  while (out.length < 3) out.push({ kind: 'coins', amount: 30 + 10 * out.length });
+  if (out.length < 3)
+    for (const id of rng.shuffle(MASTERY_IDS).slice(0, 3 - out.length))
+      out.push({ kind: 'mastery', id, rank: b.mastery[id] + 1 });
   return out;
 }
 
@@ -193,8 +212,8 @@ export function applyChoice(b: Build, c: Choice): void {
     case 'weapon':
       b.weapon = c.weapon;
       break;
-    case 'coins':
-      b.coins += c.amount;
+    case 'mastery':
+      b.mastery[c.id] = c.rank;
       break;
     case 'heal':
       break;
@@ -255,12 +274,9 @@ export function describeChoice(c: Choice, b: Build): ChoiceText {
     }
     case 'heal':
       return { title: 'Restoration', tag: 'Heal', text: 'Restore all health.', rarity: 0 };
-    case 'coins':
-      return {
-        title: `${c.amount} ${FACTIONS[b.faction].soul}`,
-        tag: 'Treasure',
-        text: 'Spend them in a shop.',
-        rarity: 0,
-      };
+    case 'mastery': {
+      const m = MASTERIES[c.id];
+      return { title: m.name, tag: `Rank ${c.rank}`, text: m.text, rarity: 3 };
+    }
   }
 }

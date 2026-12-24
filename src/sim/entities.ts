@@ -26,7 +26,18 @@ interface Combatant extends Body {
   burn: Burn | null;
 }
 
-export type FighterState = 'free' | 'attack' | 'skill' | 'dash' | 'stun' | 'ledge' | 'lag' | 'dead';
+export type FighterState =
+  | 'free'
+  | 'attack'
+  | 'skill'
+  | 'dash'
+  | 'shield'
+  | 'stun'
+  /** Helpless after a broken shield. */
+  | 'dizzy'
+  | 'ledge'
+  | 'lag'
+  | 'dead';
 
 export interface Fighter extends Combatant {
   type: 'fighter';
@@ -59,6 +70,8 @@ export interface Fighter extends Combatant {
   dashY: number;
   wallJumps: number;
   glide: number;
+  /** Whether Hell's rising uppercut was used since last touching ground. */
+  rose: boolean;
   fastFall: boolean;
   jumpHeld: boolean;
   downHeld: number;
@@ -85,9 +98,13 @@ export interface Fighter extends Combatant {
   ledgeCd: number;
   ledgeGrabs: number;
 
+  /** Strength left in the block bubble. */
+  shield: number;
   aegis: number;
   rage: number;
   rageLevel: number;
+  /** Frames left to answer a hit with Martyr's Horn. */
+  grudge: number;
   hitCount: number;
   lastHitBy: number;
   safeX: number;
@@ -116,6 +133,12 @@ export interface Enemy extends Combatant {
   struck: Set<number>;
   /** Damage soaked since the last flinch. Heavy foes flinch only past a limit. */
   poise: number;
+  /** Which of its side's bosses this is. */
+  variant: 0 | 1;
+  /** Multiplies the coins it drops. */
+  loot: number;
+  /** Frames before a gold thief gets away. 0 for everyone else. */
+  thief: number;
   pattern: string;
   aimX: number;
   aimY: number;
@@ -204,6 +227,10 @@ export interface Pickup {
 export type GameEventType =
   | 'hit'
   | 'block'
+  | 'shield'
+  | 'guard'
+  | 'parry'
+  | 'shatter'
   | 'jump'
   | 'airjump'
   | 'land'
@@ -216,6 +243,8 @@ export type GameEventType =
   | 'reflect'
   | 'kill'
   | 'bosskill'
+  | 'escape'
+  | 'ambush'
   | 'ko'
   | 'down'
   | 'respawn'

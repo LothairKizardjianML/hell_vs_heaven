@@ -6,15 +6,16 @@ import type { StageSpec } from '../content/stages';
 import { clamp } from '../core/math';
 import { Rng } from '../core/rng';
 import { drawArenaHud } from '../render/hud';
-import { panel } from '../render/ui';
+import { drawPips, panel } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
+import { rumbleFor } from '../input/rumble';
 import { ArenaMatch, COUNTDOWN, SUDDEN_DEATH } from '../sim/arena';
 import type { Build } from '../sim/build';
 import { CpuBrain } from '../sim/cpu';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import { PauseMenu } from './menus';
 import { ResultsScene } from './results';
-import type { RunTally } from './run-scene';
+import { IntermissionScene } from './intermission';
 import { TitleScene } from './title';
 
 const VIEW: View = { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H };
@@ -34,8 +35,7 @@ export class ArenaScene implements Scene {
     private readonly game: Game,
     private readonly config: MatchConfig,
     private readonly builds: [Build, Build],
-    private readonly tally: [RunTally, RunTally],
-    private readonly stage: StageSpec,
+    stage: StageSpec,
   ) {
     const seed = config.seed + Math.floor(game.time * 60);
     this.match = new ArenaMatch(stage, builds, seed);
@@ -63,6 +63,9 @@ export class ArenaScene implements Scene {
     const { held } = game.input;
     const second = this.cpu ? this.cpu.think(match.world, match.world.fighters[1]) : held[1];
     match.step([held[0], second]);
+    match.world.fighters.forEach((f, i) => {
+      if (i === 0 || !this.cpu) rumbleFor(game.input, i as 0 | 1, match.world, f);
+    });
     this.view.step(VIEW);
     if (match.t < COUNTDOWN && match.t >= 20 && (match.t - 20) % 60 === 0)
       play(match.t < COUNTDOWN - 1 ? 'tick' : 'gong');
@@ -70,10 +73,13 @@ export class ArenaScene implements Scene {
     if (before === null && match.winner !== null) this.slow = 110;
     if (match.overT === 130) {
       const [a, b] = match.world.fighters;
-      const { config, builds, tally, stage } = this;
-      const winner = match.winner!;
-      game.go(
-        () => new ResultsScene(game, config, builds, tally, stage, winner, [a.tally, b.tally]),
+      const { config } = this;
+      const { series } = config;
+      series.addFight(match.winner as 0 | 1, [a.tally, b.tally]);
+      game.go(() =>
+        series.champion === null
+          ? new IntermissionScene(game, config)
+          : new ResultsScene(game, config),
       );
     }
   }
@@ -105,6 +111,17 @@ export class ArenaScene implements Scene {
         alpha: clamp(2 - k * 2, 0, 1),
       });
     }
+    const { series } = this.config;
+    for (const i of [0, 1] as const)
+      drawPips(
+        g,
+        i ? 356 : 284,
+        8,
+        series.wins[i],
+        series.target,
+        FACTIONS[this.builds[i].faction].color,
+      );
+    text(g, `${series.round}`, 320, 8, { align: 'center', color: 0xd0c4dc });
     const late = match.t - COUNTDOWN - SUDDEN_DEATH;
     if (late > 0 && match.winner === null)
       text(g, 'Final judgment: damage rises for everyone', 320, 20, {

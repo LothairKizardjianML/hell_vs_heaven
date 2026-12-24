@@ -7,6 +7,7 @@ import {
   newBuild,
   rollChoices,
 } from '../src/sim/build';
+import { PASSIVES, PASSIVE_IDS } from '../src/content/upgrades';
 import { MAX_SKILL_LEVEL } from '../src/content/skills';
 import { Rng } from '../src/core/rng';
 
@@ -31,11 +32,50 @@ describe('builds', () => {
     }
   });
 
+  it('offers endless masteries once everything else is owned', () => {
+    const rng = new Rng(8);
+    const b = newBuild('hell');
+    for (const id of PASSIVE_IDS) b.passives[id] = PASSIVES[id].max;
+    const cards = rollChoices(b, 'passive', rng, 5);
+    expect(new Set(cards.map((c) => c.kind === 'mastery' && c.id)).size).toBe(3);
+    const before = computeStats(b);
+    cards.forEach((c) => applyChoice(b, c));
+    const after = computeStats(b);
+    expect(after.dmg).toBeGreaterThan(before.dmg);
+    expect(after.maxHp).toBeGreaterThan(before.maxHp);
+    expect(after.cooldown).toBeLessThan(before.cooldown);
+  });
+
+  it('keeps the damage trait of Hell worth the same for strong builds', () => {
+    const edge = (might: number, rarity: number): number => {
+      const [a, b] = (['hell', 'heaven'] as const).map((f) => {
+        const build = newBuild(f);
+        build.passives.might = might;
+        build.weapon.rarity = rarity;
+        return arenaStats(build).dmg;
+      });
+      return a / b;
+    };
+    expect(edge(0, 0)).toBeGreaterThan(1.04);
+    expect(edge(5, 3)).toBeCloseTo(edge(0, 0), 5);
+  });
+
   it('softens bonuses in the arena', () => {
     const b = newBuild('hell');
     b.passives.might = 5;
     b.weapon = { cls: 'hammer', rarity: 3, affix: 'none' };
     expect(arenaStats(b).dmg).toBeLessThan(computeStats(b).dmg);
     expect(arenaStats(b).dmg).toBeGreaterThan(1.2);
+  });
+
+  it('keeps the Glass Idol a gamble that pays off in the arena', () => {
+    for (const faction of ['hell', 'heaven'] as const) {
+      const plain = newBuild(faction);
+      const glass = { ...newBuild(faction), relics: ['glass' as const] };
+      const deals = arenaStats(glass).dmg / arenaStats(plain).dmg;
+      const takes = arenaStats(glass).taken / arenaStats(plain).taken;
+      expect(takes).toBeGreaterThan(1.05);
+      expect(deals).toBeGreaterThan(takes * 1.08);
+    }
   });
 });

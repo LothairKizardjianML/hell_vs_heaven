@@ -1,5 +1,5 @@
 import { boxOf, makeBody, moveBody } from './body';
-import { applyHit, heal } from './combat';
+import { Contact, SHIELD, applyHit, heal, isPerfect } from './combat';
 import { stepEnemy } from './enemies';
 import type {
   Enemy,
@@ -28,6 +28,9 @@ export interface Ledge {
   /** Direction from the ledge toward the stage. */
   dir: number;
 }
+
+/** Shield strength that each pulse of holy ground gives back. */
+const MEND = 4;
 
 export class World {
   frame = 0;
@@ -97,19 +100,18 @@ export class World {
     return best;
   }
 
-  /** Hits every foe of `hit.attacker` inside a box, once per `struck` set. */
-  strike(box: Box, team: number, hit: Hit, struck: Set<number>): number {
-    let n = 0;
+  /** Hits every foe inside a box, once per `struck` set. Returns the best contact made. */
+  strike(box: Box, team: number, hit: Hit, struck: Set<number>): Contact {
+    let best = Contact.Miss;
     for (const e of [...this.foes(team)]) {
       if (struck.has(e.id) || !overlaps(box, boxOf(e))) continue;
       const cx = Math.max(box.x, Math.min(e.x, box.x + box.w));
       const cy = Math.max(box.y, Math.min(e.y - e.h / 2, box.y + box.h));
-      if (applyHit(this, e, hit, cx, cy)) {
-        struck.add(e.id);
-        n++;
-      }
+      const c = applyHit(this, e, hit, cx, cy);
+      if (c) struck.add(e.id);
+      best = Math.max(best, c);
     }
-    return n;
+    return best;
   }
 
   shoot(
@@ -244,7 +246,7 @@ export class World {
       if (!s.dead) {
         s.hit.dir = Math.sign(s.vx) || 1;
         const box = { x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 };
-        if (!this.reflect(s, box) && this.strike(box, s.team, s.hit, s.struck) > 0 && !s.pierce)
+        if (!this.reflect(s, box) && this.strike(box, s.team, s.hit, s.struck) && !s.pierce)
           s.dead = true;
       }
       if (s.age >= s.life) s.dead = true;
@@ -257,12 +259,13 @@ export class World {
     this.shots = this.shots.filter((s) => !s.dead);
   }
 
-  /** Turns a shot around if it meets an Aegis, or a dash with the Mirror Shard. */
+  /** Turns a shot around at an Aegis, a perfect block, or a dash with the Mirror Shard. */
   private reflect(s: Shot, box: Box): boolean {
     for (const f of this.fighters) {
       if (f.team === s.team || f.state === 'dead' || !overlaps(box, boxOf(f))) continue;
       const mirror = f.state === 'dash' && f.build.relics.includes('mirror');
-      if (f.aegis <= 0 && !mirror) continue;
+      const perfect = isPerfect(f) && !s.hit.pull;
+      if (f.aegis <= 0 && !mirror && !perfect) continue;
       s.team = f.team;
       s.hit = { ...s.hit, attacker: f, pull: false };
       s.vx *= -1.2;
@@ -302,8 +305,10 @@ export class World {
         z.owner.state !== 'dead' &&
         z.age % 30 === 0 &&
         overlaps(box, boxOf(z.owner))
-      )
+      ) {
         heal(this, z.owner, z.heal);
+        z.owner.shield = Math.min(SHIELD.max, z.owner.shield + MEND);
+      }
     }
     this.zones = this.zones.filter((z) => z.age < z.delay + z.life);
   }

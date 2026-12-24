@@ -84,7 +84,10 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * 5.4,
           vy * 5.4,
-          hit(f, 12 * skillPower(level), 40, 3, 0.024, { source: 'shot', burns: true }),
+          hit(f, 12 * skillPower(level) * (level >= 5 ? 1.15 : 1), 40, 3, 0.026, {
+            source: 'shot',
+            burns: true,
+          }),
           {
             r: 6,
             blast: 24,
@@ -150,7 +153,10 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           p.y,
           46,
           44,
-          hit(f, 20 * skillPower(level), 72, 4.2, 0.044, { heavy: true, burns: true }),
+          hit(f, 21 * skillPower(level) * (level >= 5 ? 1.1 : 1), 72, 4.3, 0.048, {
+            heavy: true,
+            burns: true,
+          }),
           {
             delay: 23 + i * 9,
             life: 6,
@@ -162,16 +168,17 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
 
   chain: {
     fire(w, f, level) {
-      const reach = level >= 4 ? 30 : 21;
+      const speed = level >= 5 ? 12 : 9;
+      const reach = level >= 5 ? 24 : level >= 4 ? 30 : 21;
       fan(f, 1, 0, (vx, vy) =>
         w.shoot(
           'chain',
           f.team,
           f.x + f.facing * 12,
           f.y - 15,
-          vx * 9,
-          vy * 9,
-          hit(f, 14 * skillPower(level), 24, 3, 0, {
+          vx * speed,
+          vy * speed,
+          hit(f, 14 * skillPower(level) * (level >= 5 ? 1.5 : 1), 24, 3, 0, {
             source: 'shot',
             pull: true,
             burns: level >= 3,
@@ -216,6 +223,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
     fire(w, f, level) {
       f.rage = (level >= 4 ? 7 : level >= 2 ? 6 : 5) * 60;
       f.rageLevel = level;
+      w.blast(f.x, f.y - 13, 42, f.team, hit(f, 10, 42, 4.2, 0.026));
       w.emit('explode', f.x, f.y - 12, { n: 24, tag: 'rage' });
     },
   },
@@ -230,7 +238,9 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * 8.5,
           vy * 8.5,
-          hit(f, 13 * skillPower(level), 32, 3, 0.028, { source: 'shot' }),
+          hit(f, 13 * skillPower(level) * (level >= 5 ? 0.85 : 1), 32, 3, 0.028, {
+            source: 'shot',
+          }),
           {
             r: 6,
             life: 42,
@@ -258,7 +268,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
       w.strike(
         { x: b.x - 11, y: b.y - 12, w: b.w + 22, h: b.h + 14 },
         f.team,
-        hit(f, 14 * skillPower(level), 84, 4.6, 0.034, { heavy: true }),
+        hit(f, 15 * skillPower(level), 84, 4.6, 0.038, { heavy: true }),
         f.struck,
       );
       if (n === 18 && level >= 3) {
@@ -272,7 +282,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
             f.y - 14,
             Math.cos(a) * 4.5,
             Math.sin(a) * 4.5,
-            hit(f, 6, 45, 1.8, 0.012, { source: 'shot' }),
+            hit(f, level >= 5 ? 9 : 6, 45, 1.8, 0.012, { source: 'shot' }),
             {
               r: 4,
               life: 24,
@@ -287,7 +297,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
 
   judgment: {
     fire(w, f, level) {
-      const n = level >= 5 ? 4 : level >= 3 ? 2 : 1;
+      const n = countFor(level);
       skyTargets(w, f, n).forEach((p, i) =>
         w.zone(
           'column',
@@ -296,7 +306,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           p.y,
           32,
           170,
-          hit(f, 20 * skillPower(level), 80, 4.2, 0.046, { heavy: true }),
+          hit(f, 22 * skillPower(level), 80, 4.3, 0.05, { heavy: true }),
           {
             delay: 22 + i * 9,
             life: 9,
@@ -318,7 +328,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * speed,
           vy * speed,
-          hit(f, 11 * skillPower(level), 55, 2.8, 0.026, { source: 'shot' }),
+          hit(f, 13 * skillPower(level) * (level >= 5 ? 0.85 : 1), 55, 3, 0.03, { source: 'shot' }),
           {
             r: size,
             life: 96,
@@ -334,7 +344,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
 
   aegis: {
     fire(w, f, level) {
-      f.aegis = level >= 5 ? 192 : level >= 3 ? 156 : 120;
+      f.aegis = level >= 5 ? 168 : level >= 3 ? 156 : 120;
       w.emit('explode', f.x, f.y - 12, { n: 20, tag: 'aegis' });
     },
     end(w, f, level) {
@@ -359,7 +369,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
         {
           life: (level >= 4 ? 5 : 4) * 60,
           every: 30,
-          heal: 4.5 * (level >= 2 ? 1.3 : 1) * k,
+          heal: 6 * (level >= 2 ? 1.3 : 1) * k,
           owner: f,
         },
       );

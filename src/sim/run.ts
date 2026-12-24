@@ -32,6 +32,18 @@ export const ROOM_LABELS: Record<RoomType, string> = {
   boss: 'Boss',
 };
 
+/** Surprises that a normal room can hold. */
+export type Twist = 'ambush' | 'cursed' | 'thief';
+
+export const TWISTS: Record<Twist, { name: string; text: string }> = {
+  ambush: { name: 'Ambush', text: 'More are waiting' },
+  cursed: { name: 'Cursed gold', text: 'Double coins, harder hits' },
+  thief: { name: 'Gold thief', text: 'Catch it before it gets away' },
+};
+const TWIST_CHANCE = 0.4;
+const THIEF_TIME = 15 * 60;
+const THIEF_LOOT = 8;
+
 export interface Portal {
   x: number;
   y: number;
@@ -117,6 +129,9 @@ export function buildRoom(rng: Rng, chunks: number): RoomLayout {
   return layout;
 }
 
+/** The two bosses of a side take turns, one every five rooms. */
+export const bossAt = (room: number): 0 | 1 => (Math.floor(room / 5) % 2 === 1 ? 0 : 1);
+
 /** A single screen with a few platforms, for bosses. */
 function buildBossRoom(): RoomLayout {
   const layout = buildRoom(new Rng(1), 0);
@@ -135,6 +150,12 @@ function buildBossRoom(): RoomLayout {
   return { ...layout, map, exitX: 24 * TILE, ground: [{ x: 28 * TILE, y: layout.floor }] };
 }
 
+/**
+ * How deep a later round starts. It follows the character's level, so a strong one meets
+ * worthy foes and one that fell behind gets an easier time.
+ */
+export const startDepth = (b: Build): number => Math.floor((b.level - 1) * 0.75);
+
 /** One player's journey through phase 1. */
 export class RunSession {
   world!: World;
@@ -143,6 +164,10 @@ export class RunSession {
   room = 0;
   type: RoomType = 'skill';
   cleared = false;
+  twist: Twist | null = null;
+  /** How the twist of this room turned out, once it has. */
+  outcome = '';
+  private ambush = 0;
   chest: Chest | null = null;
   portals: Portal[] = [];
   shop: ShopItem[] = [];
@@ -158,18 +183,29 @@ export class RunSession {
   private readonly rooms: Rng;
   private readonly loot: Rng;
 
+  /** Rooms skipped at the start of a later round. */
+  private readonly start: number;
+
+  /** Pass `carry` to go on with a character from an earlier round. */
   constructor(
     readonly faction: Faction,
     seed: number,
     readonly slot = 0,
+    carry: Build | null = null,
   ) {
-    this.build = newBuild(faction);
+    this.build = carry ?? newBuild(faction);
+    this.room = this.start = startDepth(this.build);
     // Rooms and loot use separate streams, so both players of a match meet the
     // same rooms whatever cards they pick.
     this.rooms = new Rng(seed);
     this.loot = new Rng(seed ^ 0x5bd1e995 ^ (slot * 7919));
     this.enter('skill');
-    this.queue.push('skill');
+    if (!carry) this.queue.push('skill');
+  }
+
+  /** Rooms gone through in this phase, counting the current one. */
+  get visited(): number {
+    return this.room - this.start;
   }
 
   /** The thing in reach that the player could use by pressing up. */
@@ -183,10 +219,13 @@ export class RunSession {
     return null;
   }
 
-  private enter(type: RoomType): void {
+  private enter(type: RoomType, forced?: Twist): void {
     this.room++;
     this.type = type;
     this.cleared = false;
+    this.twist = null;
+    this.outcome = '';
+    this.ambush = 0;
     this.chest = null;
     this.portals = [];
     this.shop = [];
@@ -223,9 +262,17 @@ export class RunSession {
     this.layoutExit = layout;
     if (type === 'boss') {
       const at = layout.ground[0];
-      world.enemies.push(newEnemy(world, 'boss', this.faction, at.x, at.y, depth));
-    } else if (!quiet) this.populate(layout, rng, depth, type === 'elite');
-    else {
+      world.enemies.push(
+        newEnemy(world, 'boss', this.faction, at.x, at.y, depth, false, bossAt(depth)),
+      );
+    } else if (!quiet) {
+      // The first room of a phase and elite rooms are left as they are.
+      const plain = type !== 'elite' && this.visited > 1;
+      if (forced) this.twist = forced;
+      else if (plain && rng.chance(TWIST_CHANCE))
+        this.twist = rng.pick(Object.keys(TWISTS) as Twist[]);
+      this.populate(layout, rng, depth, type === 'elite');
+    } else {
       if (type === 'rest') {
         this.fighter.hp = this.fighter.stats.maxHp;
         this.build.coins += 25;
@@ -243,7 +290,11 @@ export class RunSession {
     const bag = pool.flatMap((k) => Array<EnemyKind>(ENEMIES[k].weight).fill(k));
     const ground = rng.shuffle(layout.ground);
     const air = rng.shuffle(layout.air);
-    const count = Math.min(4 + Math.floor(depth * 0.7), 10);
+    let count = Math.min(4 + Math.floor(depth * 0.7), 10);
+    if (this.twist === 'ambush') {
+      this.ambush = Math.ceil(count * 0.5);
+      count = Math.ceil(count * 0.6);
+    }
     let elites = elite ? 2 : 0;
     for (let i = 0; i < count; i++) {
       let kind = rng.pick(bag);
@@ -255,6 +306,38 @@ export class RunSession {
       const x = at.x + (i >= spots.length ? rng.range(-10, 10) : 0);
       world.enemies.push(newEnemy(world, kind, this.faction, x, at.y, depth, elites-- > 0));
     }
+    if (this.twist === 'cursed')
+      for (const e of world.enemies) {
+        e.dmg *= 1.3;
+        e.loot = 2;
+      }
+    if (this.twist === 'thief') {
+      const at = ground[ground.length - 1];
+      const thief = newEnemy(world, 'grunt', this.faction, at.x, at.y, depth);
+      thief.thief = THIEF_TIME;
+      thief.loot = THIEF_LOOT;
+      world.enemies.push(thief);
+    }
+  }
+
+  /** The second wave of an ambush comes up around the player. */
+  private springAmbush(): void {
+    const { world, fighter: f } = this;
+    const spots = this.layoutExit.ground
+      .filter((p) => Math.abs(p.x - f.x) > 40)
+      .sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x))
+      .slice(0, 4);
+    const kinds = (['grunt', 'hopper', 'charger'] as const).filter(
+      (k) => ENEMIES[k].from <= this.room,
+    );
+    for (let i = 0; i < this.ambush; i++) {
+      const at = spots[i % spots.length];
+      const x = at.x + (i >= spots.length ? world.rng.range(-10, 10) : 0);
+      world.enemies.push(newEnemy(world, world.rng.pick(kinds), this.faction, x, at.y, this.room));
+    }
+    this.ambush = 0;
+    this.outcome = 'Here they come!';
+    world.emit('ambush', f.x, f.y - 40, {});
   }
 
   private stockShop(layout: RoomLayout): void {
@@ -266,8 +349,11 @@ export class RunSession {
       { choice: one('skill'), price: 85 },
       { choice: one('relic'), price: 110 },
     ];
+    // Later rounds pay more coins, so things cost more as well.
+    const cost = 1 + 0.1 * this.start;
     this.shop = goods.map((g, i) => ({
-      ...g,
+      choice: g.choice,
+      price: Math.round((g.choice.kind === 'mastery' ? 60 : g.price) * cost),
       x: layout.spawn.x + (5 + i * 5) * TILE,
       y: layout.floor,
       sold: false,
@@ -299,6 +385,8 @@ export class RunSession {
 
   private doors(): RoomType[] {
     if ((this.room + 1) % 5 === 0) return ['boss'];
+    // Coins saved from the last round are worth nothing without somewhere to spend them.
+    if (this.start > 0 && this.visited === 1 && this.build.coins >= 50) return ['shop', 'skill'];
     const pool: RoomType[] = ['skill', 'passive', 'weapon', 'skill', 'passive'];
     if (this.room >= 2) pool.push('elite', 'elite');
     if (this.room >= 2 && this.type !== 'shop' && this.build.coins >= 50) pool.push('shop', 'shop');
@@ -344,7 +432,10 @@ export class RunSession {
       return;
     }
     if (touchesHazard(world.map, fighter) || fighter.y > world.map.pxH + 30) this.burnFeet();
-    if (!this.cleared && world.enemies.length === 0) this.clear();
+    if (!this.cleared && world.enemies.length === 0) {
+      if (this.ambush > 0) this.springAmbush();
+      else this.clear();
+    }
 
     if (
       this.chest &&
@@ -410,6 +501,7 @@ export class RunSession {
     const { world, build, fighter } = this;
     for (const e of world.events) {
       if (e.type === 'kill' || e.type === 'bosskill') this.kills++;
+      if (e.type === 'escape') this.outcome = 'It got away';
       if (e.type !== 'pickup') continue;
       if (e.tag === 'coin') build.coins += Math.round(e.n * fighter.stats.greed);
       else if (e.tag === 'heart') fighter.hp = Math.min(fighter.stats.maxHp, fighter.hp + e.n);
@@ -487,32 +579,59 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 /** Upgrades a computer player gathers over a full five-minute phase 1. */
 const RIVAL_PICKS: Record<Difficulty, number> = { easy: 9, normal: 15, hard: 21 };
 
+/** Later rounds give people fewer level-ups, so the computer slows down as well. */
+const LATER_ROUNDS = 0.8;
+const RIVAL_XP = 38;
+/** Price of one upgrade for the computer. */
+const RIVAL_SHOP = 75;
+
 /** Stands in for the computer's phase 1: grows a build at a steady pace. */
 export class RivalRun {
   readonly build: Build;
   room = 1;
   private readonly rng: Rng;
   private taken = 0;
+  /** Picks and depth at the start of this round, and picks to come. */
+  private before = 0;
+  private start = 0;
+  private due: number;
 
-  constructor(
-    faction: Faction,
-    seed: number,
-    private readonly difficulty: Difficulty,
-  ) {
+  constructor(faction: Faction, seed: number, difficulty: Difficulty) {
     this.build = newBuild(faction);
     this.rng = new Rng(seed ^ 0x9e3779b9);
+    this.due = RIVAL_PICKS[difficulty];
     this.gain('skill');
+  }
+
+  get visited(): number {
+    return this.room - this.start;
+  }
+
+  /** Starts another phase 1 with the build as it is. */
+  nextRound(): void {
+    if (this.before === 0) this.due = Math.round(this.due * LATER_ROUNDS);
+    this.before = this.taken;
+    this.start = startDepth(this.build);
+    this.room = this.start + 1;
+    // It never walks into a shop, so coins won as a consolation are spent here.
+    while (this.build.coins >= RIVAL_SHOP) {
+      this.build.coins -= RIVAL_SHOP;
+      this.gain('level');
+    }
   }
 
   /** `progress` runs from 0 to 1 over the phase. */
   update(progress: number): void {
-    const due = Math.floor(progress * RIVAL_PICKS[this.difficulty]);
+    const goal = this.before + Math.floor(progress * this.due);
     const cycle: ChoicePool[] = ['level', 'skill', 'level', 'weapon', 'relic'];
-    while (this.taken < due) {
+    while (this.taken < goal) {
       this.gain(cycle[this.taken % cycle.length]);
       this.taken++;
-      this.build.level = 1 + Math.round(this.taken * 0.4);
-      this.room = 1 + Math.floor(this.taken * 0.55);
+      this.room = this.start + 1 + Math.floor((this.taken - this.before) * 0.55);
+      // Levels come from experience, as they do for a person, so they slow down over time.
+      this.build.xp += RIVAL_XP;
+      while (this.build.xp >= xpNeeded(this.build.level))
+        this.build.xp -= xpNeeded(this.build.level++);
     }
   }
 

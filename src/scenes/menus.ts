@@ -2,7 +2,7 @@ import { text } from '../art/font';
 import { setVolume } from '../audio/engine';
 import { play } from '../audio/sfx';
 import { BUTTON_NAMES, type ButtonName } from '../core/buttons';
-import { resetKeys, saveSettings, settings } from '../core/settings';
+import { PAD_ACTIONS, resetKeys, saveSettings, settings } from '../core/settings';
 import { bar, menuList, panel, rect } from '../render/ui';
 import { SCREEN_H, SCREEN_W, type Game } from './game';
 
@@ -25,17 +25,26 @@ const LABELS: Record<ButtonName, string> = {
   Dash: 'Dash, dodge',
   Skill1: 'Skill 1',
   Skill2: 'Skill 2',
+  Block: 'Block (hold)',
 };
+
+/** Two keyboard halves, then one layout shared by every controller. */
+const COLUMNS = [
+  { title: 'Player 1', color: 0xff9a70 },
+  { title: 'Player 2', color: 0xffe07a },
+  { title: 'Controller', color: 0x9ad8ff },
+] as const;
+const ROW_H = 18;
 
 export class ControlsPage implements Page {
   private row = 0;
-  private col: 0 | 1 = 0;
+  private col = 0;
 
   constructor(private readonly game: Game) {}
 
   update(): boolean {
-    const { nav, capture } = this.game.input;
-    if (capture) return false;
+    const { nav, capture, capturePad } = this.game.input;
+    if (capture || capturePad) return false;
     const rows = BUTTON_NAMES.length + 1;
     if (nav.back) {
       play('back');
@@ -46,14 +55,19 @@ export class ControlsPage implements Page {
       play('move');
     }
     if (nav.left || nav.right) {
-      this.col = this.col === 0 ? 1 : 0;
+      this.col = (this.col + (nav.right ? 1 : 2)) % 3;
       play('move');
     }
     if (nav.ok) {
+      const b = BUTTON_NAMES[this.row];
+      if (this.col === 2 && this.row < 4) {
+        play('deny');
+        return false;
+      }
       play('select');
       if (this.row === BUTTON_NAMES.length) resetKeys();
+      else if (this.col === 2) this.rebindPad(b);
       else {
-        const b = BUTTON_NAMES[this.row];
         const player = this.col;
         this.game.input.capture = (code) => {
           if (code === 'Escape') return;
@@ -69,32 +83,64 @@ export class ControlsPage implements Page {
     return false;
   }
 
+  private rebindPad(b: ButtonName): void {
+    const action = PAD_ACTIONS.find((a) => a === b)!;
+    this.game.input.capturePad = (button) => {
+      const { pad } = settings;
+      const old = pad[action];
+      // Whatever used this button takes over the freed ones, unless it has another left.
+      for (const a of PAD_ACTIONS) {
+        if (a === action || !pad[a].includes(button)) continue;
+        const rest = pad[a].filter((n) => n !== button);
+        pad[a] = rest.length ? rest : old;
+      }
+      pad[action] = [button];
+      saveSettings();
+    };
+  }
+
   draw(g: G): void {
     const { input, time } = this.game;
     rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x08040c, 0.8);
     text(g, 'Controls', SCREEN_W / 2, 18, { align: 'center', scale: 3, color: 0xffe0b0 });
-    panel(g, 110, 50, 420, 264, 0x8a78a8);
-    text(g, 'Player 1', 350, 60, { align: 'center', color: 0xff9a70 });
-    text(g, 'Player 2', 460, 60, { align: 'center', color: 0xffe07a });
+    panel(g, 50, 48, 540, 262, 0x8a78a8);
+    COLUMNS.forEach((c, i) =>
+      text(g, c.title, 290 + i * 112, 56, { align: 'center', color: c.color }),
+    );
     BUTTON_NAMES.forEach((b, i) => {
-      const y = 76 + i * 20;
-      text(g, LABELS[b], 128, y + 5, { color: i === this.row ? 0xffffff : 0xb4a8c4 });
-      for (const p of [0, 1] as const) {
+      const y = 70 + i * ROW_H;
+      const pad = PAD_ACTIONS.find((a) => a === b);
+      text(g, LABELS[b], 66, y + 4, { color: i === this.row ? 0xffffff : 0xb4a8c4 });
+      COLUMNS.forEach((_, p) => {
         const on = i === this.row && p === this.col;
-        const wait = on && input.capture !== null;
-        panel(g, 305 + p * 110, y, 90, 17, on ? 0xffb040 : 0x5a4a70, on);
-        const label = wait ? (time % 0.6 < 0.4 ? 'Press a key' : '') : input.label(p, b);
-        text(g, label, 350 + p * 110, y + 5, { align: 'center', color: on ? 0xffffff : 0xd4c8e0 });
-      }
+        const wait = on && (input.capture !== null || input.capturePad !== null);
+        panel(g, 240 + p * 112, y, 100, 16, on ? 0xffb040 : 0x5a4a70, on);
+        const name = p < 2 ? input.keyLabel(p as 0 | 1, b) : pad ? input.padLabel(pad) : 'Stick';
+        const label = !wait
+          ? name || 'None'
+          : time % 0.6 < 0.4
+            ? `Press a ${p < 2 ? 'key' : 'button'}`
+            : '';
+        text(g, label, 290 + p * 112, y + 4, { align: 'center', color: on ? 0xffffff : 0xd4c8e0 });
+      });
     });
     const on = this.row === BUTTON_NAMES.length;
     panel(g, 240, 284, 160, 18, on ? 0xffb040 : 0x5a4a70, on);
     text(g, 'Reset to defaults', 320, 289, { align: 'center', color: on ? 0xffffff : 0xb4a8c4 });
-    text(g, 'Gamepad: stick, A jump, X attack, Y heavy, B dash, bumpers for skills', 320, 324, {
+    text(
+      g,
+      'Controllers also use the d-pad to move and the right stick for heavy attacks',
+      320,
+      318,
+      {
+        align: 'center',
+        color: 0xa89cb8,
+      },
+    );
+    text(g, `${input.okLabel()} to change, ${input.backLabel()} to go back`, 320, 332, {
       align: 'center',
       color: 0xa89cb8,
     });
-    text(g, 'Enter to change, Esc to go back', 320, 338, { align: 'center', color: 0xa89cb8 });
   }
 }
 
@@ -110,7 +156,7 @@ export class SettingsPage implements Page {
       return true;
     }
     if (nav.up || nav.down) {
-      this.row = (this.row + (nav.down ? 1 : 3)) % 4;
+      this.row = (this.row + (nav.down ? 1 : 4)) % 5;
       play('move');
     }
     const step = (nav.right ? 0.1 : 0) - (nav.left ? 0.1 : 0);
@@ -126,7 +172,12 @@ export class SettingsPage implements Page {
       saveSettings();
       play('select');
     }
-    if (this.row === 3 && nav.ok) {
+    if (this.row === 3 && (step !== 0 || nav.ok)) {
+      settings.rumble = !settings.rumble;
+      saveSettings();
+      play('select');
+    }
+    if (this.row === 4 && nav.ok) {
       play('back');
       return true;
     }
@@ -136,13 +187,13 @@ export class SettingsPage implements Page {
   draw(g: G): void {
     rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x08040c, 0.8);
     text(g, 'Settings', 320, 60, { align: 'center', scale: 3, color: 0xffe0b0 });
-    const rows = ['Music', 'Effects', 'Screen shake', 'Back'];
+    const rows = ['Music', 'Effects', 'Screen shake', 'Controller vibration', 'Back'];
     rows.forEach((label, i) => {
-      const y = 116 + i * 34;
+      const y = 112 + i * 32;
       const on = i === this.row;
       panel(g, 180, y, 280, 26, on ? 0xffb040 : 0x5a4a70, on);
-      text(g, label, i === 3 ? 320 : 194, y + 9, {
-        align: i === 3 ? 'center' : 'left',
+      text(g, label, i === 4 ? 320 : 194, y + 9, {
+        align: i === 4 ? 'center' : 'left',
         color: on ? 0xffffff : 0xb4a8c4,
       });
       if (i < 2)
@@ -155,7 +206,10 @@ export class SettingsPage implements Page {
           i === 0 ? settings.music : settings.sfx,
           i === 0 ? 0xffc040 : 0x60c8ff,
         );
-      if (i === 2) text(g, settings.shake ? 'On' : 'Off', 444, y + 9, { align: 'right' });
+      if (i === 2 || i === 3)
+        text(g, (i === 2 ? settings.shake : settings.rumble) ? 'On' : 'Off', 444, y + 9, {
+          align: 'right',
+        });
     });
   }
 }
@@ -175,7 +229,7 @@ export class PauseMenu {
   update(): boolean {
     const { nav } = this.game.input;
     if (!this.open) {
-      if (nav.pause) {
+      if (nav.pause || nav.lost) {
         this.open = true;
         this.sel = 0;
         play('select');
@@ -191,7 +245,7 @@ export class PauseMenu {
       this.sel = (this.sel + (nav.down ? 1 : 3)) % 4;
       play('move');
     }
-    if (nav.pause || (nav.ok && this.sel === 0)) {
+    if (nav.pause || nav.back || (nav.ok && this.sel === 0)) {
       play('back');
       this.open = false;
     } else if (nav.ok) {
