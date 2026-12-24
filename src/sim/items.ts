@@ -19,6 +19,9 @@ export type Item = { kind: 'weapon'; weapon: Weapon } | { kind: 'relic'; id: Rel
 export const RELIC_SLOTS = 3;
 export const BAG_SLOTS = 4;
 
+/** Coins for the first fusion, and what each ultimate thing already owned adds to that. */
+const FORGE_PRICE = { first: 60, more: 50 } as const;
+
 /** Coins for something sold, by rarity. */
 const WORTH = [10, 20, 35, 60, 100] as const;
 
@@ -152,6 +155,10 @@ export interface Fusion {
   makes: Item;
 }
 
+/** Coins a player pays for the next fusion. */
+export const forgePrice = (b: Build): number =>
+  FORGE_PRICE.first + FORGE_PRICE.more * itemsOf(b).filter((i) => rarityOf(i) === ULTIMATE).length;
+
 export function fusionsOf(b: Build): Fusion[] {
   const items = itemsOf(b);
   const relic = (id: RelicId): Item | undefined =>
@@ -214,7 +221,10 @@ export function forgeHints(
   return out;
 }
 
-/** How a computer player looks after its things: forges what it can and wears the best. */
+/**
+ * How a computer player looks after its things: forges what it can and wears the best. It has
+ * no purse to speak of, so it forges for free.
+ */
 export function tidy(b: Build): void {
   for (let f = fusionsOf(b)[0]; f; f = fusionsOf(b)[0]) fuse(b, f);
   for (const i of [...b.bag, ...(b.spill ? [b.spill] : [])]) {

@@ -15,6 +15,7 @@ import { openBag, stepBag } from '../src/sim/bag';
 import { computeStats, describeChoice, newBuild, rollChoices, type Build } from '../src/sim/build';
 import {
   BAG_SLOTS,
+  forgePrice,
   RELIC_SLOTS,
   equip,
   fuse,
@@ -183,6 +184,18 @@ describe('fusion', () => {
   });
 });
 
+describe('the price of forging', () => {
+  it('rises with every ultimate thing already owned', () => {
+    const b = withRelics('titan', 'glass', 'ember');
+    const first = forgePrice(b);
+    fuse(b, fusionsOf(b)[0]);
+    const second = forgePrice(b);
+    expect(second).toBeGreaterThan(first);
+    fuse(b, fusionsOf(b)[0]);
+    expect(forgePrice(b)).toBeGreaterThan(second);
+  });
+});
+
 describe('players', () => {
   it('open the bag with a button, forge, and close it', () => {
     const s = new RunSession('hell', 3);
@@ -196,7 +209,13 @@ describe('players', () => {
     tap(B.Bag);
     expect(s.bag).not.toBeNull();
     tap(B.Down);
+    // It has to be paid for.
+    s.build.coins = forgePrice(s.build) - 1;
     tap(B.Attack);
+    expect(s.build.weapon.rarity).toBe(0);
+    s.build.coins = forgePrice(s.build) + 5;
+    tap(B.Attack);
+    expect(s.build.coins).toBe(5);
     expect(s.build.weapon.rarity).toBe(ULTIMATE);
     expect(s.news?.title).toContain(FORGED_ARMS.hellfang.name);
     expect(s.bag).toBeNull();

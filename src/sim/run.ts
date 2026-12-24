@@ -401,6 +401,7 @@ export class RunSession {
       { choice: { kind: 'heal' }, price: 25 },
       { choice: one('passive'), price: 60 },
       { choice: one('skill'), price: 85 },
+      { choice: one('weapon'), price: 95 },
       { choice: one('relic'), price: 110 },
     ];
     // Later rounds pay more coins, so things cost more as well.
@@ -408,7 +409,7 @@ export class RunSession {
     this.shop = goods.map((g, i) => ({
       choice: g.choice,
       price: Math.round((g.choice.kind === 'mastery' ? 60 : g.price) * cost),
-      x: layout.spawn.x + (5 + i * 5) * TILE,
+      x: layout.spawn.x + (5 + i * 4) * TILE,
       y: layout.floor,
       sold: false,
     }));

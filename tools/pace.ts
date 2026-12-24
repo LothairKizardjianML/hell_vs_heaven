@@ -9,9 +9,10 @@
 import type { Faction } from '../src/content/factions';
 import { B } from '../src/core/buttons';
 import { Rng } from '../src/core/rng';
-import type { Build } from '../src/sim/build';
+import { fuses, type Build } from '../src/sim/build';
 import type { Enemy } from '../src/sim/entities';
 import { reachOf } from '../src/sim/fighter';
+import { forgePrice, fusionsOf, itemsOf, rarityOf } from '../src/sim/items';
 import { RunSession } from '../src/sim/run';
 import { T, TILE } from '../src/sim/tilemap';
 
@@ -37,10 +38,26 @@ class Bot {
   think(s: RunSession): number {
     this.t++;
     const beat = this.t % 8 < 3;
-    if (s.pick) return s.pick.t < 60 ? 0 : beat ? B.Attack : 0;
+    if (s.pick) {
+      if (s.pick.t < 60 || !beat) return 0;
+      // Takes what completes a fusion, or else the first card.
+      const best = Math.max(
+        0,
+        s.pick.cards.findIndex((c) => fuses(c, s.build)),
+      );
+      return s.pick.sel === best ? B.Attack : B.Right;
+    }
+    const ready = fusionsOf(s.build).length > 0 && s.build.coins >= forgePrice(s.build);
+    if (s.bag) {
+      if (!beat) return 0;
+      if (ready) return s.bag.row < 2 ? B.Down : B.Attack;
+      return B.Bag;
+    }
     const f = s.fighter;
     if (f.state === 'dead' || s.fade > 0) return 0;
     if (f.state === 'dizzy') return beat ? B.Attack : 0;
+
+    if (ready && s.cleared) return beat ? B.Bag : 0;
 
     if (s.grave) return this.walk(s, s.grave.x, s.grave.y, beat);
     // The last foe can fall a frame before the room counts as cleared.
@@ -153,6 +170,9 @@ interface Row {
   deaths: number;
   lost: number;
   bossTime: number;
+  /** Things forged, and things found that have a rarity. */
+  fused: number;
+  items: number;
 }
 
 const rankSum = (b: Build): number =>
@@ -163,6 +183,8 @@ const rankSum = (b: Build): number =>
 
 const table: Row[][] = Array.from({ length: Number(rounds) }, () => []);
 const spent: Record<string, number[]> = {};
+const forgedAt: number[] = [];
+const rarities = [0, 0, 0, 0, 0];
 for (let i = 0; i < Number(runs); i++) {
   const seed = Number(first) + i * 31 + 1;
   const faction: Faction = i % 2 ? 'heaven' : 'hell';
@@ -174,10 +196,17 @@ for (let i = 0; i < Number(runs); i++) {
     let room = s.room;
     let since = 0;
     let boss = 0;
+    let fused = 0;
+    let news = s.news;
     let type = s.type;
     for (let t = 0; t < Number(seconds) * 60; t++) {
       s.update(bot.think(s));
       s.world.drain();
+      if (s.news !== news && s.news?.title.startsWith('Forged')) {
+        fused++;
+        forgedAt.push(t / 60);
+      }
+      news = s.news;
       if (s.room !== room) {
         (spent[type] ??= []).push((t - since) / 60);
         if (type === 'boss') boss = Math.max(boss, (t - since) / 60);
@@ -194,8 +223,11 @@ for (let i = 0; i < Number(runs); i++) {
       deaths: s.deaths,
       lost: (100 * bot.lost) / (Number(seconds) * 60),
       bossTime: boss,
+      fused,
+      items: itemsOf(s.build).length + fused - 1,
     });
     build = s.build;
+    for (const i of itemsOf(build)) rarities[rarityOf(i)]++;
   }
 }
 
@@ -207,7 +239,7 @@ table.forEach((rows, r) => {
   };
   console.log(
     `round ${r + 1}: ` +
-      (['rooms', 'level', 'picks', 'kills', 'deaths', 'coins', 'lost'] as const)
+      (['rooms', 'level', 'picks', 'kills', 'deaths', 'coins', 'lost', 'items', 'fused'] as const)
         .map(cell)
         .join('  '),
   );
@@ -217,4 +249,8 @@ console.log(
     Object.entries(spent)
       .map(([k, v]) => `${k} ${mean(v).toFixed(0)} (n=${v.length})`)
       .join(', '),
+);
+console.log(
+  `forged after ${mean(forgedAt).toFixed(0)}s on average (n=${forgedAt.length}), ` +
+    `rarities held at the end: ${rarities.join(' ')}`,
 );

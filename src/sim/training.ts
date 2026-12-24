@@ -3,7 +3,7 @@ import { openBag, stepBag, type BagView } from './bag';
 import { newBuild } from './build';
 import { SHIELD } from './combat';
 import { refreshStats } from './fighter';
-import { describeItem, fusionsOf } from './items';
+import { forgePrice, describeItem, fusionsOf } from './items';
 import { spawnSoul } from './soul';
 import type { Fighter, GameEvent } from './entities';
 import type { Faction } from '../content/factions';
@@ -295,8 +295,10 @@ export class Training {
     }
     if (this.memory.fused) return false;
     // Also makes up for a relic that was sold.
-    if (!fusionsOf(build).length)
+    if (!fusionsOf(build).length) {
       build.bag = [{ kind: 'relic', id: FORGED_ARMS[build.weapon.cls].relic }];
+      build.coins = forgePrice(build);
+    }
     if (!(pressed & B.Bag)) return false;
     this.bag = openBag();
     return true;

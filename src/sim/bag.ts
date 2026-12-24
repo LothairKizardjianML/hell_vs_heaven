@@ -1,6 +1,7 @@
 import type { Build } from './build';
 import {
   BAG_SLOTS,
+  forgePrice,
   RELIC_SLOTS,
   equip,
   fuse,
@@ -94,6 +95,8 @@ export function stepBag(v: BagView, b: Build, pressed: number): Outcome {
       v.col = 1;
       return null;
     case 'fusion':
+      if (b.coins < forgePrice(b)) return 'deny';
+      b.coins -= forgePrice(b);
       fuse(b, spot.fusion);
       v.row = 0;
       return { made: spot.fusion.makes };

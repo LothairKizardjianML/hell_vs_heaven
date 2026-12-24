@@ -10,6 +10,7 @@ import { spotAt, type BagView, type Spot } from '../sim/bag';
 import type { Build } from '../sim/build';
 import {
   BAG_SLOTS,
+  forgePrice,
   RELIC_SLOTS,
   describeItem,
   forgeHints,
@@ -74,15 +75,21 @@ export function drawBag(
   }
 
   let y = y0 + 126;
+  // Three rows fit; the list scrolls to keep the chosen one in sight.
+  const from = Math.max(0, v.row - 4);
+  const rich = b.coins >= forgePrice(b);
   fusionsOf(b).forEach((f, i) => {
-    if (i > 2) return;
+    if (i < from || i > from + 2) return;
     const on = v.row === i + 2;
     const color = RARITY_COLORS[4];
     panel(g, x0 + 14, y, W - 28, 17, color, on);
     rect(g, x0 + 16, y + 2, W - 32, 13, color, on ? 0.3 : 0.12);
-    text(g, `Fuse into ${describeItem(f.makes).title}`, mid, y + 5, {
-      align: 'center',
+    text(g, `Fuse into ${describeItem(f.makes).title}`, x0 + 22, y + 5, {
       color: on ? 0xffffff : 0xffb09a,
+    });
+    text(g, `${forgePrice(b)} ${fac.soul}`, x0 + W - 22, y + 5, {
+      align: 'right',
+      color: rich ? 0xffe9a0 : 0xff6a5a,
     });
     y += 19;
   });
@@ -140,6 +147,6 @@ function actionOf(s: Spot, b: Build): string[] {
     case 'bag':
       return s.item ? [s.item.kind === 'weapon' ? 'wield' : 'wear'] : [];
     case 'fusion':
-      return ['fuse'];
+      return b.coins >= forgePrice(b) ? ['fuse'] : [];
   }
 }

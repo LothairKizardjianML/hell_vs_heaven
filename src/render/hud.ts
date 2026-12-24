@@ -11,7 +11,7 @@ import type { Input } from '../input/input';
 import type { ArenaMatch } from '../sim/arena';
 import { describeChoice, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
-import { BAG_SLOTS, fusionsOf } from '../sim/items';
+import { BAG_SLOTS, forgePrice, fusionsOf } from '../sim/items';
 import { RESPAWN_FRAMES, ROOM_LABELS, TWISTS, type RunSession, type ShopItem } from '../sim/run';
 import { band, bar, cardColor, drawIcon, drawSkill, panel, rect } from './ui';
 import type { View, WorldView } from './world-view';
@@ -40,7 +40,8 @@ const relicRow = (g: G, b: Build, x: number, y: number): void =>
 
 /** The bag, how full it is, and a glow once something in it can be fused. */
 function bagButton(g: G, b: Build, x: number, y: number, key: string, time: number): void {
-  const ready = fusionsOf(b).length > 0;
+  const match = fusionsOf(b).length > 0;
+  const ready = match && b.coins >= forgePrice(b);
   panel(g, x, y, 24, 24, ready ? 0xff4e3a : 0x8a7650, ready && time % 0.8 < 0.5);
   drawIcon(g, 'bag', x + 3, y + 1);
   text(g, `${b.bag.length}/${BAG_SLOTS}`, x + 12, y + 26, {
@@ -48,7 +49,10 @@ function bagButton(g: G, b: Build, x: number, y: number, key: string, time: numb
     color: b.bag.length >= BAG_SLOTS ? 0xff9a6a : 0xb4a88c,
   });
   text(g, key, x + 12, y - 9, { align: 'center', color: 0xd4c8ac });
-  if (ready) text(g, 'Fusion ready', x + 30, y + 8, { color: 0xffb08a });
+  if (match)
+    text(g, ready ? 'Fusion ready' : `Fusion: ${forgePrice(b)}`, x + 30, y + 8, {
+      color: ready ? 0xffb08a : 0x9c8c78,
+    });
 }
 
 /** Phase 1 readout for one player, inside their part of the screen. */

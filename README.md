@@ -56,6 +56,7 @@ nothing until you put them on. When there is no room left, something has to be s
 **Fusion.** Some things belong together. Put a certain relic into a weapon, or two relics into each
 other, and they become an **ultimate** item, which cannot be found any other way. It does what both
 parts did, in one slot. There are fourteen, and cards say what each find could become.
+The first one costs 60 souls or halos, and each ultimate item you own adds 50 to the price.
 
 **Blocking.** Hold block on the ground for a bubble that takes hits for you. It shrinks while held and
 with every hit, heavy ones most of all, and refills when lowered. If it breaks you are helpless for a
