@@ -1,3 +1,4 @@
+import { MASTERIES } from '../content/upgrades';
 import { paragraph, text } from '../art/font';
 import { icon, weaponArt, type IconId } from '../art/icons';
 import { css, mix, shade } from '../art/pixels';
@@ -83,13 +84,7 @@ function choiceArt(g: G, c: Choice, faction: Faction, cx: number, cy: number, sc
     return;
   }
   const id: IconId =
-    c.kind === 'heal'
-      ? 'heal'
-      : c.kind === 'coins'
-        ? faction === 'hell'
-          ? 'coins'
-          : 'halocoin'
-        : c.id;
+    c.kind === 'heal' ? 'heal' : c.kind === 'mastery' ? MASTERIES[c.id].icon : c.id;
   drawIcon(g, id, cx - 9 * scale, cy - 9 * scale, scale);
 }
 
@@ -191,6 +186,22 @@ export function menuList(
       text(g, '<', cx + w / 2 + 6 - b, y + i * step + 4, { color: 0xffe070 });
     }
   });
+}
+
+/** Rounds won so far, as filled squares out of the number needed. */
+export function drawPips(
+  g: G,
+  cx: number,
+  y: number,
+  won: number,
+  target: number,
+  color: number,
+): void {
+  const x0 = cx - (target * 11 - 3) / 2;
+  for (let i = 0; i < target; i++) {
+    rect(g, x0 + i * 11, y, 8, 8, 0x120a18);
+    rect(g, x0 + i * 11 + 1, y + 1, 6, 6, i < won ? color : 0x3c3048);
+  }
 }
 
 export const clock = (frames: number): string => {

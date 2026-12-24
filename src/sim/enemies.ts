@@ -9,9 +9,15 @@ import { approach, clamp } from '../core/math';
 
 export const ENEMY_TEAM = 9;
 
-export const depthHealth = (depth: number): number =>
-  1 + 0.2 * (depth - 1) + 0.014 * (depth - 1) ** 2;
-export const depthDamage = (depth: number): number => 1 + 0.07 * (depth - 1);
+/** Grows faster in deep rooms, except for bosses, whose fights are long enough. */
+export const depthHealth = (depth: number, boss = false): number =>
+  1 +
+  0.2 * (depth - 1) +
+  0.014 * (depth - 1) ** 2 +
+  (boss ? 0 : 0.03 * Math.max(0, depth - 12) ** 2);
+/** Grows faster in deep rooms, where players have lifesteal and armour to match. */
+export const depthDamage = (depth: number): number =>
+  1 + 0.07 * (depth - 1) + 0.012 * Math.max(0, depth - 10) ** 2;
 
 export function newEnemy(
   w: World,
@@ -21,9 +27,10 @@ export function newEnemy(
   y: number,
   depth: number,
   elite = false,
+  variant: 0 | 1 = 0,
 ): Enemy {
   const s = ENEMIES[kind];
-  const hp = s.hp * depthHealth(depth) * (elite ? 2.2 : 1);
+  const hp = s.hp * depthHealth(depth, kind === 'boss') * (elite ? 2.2 : 1);
   return {
     ...makeBody(x, y, s.w, s.h),
     type: 'enemy',
@@ -47,6 +54,7 @@ export function newEnemy(
     stun: 0,
     struck: new Set(),
     poise: 0,
+    variant,
     pattern: '',
     aimX: 0,
     aimY: 0,
@@ -390,10 +398,18 @@ function quake(w: World, e: Enemy, k: number, speed: number): void {
     );
 }
 
-const BOSS_MOVES = {
-  hell: ['slam', 'charge', 'leap', 'ring', 'call'],
-  heaven: ['slash', 'pillars', 'leap', 'fan', 'call'],
-} as const;
+const BOSS_MOVES: Record<Faction, readonly [readonly string[], readonly string[]]> = {
+  hell: [
+    ['slam', 'charge', 'leap', 'ring', 'call'],
+    ['blink', 'rain', 'spiral', 'slash'],
+  ],
+  heaven: [
+    ['slash', 'pillars', 'leap', 'fan', 'call'],
+    ['blink', 'rain', 'spiral', 'charge'],
+  ],
+};
+/** Moves left out when the player is already close. */
+const FAR_MOVES = ['charge', 'fan', 'blink'];
 
 /** Warning frames for each boss move. */
 const BOSS_WINDUP: Record<string, number> = {
@@ -405,7 +421,44 @@ const BOSS_WINDUP: Record<string, number> = {
   slash: 26,
   pillars: 34,
   fan: 30,
+  blink: 40,
+  rain: 34,
+  spiral: 32,
 };
+/** Frame of the warning on which a blink moves the boss. */
+const BLINK_AT = 14;
+
+/** Vanishes and turns up behind the player, still winding up. */
+function blinkBehind(w: World, e: Enemy, f: Fighter): void {
+  w.emit('spawn', e.x, e.y - e.h / 2, { tag: e.faction });
+  const edge = 2 * TILE + e.w / 2;
+  let x = f.x - f.facing * 52;
+  if (x < edge || x > w.map.pxW - edge) x = f.x + f.facing * 52;
+  e.x = clamp(x, edge, w.map.pxW - edge);
+  w.emit('spawn', e.x, e.y - e.h / 2, { tag: e.faction });
+}
+
+/** Strikes the whole floor except for one gap within reach of the player. */
+function rain(w: World, e: Enemy, f: Fighter): void {
+  const step = 34;
+  const side = w.rng.chance(0.5) ? 1 : -1;
+  const far = f.x + side * w.rng.range(40, 100);
+  const inside = far > 60 && far < w.map.pxW - 60;
+  const gap = inside ? far : f.x - side * 70;
+  for (let x = step; x < w.map.pxW; x += step) {
+    if (Math.abs(x - gap) < step * 1.25) continue;
+    w.zone(
+      e.faction === 'hell' ? 'pillar' : 'column',
+      e.team,
+      x,
+      e.y,
+      30,
+      96,
+      hitOf(e, 0.75, 80, { source: 'zone' }),
+      { delay: 52, life: 10 },
+    );
+  }
+}
 
 function bossBrain(w: World, e: Enemy, f: Fighter): void {
   if (e.phase === 1 && e.hp < e.maxHp / 2) {
@@ -417,12 +470,13 @@ function bossBrain(w: World, e: Enemy, f: Fighter): void {
   if (e.state === 'roam') {
     stalk(w, e, f, ENEMIES.boss.speed / quick);
     if (e.rest === 0 && f.state !== 'dead') {
-      const pool = BOSS_MOVES[e.faction].filter(
+      const pool = BOSS_MOVES[e.faction][e.variant].filter(
         (m) => m !== e.pattern && (m !== 'call' || w.enemies.length < 3),
       );
       const near = Math.abs(f.x - e.x) < 80;
-      const good = pool.filter((m) => (near ? m !== 'charge' && m !== 'fan' : m !== 'slam'));
+      const good = pool.filter((m) => (near ? !FAR_MOVES.includes(m) : m !== 'slam'));
       e.pattern = w.rng.pick(good.length ? good : pool);
+      e.aimY = 0;
       warn(w, e);
     }
     return;
@@ -430,6 +484,7 @@ function bossBrain(w: World, e: Enemy, f: Fighter): void {
 
   if (e.state === 'windup') {
     e.vx *= 0.8;
+    if (e.pattern === 'blink' && e.t === BLINK_AT) blinkBehind(w, e, f);
     face(e, f);
     if (e.t >= BOSS_WINDUP[e.pattern] * quick) {
       e.struck.clear();
@@ -455,6 +510,45 @@ function bossBrain(w: World, e: Enemy, f: Fighter): void {
       if (e.t === 3) quake(w, e, 0.7, rage ? 4.2 : 3.2);
       if (rage && e.t === 20) quake(w, e, 0.7, 2.6);
       if (e.t > 26) go(e, 'recover');
+      break;
+    case 'blink':
+      if (e.t === 1) e.vx = e.facing * 3;
+      if (e.t < 8) swipe(w, e, 62, 54, 1.1, 50);
+      // Angry, it does it again at once, with a shorter warning.
+      if (e.t > 16 && rage && e.aimY === 0) {
+        e.aimY = 1;
+        warn(w, e);
+        e.t = BLINK_AT - 1;
+      } else if (e.t > 22) {
+        e.aimY = 0;
+        go(e, 'recover');
+      }
+      break;
+    case 'rain':
+      if (e.t === 1) rain(w, e, f);
+      if (rage && e.t === 46) rain(w, e, f);
+      if (e.t > (rage ? 104 : 62)) go(e, 'recover');
+      break;
+    case 'spiral':
+      if (e.t % 6 === 1 && e.t < 74) {
+        const arms = rage ? 4 : 3;
+        for (let i = 0; i < arms; i++) {
+          const a = (i / arms) * Math.PI * 2 + e.t * 0.045 * e.facing;
+          w.shoot(
+            e.faction === 'hell' ? 'orb' : 'feather',
+            e.team,
+            e.x,
+            e.y - 34,
+            Math.cos(a) * 2.3,
+            Math.sin(a) * 2.3,
+            hitOf(e, 0.5, 40, { source: 'shot' }),
+            { r: 4, life: 170, ghost: true },
+          );
+        }
+        if (e.t % 18 === 1)
+          w.emit('shoot', e.x, e.y - 34, { tag: e.faction === 'hell' ? 'fire' : 'arrow' });
+      }
+      if (e.t > 84) go(e, 'recover');
       break;
     case 'charge':
     case 'slash':
@@ -517,7 +611,7 @@ function bossBrain(w: World, e: Enemy, f: Fighter): void {
       if (e.t % 12 === 1 && e.t < (rage ? 74 : 50)) {
         const x = f.x + f.vx * 16;
         const y = w.map.floorBelow(x, f.y - 4, 20) ?? e.y;
-        w.zone('column', e.team, x, y, 28, 170, hitOf(e, 0.8, 80, { source: 'zone' }), {
+        w.zone('column', e.team, x, y, 28, 170, hitOf(e, 0.6, 80, { source: 'zone' }), {
           delay: 30,
           life: 8,
         });

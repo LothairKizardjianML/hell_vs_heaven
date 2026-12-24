@@ -1,3 +1,4 @@
+import { ENEMY_TEAM } from '../sim/enemies';
 import { play, type SoundId } from '../audio/sfx';
 import { BACKDROP_W, drawBackdrop } from '../art/backdrop';
 import {
@@ -20,6 +21,7 @@ import { drawTerrain, glow, type Terrain, type Theme } from '../art/terrain';
 import { FACTIONS } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
 import { MOVES } from '../content/weapons';
+import { SHIELD, isPerfect } from '../sim/combat';
 import { settings } from '../core/settings';
 import { clamp, lerp } from '../core/math';
 import type { Enemy, Fighter, GameEvent, Zone } from '../sim/entities';
@@ -30,6 +32,7 @@ import { Particles } from './particles';
 
 export const FIRE = [0xffe070, 0xff9a30, 0xff5a1c, 0xc02a10];
 export const HOLY = [0xffffff, 0xfff0a0, 0xffd050, 0xa0d8ff];
+const GRUDGE = [0xffffff, 0xffd050, 0xff5030];
 const BLOOD = [0xff5060, 0xc01830, 0xffb0a0];
 
 interface Ghost {
@@ -231,6 +234,14 @@ export class WorldView {
         spread: 1,
         area: 9,
       });
+    if (f.grudge > 0 && this.world.frame % 3 === 0)
+      this.parts.burst(f.x + f.facing * 8, f.y - 18, {
+        n: 1,
+        colors: GRUDGE,
+        speed: [0.4, 1.2],
+        area: 7,
+        life: [10, 20],
+      });
     if (f.burn && this.world.frame % 4 === 0)
       this.parts.burst(f.x, f.y - 12, {
         n: 1,
@@ -392,6 +403,49 @@ export class WorldView {
       case 'block':
         say('block');
         parts.burst(e.x, e.y, { n: 12, colors: HOLY, speed: [1, 4] });
+        return;
+      case 'shield':
+        say('shield');
+        return;
+      case 'guard':
+        say('guard');
+        this.kick(1 + e.n * 0.15);
+        parts.burst(e.x, e.y, { n: 8, colors: own, speed: [1, 3.5] });
+        return;
+      case 'parry':
+        say('parry');
+        this.kick(4);
+        parts.burst(e.x, e.y, { n: 22, colors: [0xffffff, 0xfff0a0, 0xa0e8ff], speed: [2, 6] });
+        parts.burst(e.x, e.y, {
+          n: 1,
+          colors: [0xffffff],
+          speed: [0, 0],
+          life: [8, 9],
+          size: [30, 34],
+        });
+        this.popups.push({
+          x: e.x,
+          y: e.y - 22,
+          vy: -1.2,
+          age: 0,
+          text: 'Perfect!',
+          color: 0xfff0a0,
+          scale: 1,
+        });
+        return;
+      case 'shatter':
+        say('shatter');
+        this.kick(9);
+        parts.burst(e.x, e.y, { n: 34, colors: own, speed: [2, 7], life: [18, 40], size: [2, 4] });
+        this.popups.push({
+          x: e.x,
+          y: e.y - 24,
+          vy: -1.2,
+          age: 0,
+          text: 'Shield broken!',
+          color: 0xff8060,
+          scale: 1,
+        });
         return;
       case 'reflect':
         say('reflect');
@@ -773,6 +827,7 @@ export class WorldView {
       f.invuln > 0 &&
       f.state !== 'dash' &&
       f.state !== 'skill' &&
+      f.state !== 'shield' &&
       f.state !== 'stun' &&
       Math.floor(this.world.frame / 3) % 2 === 0;
     if (f.state === 'attack') this.trail(g, f, false);
@@ -789,6 +844,8 @@ export class WorldView {
     );
     g.globalAlpha = 1;
     if (f.state === 'attack') this.trail(g, f, true);
+    if (f.state === 'shield') this.bubble(g, f);
+    if (f.state === 'dizzy') this.stars(g, f);
     if (f.aegis > 0) {
       const r = 21 + Math.sin(this.time * 10) * 1.2;
       g.globalCompositeOperation = 'lighter';
@@ -801,6 +858,44 @@ export class WorldView {
       g.stroke();
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  /** The block bubble. It shrinks and reddens as its strength runs out. */
+  private bubble(g: CanvasRenderingContext2D, f: Fighter): void {
+    const k = clamp(f.shield / SHIELD.max, 0, 1);
+    const jolt = f.hitstop > 0 ? (this.world.frame % 2 ? 1.5 : -1.5) : 0;
+    const r = 11 + 13 * k + Math.min(1, f.t / 4) * 2 + Math.sin(this.time * 8) * 0.5;
+    const x = f.x + jolt;
+    const y = f.y - 13;
+    const color = isPerfect(f) ? 0xffffff : mix(0xff3020, FACTIONS[f.faction].color, k);
+    g.fillStyle = css(color);
+    g.globalAlpha = f.hitstop > 0 ? 0.62 : 0.36;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 0.95;
+    g.strokeStyle = css(color);
+    g.lineWidth = 2;
+    g.stroke();
+    // A highlight up and to the left makes it read as a ball.
+    g.strokeStyle = '#ffffff';
+    g.globalAlpha = 0.8;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(x, y, r - 4, Math.PI * 1.08, Math.PI * 1.42);
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+
+  private stars(g: CanvasRenderingContext2D, f: Fighter): void {
+    for (let i = 0; i < 4; i++) {
+      const a = this.time * 5 + (i * Math.PI) / 2;
+      const x = Math.round(f.x + Math.cos(a) * 13);
+      const y = Math.round(f.y - f.h - 5 + Math.sin(a) * 4);
+      g.fillStyle = i % 2 ? '#ffffff' : '#ffe060';
+      g.fillRect(x - 2, y, 5, 1);
+      g.fillRect(x, y - 2, 1, 5);
     }
   }
 
@@ -971,7 +1066,14 @@ export class WorldView {
       g.fillStyle = this.world.frame % 6 < 3 ? mid : low;
       const w = z.w * (1.4 - 0.4 * k);
       g.fillRect(Math.round(z.x - w / 2), z.y - 2, w, 2);
-      if (z.kind === 'column' || z.kind === 'bolt') {
+      if (z.team === ENEMY_TEAM) {
+        // Danger from foes is always the same red, readable on any sky.
+        g.fillStyle = '#ff2030';
+        g.globalAlpha = 0.14 + 0.24 * k;
+        g.fillRect(left, z.y - z.h, z.w, z.h);
+        g.globalAlpha = this.world.frame % 6 < 3 ? 1 : 0.6;
+        g.fillRect(left, z.y - 3, z.w, 3);
+      } else if (z.kind === 'column' || z.kind === 'bolt') {
         g.globalAlpha = 0.12 + 0.2 * k;
         g.fillRect(z.x - 2 - 4 * k, z.y - z.h, 4 + 8 * k, z.h);
       }

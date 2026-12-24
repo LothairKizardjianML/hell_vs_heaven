@@ -7,6 +7,7 @@ import { FACTIONS, otherFaction, type Faction } from '../content/factions';
 import { B } from '../core/buttons';
 import { panel, rect } from '../render/ui';
 import type { Difficulty } from '../sim/run';
+import { Series, type BestOf } from '../sim/series';
 import { SCREEN_H, type Game, type Scene } from './game';
 import { RunScene } from './run-scene';
 import { TitleScene } from './title';
@@ -25,6 +26,7 @@ export class SelectScene implements Scene {
   constructor(
     private readonly game: Game,
     private readonly solo: boolean,
+    private readonly bestOf: BestOf,
   ) {
     game.input.solo = solo;
     game.track('menu');
@@ -91,6 +93,7 @@ export class SelectScene implements Scene {
       difficulty: LEVELS[this.level],
       seed: Math.floor(Math.random() * 0x7fffffff),
       seconds: game.runSeconds,
+      series: new Series(this.bestOf),
     };
     game.go(() => new RunScene(game, config));
   }
@@ -149,7 +152,7 @@ export class SelectScene implements Scene {
       if (this.ready[i])
         text(g, 'Ready!', 160, 336, { align: 'center', scale: 2, color: 0x9cffa0 });
       else if (mine) {
-        const key = this.solo ? 'Enter' : input.label(i, 'Attack');
+        const key = this.solo ? input.okLabel() : input.label(i, 'Attack');
         text(g, `${key} to choose`, 160, 338, {
           align: 'center',
           color: 0xffffff,

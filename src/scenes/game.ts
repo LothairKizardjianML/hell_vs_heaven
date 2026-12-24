@@ -1,8 +1,10 @@
+import { text } from '../art/font';
 import type { TrackId } from '../audio/music';
 import { music } from '../audio/music';
 import type { Faction } from '../content/factions';
 import type { Input } from '../input/input';
 import type { Difficulty } from '../sim/run';
+import type { Series } from '../sim/series';
 
 /** The whole picture is laid out on this many units, whatever the window size. */
 export const SCREEN_W = 640;
@@ -20,6 +22,8 @@ export interface MatchConfig {
   seed: number;
   /** Length of phase 1. */
   seconds: number;
+  /** Score and characters, carried from round to round. */
+  series: Series;
 }
 
 const FADE = 14;
@@ -66,6 +70,13 @@ export class Game {
 
   draw(g: CanvasRenderingContext2D): void {
     this.scene?.draw(g);
+    const { notice } = this.input;
+    if (notice.left > 0)
+      text(g, notice.text, SCREEN_W / 2, 346, {
+        align: 'center',
+        color: 0xffe9a0,
+        alpha: Math.min(1, notice.left / 20),
+      });
     const dark = this.next ? 1 - this.fade / FADE : -this.fade / FADE;
     if (dark > 0) {
       g.fillStyle = `rgba(6,3,9,${Math.min(1, dark)})`;

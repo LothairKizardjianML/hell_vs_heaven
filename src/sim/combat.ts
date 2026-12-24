@@ -6,8 +6,92 @@ import { DEG, clamp } from '../core/math';
 /** Scale from weapon damage to arena percent. */
 export const ARENA_DAMAGE = 0.6;
 const CRIT = 1.6;
+/** Martyr's Horn: how long a hit is remembered, and what the answer deals. */
+const GRUDGE_TIME = 4 * 60;
+const GRUDGE_DAMAGE = 1.5;
+/** Most health one hit can steal in phase 1, or big late damage would heal everything. */
+const LEECH_CAP = 0.01;
+/** Frames that a weapon hit adds to Blood Pact, and the most it can hold. */
+const PACT_GAIN = 40;
+const PACT_MAX = 8 * 60;
 /** Overall strength of the damage-to-launch link. Raise it for shorter matches. */
 const GROWTH = 1.2;
+
+/** The block bubble. Strength is in arena percent; times are in frames. */
+export const SHIELD = {
+  max: 36,
+  /** Lost each frame while held, and regained each frame while not. */
+  drain: 0.1,
+  regen: 0.07,
+  heavy: 1.3,
+  /** A hit this soon after raising it is a perfect block. */
+  perfect: 4,
+  /** What a broken shield comes back with, and how long the break stuns. */
+  afterBreak: 14,
+  dizzy: 150,
+  dizzyRun: 80,
+} as const;
+
+/** What came of a hit. Anything but a miss is truthy. */
+export const enum Contact {
+  Miss = 0,
+  Block = 1,
+  Hit = 2,
+}
+
+export const isPerfect = (f: Fighter): boolean => f.state === 'shield' && f.t <= SHIELD.perfect;
+
+export function breakShield(w: World, f: Fighter): void {
+  f.shield = SHIELD.afterBreak;
+  f.state = 'dizzy';
+  f.t = 0;
+  f.stun = w.mode === 'run' ? SHIELD.dizzyRun : SHIELD.dizzy;
+  f.stunHits = 0;
+  f.vx = 0;
+  f.vy = -5;
+  f.grounded = false;
+  f.invuln = Math.max(f.invuln, 14);
+  w.emit('shatter', f.x, f.y - f.h / 2, { id: f.id, tag: f.faction });
+}
+
+/** Takes a hit on the shield. `dmg` is what it would have dealt, before armour. */
+function block(w: World, t: Fighter, hit: Hit, dmg: number, x: number, y: number): void {
+  const a = hit.attacker;
+  const close = hit.source === 'melee' || hit.source === 'body';
+  if (isPerfect(t) && !hit.soft) {
+    w.emit('parry', x, y, { id: t.id, tag: t.faction });
+    if (!a || !close) return;
+    if (a.type === 'fighter') {
+      a.state = 'lag';
+      a.t = 0;
+      a.lag = 32;
+    } else if (a.kind === 'boss') a.poise += a.maxHp * 0.06;
+    else {
+      a.state = 'stun';
+      a.t = 0;
+      a.stun = 55;
+    }
+    return;
+  }
+  const cost = dmg * ARENA_DAMAGE * (hit.heavy ? SHIELD.heavy : 1);
+  t.shield -= cost;
+  if (t.shield <= 0) {
+    breakShield(w, t);
+    return;
+  }
+  w.emit('guard', x, y, { id: t.id, n: cost, tag: t.faction });
+  if (hit.soft) return;
+  t.stun = 4 + Math.floor(cost * 0.7);
+  t.vx = hit.dir * (1 + cost * 0.16);
+  // Foes in phase 1 crowd in, so one block covers a moment and not one frame.
+  if (w.mode === 'run') t.invuln = Math.max(t.invuln, 18);
+  const stop = Math.round(clamp(3 + cost * 0.3, 3, 8));
+  t.hitstop = stop;
+  if (a && hit.source === 'melee') {
+    a.hitstop = stop;
+    a.vx -= hit.dir * 1.2;
+  }
+}
 
 export function heal(w: World, f: Fighter, amount: number): void {
   if (f.state === 'dead' || amount <= 0) return;
@@ -21,10 +105,6 @@ export function heal(w: World, f: Fighter, amount: number): void {
   if (amount >= 1) w.emit('heal', f.x, f.y - f.h, { n: amount, id: f.id });
 }
 
-/** 0 when fresh, 1 when badly hurt. */
-export const hurtness = (w: World, f: Fighter): number =>
-  w.mode === 'run' ? 1 - f.hp / f.stats.maxHp : clamp(f.percent / 150, 0, 1);
-
 /** Launch speed in the arena: grows with the damage already taken. */
 export const launchSpeed = (
   hit: Pick<Hit, 'base' | 'growth'>,
@@ -36,10 +116,10 @@ export const launchSpeed = (
 /** Frames of helplessness for a launch speed. */
 export const stunFrames = (launch: number): number => Math.floor(7 + launch * 2.7);
 
-/** Deals a hit. Returns false when the target could not be touched at all. */
-export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): boolean {
-  if (t.invuln > 0 && hit.source !== 'burn') return false;
-  if (t.type === 'enemy' ? t.dead || t.state === 'spawn' : t.state === 'dead') return false;
+/** Deals a hit and reports whether it landed, was blocked, or touched nothing. */
+export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): Contact {
+  if (t.invuln > 0 && hit.source !== 'burn') return Contact.Miss;
+  if (t.type === 'enemy' ? t.dead || t.state === 'spawn' : t.state === 'dead') return Contact.Miss;
 
   const a = hit.attacker;
   const attacker = a?.type === 'fighter' ? a : null;
@@ -51,7 +131,10 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): b
     dmg *= attacker.stats.dmg;
     kb = attacker.stats.kb;
     if (attacker.rage > 0) dmg *= 1.25 + 0.1 * Math.floor((attacker.rageLevel - 1) / 2);
-    if (attacker.build.relics.includes('horn')) dmg *= 1 + 0.4 * hurtness(w, attacker);
+    if (attacker.grudge > 0 && hit.heavy && hit.source === 'melee') {
+      dmg *= GRUDGE_DAMAGE;
+      attacker.grudge = 0;
+    }
     if (direct && w.rng.chance(attacker.stats.crit)) {
       crit = true;
       dmg *= CRIT;
@@ -63,7 +146,12 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): b
     if (t.aegis > 0 && hit.source !== 'burn') {
       w.emit('block', x, y, { id: t.id });
       if (a && hit.source === 'melee') a.hitstop = 8;
-      return true;
+      return Contact.Block;
+    }
+    // Hooks drag a foe out from behind a shield.
+    if (t.state === 'shield' && hit.source !== 'burn' && !hit.pull) {
+      block(w, t, hit, dmg, x, y);
+      return Contact.Block;
     }
     dmg *= t.stats.taken;
     if (w.mode === 'arena') {
@@ -71,6 +159,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): b
       t.percent = Math.min(999, t.percent + dmg);
     } else t.hp -= dmg;
     if (attacker) t.lastHitBy = attacker.id;
+    if (hit.source !== 'burn' && t.build.relics.includes('horn')) t.grudge = GRUDGE_TIME;
   } else t.hp -= dmg;
 
   if (attacker) attacker.tally.dealt += dmg;
@@ -104,7 +193,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): b
     );
 
   if (t.type === 'enemy' && t.hp <= 0) killEnemy(w, t, attacker);
-  return true;
+  return Contact.Hit;
 }
 
 const isSideEffect = (hit: Hit): boolean =>
@@ -181,8 +270,14 @@ function onHitEffects(
   a.tally.hits++;
   a.hitCount++;
   const { relics } = a.build;
+  // Blood Pact lasts as long as the blows keep landing, up to a point.
+  if (a.rage > 0 && hit.source === 'melee')
+    a.rage = Math.max(a.rage, Math.min(a.rage + PACT_GAIN, PACT_MAX));
   const leech = a.stats.leech + (a.rage > 0 ? 0.08 : 0);
-  if (leech > 0) heal(w, a, dmg * leech);
+  if (leech > 0) {
+    const most = w.mode === 'run' ? a.stats.maxHp * LEECH_CAP : Infinity;
+    heal(w, a, Math.min(dmg * leech, most));
+  }
   if (a.stats.burn > 0 || hit.burns)
     t.burn = {
       ticks: 5,
@@ -209,8 +304,8 @@ function onHitEffects(
     if (relics.includes('hourglass')) a.cd = [Math.max(0, a.cd[0] - 72), Math.max(0, a.cd[1] - 72)];
   }
   if (relics.includes('fang') && a.hitCount % 8 === 0) heal(w, a, 9);
-  if (relics.includes('bell') && a.hitCount % 6 === 0)
-    w.zone('bolt', a.team, t.x, t.y, 26, 150, proc(11, 2.2), { delay: 8, life: 7 });
+  if (relics.includes('bell') && a.hitCount % 7 === 0)
+    w.zone('bolt', a.team, t.x, t.y, 26, 150, proc(9, 2.2), { delay: 8, life: 7 });
 }
 
 function killEnemy(w: World, e: Enemy, by: Fighter | null): void {

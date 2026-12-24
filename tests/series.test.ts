@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { PASSIVES } from '../src/content/upgrades';
+import { Rng } from '../src/core/rng';
+import { newBuild, type Build } from '../src/sim/build';
+import { RivalRun, RunSession, startDepth } from '../src/sim/run';
+import { COMEBACK_GAP, LENGTHS, Series } from '../src/sim/series';
+
+const fight = { dealt: 10, kills: 3, bestCombo: 2, hits: 5 };
+const run = { rooms: 4, kills: 20, deaths: 1 };
+
+function pair(a: number, b: number): [Build, Build] {
+  const out: [Build, Build] = [newBuild('hell'), newBuild('heaven')];
+  out[0].level = a;
+  out[1].level = b;
+  return out;
+}
+
+describe('Series', () => {
+  it('ends as soon as one side has most of the rounds', () => {
+    for (const n of LENGTHS) {
+      const s = new Series(n);
+      for (let i = 0; i < (n - 1) / 2; i++) {
+        s.addFight(0, [fight, fight]);
+        s.addFight(1, [fight, fight]);
+        expect(s.champion).toBeNull();
+      }
+      expect(s.round).toBe(n);
+      s.addFight(1, [fight, fight]);
+      expect(s.champion).toBe(1);
+    }
+  });
+
+  it('adds up every round for the final screen', () => {
+    const s = new Series(3);
+    for (let i = 0; i < 2; i++) {
+      s.addRun(pair(5, 5), [run, run]);
+      s.addFight(0, [fight, fight]);
+    }
+    expect(s.wins).toEqual([2, 0]);
+    expect(s.runs[1]).toEqual({ rooms: 8, kills: 40, deaths: 2 });
+    expect(s.fights[0]).toEqual({ dealt: 20, kills: 6, bestCombo: 2, hits: 10 });
+  });
+
+  it('gives the loser coins, and cards only when far behind', () => {
+    const after = (winner: number, loser: number) => {
+      const s = new Series(3);
+      s.addRun(pair(winner, loser), [run, run]);
+      s.addFight(0, [fight, fight]);
+      const gift = s.comeback(new Rng(4));
+      expect(gift.player).toBe(1);
+      expect(s.builds![1].coins).toBe(gift.coins);
+      expect(s.builds![0].coins).toBe(0);
+      return gift;
+    };
+    expect(after(8, 8).coins).toBeGreaterThan(0);
+    expect(after(8, 8).cards).toHaveLength(0);
+    expect(after(8, 9 - COMEBACK_GAP).cards).toHaveLength(0);
+    expect(after(8, 8 - COMEBACK_GAP).cards).toHaveLength(3);
+    // Losing with the higher level earns the coins and nothing more.
+    expect(after(5, 9)).toMatchObject({ cards: [], coins: after(8, 8).coins });
+    expect(after(9, 4).coins).toBeGreaterThan(after(8, 8).coins);
+  });
+});
+
+describe('later rounds', () => {
+  it('goes on with the same character, without another free skill', () => {
+    const first = new RunSession('hell', 5);
+    first.update(0);
+    expect(first.pick).not.toBeNull();
+
+    const b = newBuild('hell');
+    Object.assign(b, { level: 9, coins: 80, relics: ['horn'] });
+    const next = new RunSession('hell', 6, 0, b);
+    next.update(0);
+    expect(next.pick).toBeNull();
+    expect(next.build).toBe(b);
+    expect(next.fighter.hp).toBe(next.fighter.stats.maxHp);
+    expect(next.room).toBe(startDepth(b) + 1);
+    expect(next.visited).toBe(1);
+  });
+
+  it('starts deeper for a stronger character', () => {
+    const [low, high] = pair(3, 15);
+    expect(startDepth(newBuild('hell'))).toBe(0);
+    expect(startDepth(high)).toBeGreaterThan(startDepth(low));
+  });
+
+  it('lets the computer spend its consolation coins', () => {
+    const ranks = (coins: number): number => {
+      const r = new RivalRun('hell', 3, 'easy');
+      r.update(1);
+      r.build.coins = coins;
+      r.nextRound();
+      expect(r.build.coins).toBeLessThan(75);
+      const { passives, skills } = r.build;
+      const sum = Object.values(passives).reduce((a, b) => a + b, 0);
+      return sum + skills.reduce((a, s) => a + (s?.level ?? 0), 0);
+    };
+    expect(ranks(150)).toBeGreaterThan(ranks(0));
+  });
+
+  it('keeps growing the computer through seven rounds without breaking its limits', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const r = new RivalRun('heaven', seed, 'hard');
+      const levels: number[] = [];
+      for (let round = 0; round < 7; round++) {
+        if (round > 0) r.nextRound();
+        expect(r.visited).toBeLessThanOrEqual(1);
+        for (let i = 0; i <= 50; i++) r.update(i / 50);
+        levels.push(r.build.level);
+        expect(r.visited).toBeGreaterThan(5);
+      }
+      for (let i = 1; i < 7; i++) expect(levels[i]).toBeGreaterThan(levels[i - 1]);
+      expect(levels[1] - levels[0]).toBeLessThan(levels[0]);
+      expect(new Set(r.build.relics).size).toBe(r.build.relics.length);
+      for (const [id, n] of Object.entries(r.build.passives))
+        expect(n).toBeLessThanOrEqual(PASSIVES[id as keyof typeof PASSIVES].max);
+      for (const s of r.build.skills) expect(s!.level).toBeLessThanOrEqual(5);
+    }
+  });
+});

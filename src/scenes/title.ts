@@ -7,6 +7,7 @@ import { heroFor, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { menuList } from '../render/ui';
 import { FIRE, HOLY } from '../render/world-view';
+import { LENGTHS } from '../sim/series';
 import { Particles } from '../render/particles';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
 import { ControlsPage, SettingsPage } from './menus';
@@ -16,6 +17,9 @@ const ITEMS = ['1 player vs computer', '2 players, split screen', 'Controls', 'S
 
 export class TitleScene implements Scene {
   private sel = 0;
+  /** After picking a mode, the match length is chosen: true for one player, false for two. */
+  private mode: boolean | null = null;
+  private length = 0;
   private page: ControlsPage | SettingsPage | null = null;
   private readonly parts = new Particles();
 
@@ -55,16 +59,35 @@ export class TitleScene implements Scene {
       return;
     }
     const { nav } = game.input;
+    if (this.mode !== null) {
+      this.chooseLength(this.mode);
+      return;
+    }
     if (nav.up || nav.down) {
       this.sel = (this.sel + (nav.down ? 1 : ITEMS.length - 1)) % ITEMS.length;
       play('move');
     }
     if (!nav.ok) return;
     play('select');
-    if (this.sel < 2) {
-      const solo = this.sel === 0;
-      game.go(() => new SelectScene(game, solo));
-    } else this.page = this.sel === 2 ? new ControlsPage(game) : new SettingsPage(game);
+    if (this.sel < 2) this.mode = this.sel === 0;
+    else this.page = this.sel === 2 ? new ControlsPage(game) : new SettingsPage(game);
+  }
+
+  private chooseLength(solo: boolean): void {
+    const { game } = this;
+    const { nav } = game.input;
+    if (nav.up || nav.down) {
+      this.length = (this.length + (nav.down ? 1 : LENGTHS.length - 1)) % LENGTHS.length;
+      play('move');
+    }
+    if (nav.back) {
+      this.mode = null;
+      play('back');
+    } else if (nav.ok) {
+      play('select');
+      const bestOf = LENGTHS[this.length];
+      game.go(() => new SelectScene(game, solo, bestOf));
+    }
   }
 
   draw(g: CanvasRenderingContext2D): void {
@@ -118,7 +141,28 @@ export class TitleScene implements Scene {
     });
 
     if (this.page) this.page.draw(g);
-    else {
+    else if (this.mode !== null) {
+      const n = LENGTHS[this.length];
+      text(g, 'How many rounds?', 320, 172, { align: 'center', scale: 2, color: 0xffe0b0 });
+      menuList(
+        g,
+        LENGTHS.map((l) => `Best of ${l}`),
+        this.length,
+        320,
+        200,
+        time,
+        26,
+      );
+      text(g, `First to win ${(n + 1) / 2}. You keep your character between rounds.`, 320, 290, {
+        align: 'center',
+        color: 0xe4d8ec,
+      });
+      const { input } = this.game;
+      text(g, `${input.okLabel()} to choose, ${input.backLabel()} to go back`, 320, 316, {
+        align: 'center',
+        color: 0xa89cb8,
+      });
+    } else {
       menuList(g, ITEMS, this.sel, 320, 196, time, 26);
       text(g, 'Arrows and Enter, or a gamepad', 320, 316, { align: 'center', color: 0xe4d8ec });
     }

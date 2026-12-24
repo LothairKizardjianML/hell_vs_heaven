@@ -2,10 +2,12 @@ import { text } from '../art/font';
 import { heroFor, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { drawRunHud } from '../render/hud';
-import { clock, drawChoices, panel, rect } from '../render/ui';
+import { clock, drawChoices, drawPips, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
+import { rumbleFor } from '../input/rumble';
 import { FACTIONS } from '../content/factions';
 import type { Build, ChoicePool } from '../sim/build';
+import type { RunTally } from '../sim/series';
 import { RivalRun, RunSession } from '../sim/run';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import { PauseMenu } from './menus';
@@ -22,13 +24,6 @@ const TITLES: Record<ChoicePool, string> = {
 
 const TIME_UP = 150;
 
-/** What each player did in phase 1, for the results screen. */
-export interface RunTally {
-  rooms: number;
-  kills: number;
-  deaths: number;
-}
-
 /** Phase 1. Every player has a world of their own, side by side, under one clock. */
 export class RunScene implements Scene {
   private readonly sessions: RunSession[];
@@ -44,11 +39,18 @@ export class RunScene implements Scene {
     private readonly game: Game,
     private readonly config: MatchConfig,
   ) {
-    const { solo, factions, seed } = config;
+    const { solo, factions, series } = config;
+    // Every round has rooms of its own.
+    const seed = config.seed + (series.round - 1) * 7717;
     game.input.solo = solo;
     this.total = this.left = config.seconds * 60;
-    this.sessions = (solo ? [0] : [0, 1]).map((i) => new RunSession(factions[i], seed, i));
-    this.rival = solo ? new RivalRun(factions[1], seed, config.difficulty) : null;
+    this.sessions = (solo ? [0] : [0, 1]).map(
+      (i) => new RunSession(factions[i], seed, i, series.builds?.[i]),
+    );
+    if (solo && !series.rival)
+      series.rival = new RivalRun(factions[1], config.seed, config.difficulty);
+    else series.rival?.nextRound();
+    this.rival = series.rival;
     const w = SCREEN_W / this.sessions.length;
     this.views = this.sessions.map((_, i) => ({ x: i * w, y: 0, w, h: SCREEN_H }));
     this.worlds = this.sessions.map((_, i) => this.makeView(i));
@@ -97,7 +99,9 @@ export class RunScene implements Scene {
         this.worlds[i] = this.makeView(i);
         this.setTrack();
       }
-      if (!s.pick) this.worlds[i].step(this.views[i]);
+      if (s.pick) return;
+      rumbleFor(input, i as 0 | 1, s.world, s.fighter);
+      this.worlds[i].step(this.views[i]);
     });
     this.rival?.update(1 - this.left / this.total);
     if (this.left % 60 === 0) {
@@ -119,9 +123,10 @@ export class RunScene implements Scene {
     const tally = [0, 1].map((i): RunTally => {
       const s = this.sessions[i];
       return s
-        ? { rooms: s.room, kills: s.kills, deaths: s.deaths }
-        : { rooms: this.rival!.room, kills: this.rival!.room * 6, deaths: 0 };
+        ? { rooms: s.visited, kills: s.kills, deaths: s.deaths }
+        : { rooms: this.rival!.visited, kills: this.rival!.visited * 6, deaths: 0 };
     }) as [RunTally, RunTally];
+    this.config.series.addRun(builds, tally);
     this.game.go(() => new VersusScene(this.game, this.config, builds, tally));
   }
 
@@ -139,7 +144,7 @@ export class RunScene implements Scene {
       });
       drawRunHud(g, s, v, input, player, this.worlds[i], time);
       if (s.pick) {
-        const keys = `${input.label(player, 'Left')} ${input.label(player, 'Right')} to move, ${input.label(player, 'Attack')} to take`;
+        const keys = `${input.moveLabel(player)} to move, ${input.label(player, 'Attack')} to take`;
         drawChoices(g, v, TITLES[s.pick.pool], s.pick.cards, s.pick.sel, s.pick.t, s.build, keys);
       }
     });
@@ -153,6 +158,10 @@ export class RunScene implements Scene {
     panel(g, 287, 3, 66, 22, last ? 0xff4030 : 0xc8b8dc, last);
     const beat = last && this.left % 60 > 40 ? 0xffffff : last ? 0xff6050 : 0xffffff;
     text(g, clock(this.left), 320, 7, { align: 'center', scale: 2, color: beat });
+    const { series, factions } = this.config;
+    if (series.round > 1)
+      for (const i of [0, 1] as const)
+        drawPips(g, i ? 343 : 297, 42, series.wins[i], series.target, FACTIONS[factions[i]].color);
     if (this.rival) {
       const f = FACTIONS[this.config.factions[1]];
       text(g, `Rival: Lv ${this.rival.build.level}, room ${this.rival.room}`, 320, 30, {

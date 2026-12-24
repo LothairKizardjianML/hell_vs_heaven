@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../src/content/rooms';
-import { buildRoom, RivalRun, RunSession } from '../src/sim/run';
-import { T, TILE, type TileMap } from '../src/sim/tilemap';
+import { newBuild } from '../src/sim/build';
+import { newEnemy } from '../src/sim/enemies';
+import { newFighter } from '../src/sim/fighter';
+import { bossAt, buildRoom, RivalRun, RunSession } from '../src/sim/run';
+import { T, TILE, TileMap } from '../src/sim/tilemap';
+import { World } from '../src/sim/world';
 import { B } from '../src/core/buttons';
 import { Rng } from '../src/core/rng';
 
@@ -89,10 +93,39 @@ function playRooms(s: RunSession, frames: number): void {
   }
 }
 
+describe('bosses', () => {
+  it('take turns every five rooms', () => {
+    expect([5, 10, 15, 20].map(bossAt)).toEqual([0, 1, 0, 1]);
+  });
+
+  it('leave a gap in the rain that the player can reach in time', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const map = new TileMap(40, 12, true);
+      for (let x = 0; x < 40; x++) for (let y = 10; y < 12; y++) map.set(x, y, T.Solid);
+      const w = new World('run', map, new Rng(seed));
+      const f = newFighter(w, 0, newBuild('hell'), 60 + seed * 17, 160);
+      const e = newEnemy(w, 'boss', 'heaven', 320, 160, 10, false, 1);
+      e.state = 'strike';
+      e.pattern = 'rain';
+      w.fighters.push(f);
+      w.enemies.push(e);
+      w.step([0]);
+      expect(w.zones.length).toBeGreaterThan(8);
+      const safe = (x: number): boolean =>
+        w.zones.every((z) => Math.abs(z.x - x) > z.w / 2 + f.w / 2);
+      const reach = f.stats.speed * w.zones[0].delay * 0.85;
+      let found = false;
+      for (let x = Math.max(24, f.x - reach); x <= Math.min(616, f.x + reach); x += 2)
+        found ||= safe(x);
+      expect(found, `seed ${seed}`).toBe(true);
+    }
+  });
+});
+
 describe('RunSession', () => {
   it('goes through rooms, chests and doors, and grows a build', () => {
     const s = new RunSession('heaven', 11);
-    playRooms(s, 60 * 90);
+    playRooms(s, 60 * 110);
     expect(s.room).toBeGreaterThan(4);
     expect(s.build.level).toBeGreaterThan(2);
     expect(s.build.skills[0]).not.toBeNull();

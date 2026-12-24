@@ -99,6 +99,20 @@ const SOUNDS = {
       .tone({ from: 900, to: 1800, time: 0.08, vol: 0.06 }),
   burn: (v) => v.hiss({ time: 0.1, from: 2400, to: 900, vol: 0.06 }),
   block: (v) => v.notes([880, 1320, 1760], 0.02, 0.22, 'triangle', 0.14),
+  shield: (v) => v.tone({ type: 'sine', from: 300, to: 520, time: 0.1, vol: 0.12 }),
+  guard: (v) =>
+    v
+      .tone({ type: 'triangle', from: 520, to: 260, time: 0.14, vol: 0.24 })
+      .hiss({ time: 0.07, from: 1500, to: 700, vol: 0.16 }),
+  parry: (v) =>
+    v
+      .notes([1175, 1760, 2349], 0.025, 0.34, 'triangle', 0.2)
+      .hiss({ time: 0.12, filter: 'highpass', from: 5000, vol: 0.14 }),
+  shatter: (v) =>
+    v
+      .hiss({ time: 0.5, filter: 'highpass', from: 2400, to: 7000, vol: 0.4 })
+      .notes([1568, 1245, 988, 740, 523], 0.045, 0.26, 'square', 0.08)
+      .tone({ type: 'sine', from: 150, to: 40, time: 0.4, vol: 0.4 }),
   reflect: (v) => v.tone({ type: 'triangle', from: 700, to: 2100, time: 0.16, vol: 0.2 }),
   fire: (v) =>
     v

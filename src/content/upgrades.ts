@@ -87,6 +87,16 @@ export const PASSIVES = Object.fromEntries(passives.map((p) => [p.id, p])) as Re
 >;
 export const PASSIVE_IDS = passives.map((p) => p.id);
 
+/** Small upgrades without a limit, offered once a pool of cards runs dry. */
+export type MasteryId = 'power' | 'body' | 'focus';
+
+export const MASTERIES: Record<MasteryId, { name: string; text: string; icon: PassiveId }> = {
+  power: { name: 'Mastery of Power', text: '+3% damage', icon: 'might' },
+  body: { name: 'Mastery of Body', text: '+8 health, a bit harder to launch', icon: 'vigor' },
+  focus: { name: 'Mastery of Focus', text: '-2% skill cooldowns', icon: 'haste' },
+};
+export const MASTERY_IDS = Object.keys(MASTERIES) as MasteryId[];
+
 export type RelicId =
   | 'ember'
   | 'horn'
@@ -114,7 +124,7 @@ const relics: RelicSpec[] = [
     id: 'horn',
     name: "Martyr's Horn",
     rarity: 1,
-    text: 'Up to +40% damage the more hurt you are.',
+    text: 'After you take a hit, your next heavy hit within 4s deals +50%.',
   },
   { id: 'fang', name: 'Vampire Fang', rarity: 1, text: 'Every 8th hit restores health.' },
   {
@@ -123,7 +133,7 @@ const relics: RelicSpec[] = [
     rarity: 2,
     text: 'Heavy hits take 1.2s off your cooldowns.',
   },
-  { id: 'bell', name: 'Storm Bell', rarity: 2, text: 'Every 6th hit calls down lightning.' },
+  { id: 'bell', name: 'Storm Bell', rarity: 2, text: 'Every 7th hit calls down lightning.' },
   {
     id: 'boots',
     name: 'Meteor Boots',

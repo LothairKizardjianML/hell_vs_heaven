@@ -150,7 +150,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           p.y,
           46,
           44,
-          hit(f, 20 * skillPower(level), 72, 4.2, 0.044, { heavy: true, burns: true }),
+          hit(f, 21 * skillPower(level), 72, 4.3, 0.048, { heavy: true, burns: true }),
           {
             delay: 23 + i * 9,
             life: 6,
@@ -216,6 +216,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
     fire(w, f, level) {
       f.rage = (level >= 4 ? 7 : level >= 2 ? 6 : 5) * 60;
       f.rageLevel = level;
+      w.blast(f.x, f.y - 13, 42, f.team, hit(f, 10, 42, 4.2, 0.026));
       w.emit('explode', f.x, f.y - 12, { n: 24, tag: 'rage' });
     },
   },
@@ -318,7 +319,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * speed,
           vy * speed,
-          hit(f, 11 * skillPower(level), 55, 2.8, 0.026, { source: 'shot' }),
+          hit(f, 13 * skillPower(level), 55, 3, 0.03, { source: 'shot' }),
           {
             r: size,
             life: 96,
@@ -359,7 +360,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
         {
           life: (level >= 4 ? 5 : 4) * 60,
           every: 30,
-          heal: 4.5 * (level >= 2 ? 1.3 : 1) * k,
+          heal: 6 * (level >= 2 ? 1.3 : 1) * k,
           owner: f,
         },
       );

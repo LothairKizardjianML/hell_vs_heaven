@@ -117,6 +117,9 @@ export function buildRoom(rng: Rng, chunks: number): RoomLayout {
   return layout;
 }
 
+/** The two bosses of a side take turns, one every five rooms. */
+export const bossAt = (room: number): 0 | 1 => (Math.floor(room / 5) % 2 === 1 ? 0 : 1);
+
 /** A single screen with a few platforms, for bosses. */
 function buildBossRoom(): RoomLayout {
   const layout = buildRoom(new Rng(1), 0);
@@ -134,6 +137,12 @@ function buildBossRoom(): RoomLayout {
   platform(16, 23, 7);
   return { ...layout, map, exitX: 24 * TILE, ground: [{ x: 28 * TILE, y: layout.floor }] };
 }
+
+/**
+ * How deep a later round starts. It follows the character's level, so a strong one meets
+ * worthy foes and one that fell behind gets an easier time.
+ */
+export const startDepth = (b: Build): number => Math.floor((b.level - 1) * 0.75);
 
 /** One player's journey through phase 1. */
 export class RunSession {
@@ -158,18 +167,29 @@ export class RunSession {
   private readonly rooms: Rng;
   private readonly loot: Rng;
 
+  /** Rooms skipped at the start of a later round. */
+  private readonly start: number;
+
+  /** Pass `carry` to go on with a character from an earlier round. */
   constructor(
     readonly faction: Faction,
     seed: number,
     readonly slot = 0,
+    carry: Build | null = null,
   ) {
-    this.build = newBuild(faction);
+    this.build = carry ?? newBuild(faction);
+    this.room = this.start = startDepth(this.build);
     // Rooms and loot use separate streams, so both players of a match meet the
     // same rooms whatever cards they pick.
     this.rooms = new Rng(seed);
     this.loot = new Rng(seed ^ 0x5bd1e995 ^ (slot * 7919));
     this.enter('skill');
-    this.queue.push('skill');
+    if (!carry) this.queue.push('skill');
+  }
+
+  /** Rooms gone through in this phase, counting the current one. */
+  get visited(): number {
+    return this.room - this.start;
   }
 
   /** The thing in reach that the player could use by pressing up. */
@@ -223,7 +243,9 @@ export class RunSession {
     this.layoutExit = layout;
     if (type === 'boss') {
       const at = layout.ground[0];
-      world.enemies.push(newEnemy(world, 'boss', this.faction, at.x, at.y, depth));
+      world.enemies.push(
+        newEnemy(world, 'boss', this.faction, at.x, at.y, depth, false, bossAt(depth)),
+      );
     } else if (!quiet) this.populate(layout, rng, depth, type === 'elite');
     else {
       if (type === 'rest') {
@@ -266,8 +288,11 @@ export class RunSession {
       { choice: one('skill'), price: 85 },
       { choice: one('relic'), price: 110 },
     ];
+    // Later rounds pay more coins, so things cost more as well.
+    const cost = 1 + 0.1 * this.start;
     this.shop = goods.map((g, i) => ({
-      ...g,
+      choice: g.choice,
+      price: Math.round((g.choice.kind === 'mastery' ? 60 : g.price) * cost),
       x: layout.spawn.x + (5 + i * 5) * TILE,
       y: layout.floor,
       sold: false,
@@ -299,6 +324,8 @@ export class RunSession {
 
   private doors(): RoomType[] {
     if ((this.room + 1) % 5 === 0) return ['boss'];
+    // Coins saved from the last round are worth nothing without somewhere to spend them.
+    if (this.start > 0 && this.visited === 1 && this.build.coins >= 50) return ['shop', 'skill'];
     const pool: RoomType[] = ['skill', 'passive', 'weapon', 'skill', 'passive'];
     if (this.room >= 2) pool.push('elite', 'elite');
     if (this.room >= 2 && this.type !== 'shop' && this.build.coins >= 50) pool.push('shop', 'shop');
@@ -487,32 +514,59 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 /** Upgrades a computer player gathers over a full five-minute phase 1. */
 const RIVAL_PICKS: Record<Difficulty, number> = { easy: 9, normal: 15, hard: 21 };
 
+/** Later rounds give people fewer level-ups, so the computer slows down as well. */
+const LATER_ROUNDS = 0.8;
+const RIVAL_XP = 38;
+/** Price of one upgrade for the computer. */
+const RIVAL_SHOP = 75;
+
 /** Stands in for the computer's phase 1: grows a build at a steady pace. */
 export class RivalRun {
   readonly build: Build;
   room = 1;
   private readonly rng: Rng;
   private taken = 0;
+  /** Picks and depth at the start of this round, and picks to come. */
+  private before = 0;
+  private start = 0;
+  private due: number;
 
-  constructor(
-    faction: Faction,
-    seed: number,
-    private readonly difficulty: Difficulty,
-  ) {
+  constructor(faction: Faction, seed: number, difficulty: Difficulty) {
     this.build = newBuild(faction);
     this.rng = new Rng(seed ^ 0x9e3779b9);
+    this.due = RIVAL_PICKS[difficulty];
     this.gain('skill');
+  }
+
+  get visited(): number {
+    return this.room - this.start;
+  }
+
+  /** Starts another phase 1 with the build as it is. */
+  nextRound(): void {
+    if (this.before === 0) this.due = Math.round(this.due * LATER_ROUNDS);
+    this.before = this.taken;
+    this.start = startDepth(this.build);
+    this.room = this.start + 1;
+    // It never walks into a shop, so coins won as a consolation are spent here.
+    while (this.build.coins >= RIVAL_SHOP) {
+      this.build.coins -= RIVAL_SHOP;
+      this.gain('level');
+    }
   }
 
   /** `progress` runs from 0 to 1 over the phase. */
   update(progress: number): void {
-    const due = Math.floor(progress * RIVAL_PICKS[this.difficulty]);
+    const goal = this.before + Math.floor(progress * this.due);
     const cycle: ChoicePool[] = ['level', 'skill', 'level', 'weapon', 'relic'];
-    while (this.taken < due) {
+    while (this.taken < goal) {
       this.gain(cycle[this.taken % cycle.length]);
       this.taken++;
-      this.build.level = 1 + Math.round(this.taken * 0.4);
-      this.room = 1 + Math.floor(this.taken * 0.55);
+      this.room = this.start + 1 + Math.floor((this.taken - this.before) * 0.55);
+      // Levels come from experience, as they do for a person, so they slow down over time.
+      this.build.xp += RIVAL_XP;
+      while (this.build.xp >= xpNeeded(this.build.level))
+        this.build.xp -= xpNeeded(this.build.level++);
     }
   }
 

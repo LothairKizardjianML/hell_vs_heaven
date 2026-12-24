@@ -1,8 +1,9 @@
+import { MASTERIES } from '../content/upgrades';
 import { paragraph, text } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
 import { mix } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
-import { ENEMIES } from '../content/enemies';
+import { ENEMIES, SECOND_BOSS } from '../content/enemies';
 import { FACTIONS } from '../content/factions';
 import { RARITY_COLORS, weaponName } from '../content/weapons';
 import { clamp } from '../core/math';
@@ -76,10 +77,16 @@ export function drawRunHud(
   if (boss) {
     const w2 = Math.min(260, v.w - 40);
     const bx = v.x + (v.w - w2) / 2;
-    text(g, ENEMIES.boss.names[boss.faction], v.x + v.w / 2, 50, {
-      align: 'center',
-      color: 0xffd0b0,
-    });
+    text(
+      g,
+      boss.variant ? SECOND_BOSS[boss.faction] : ENEMIES.boss.names[boss.faction],
+      v.x + v.w / 2,
+      50,
+      {
+        align: 'center',
+        color: 0xffd0b0,
+      },
+    );
     bar(g, bx, 61, w2, 5, boss.hp / boss.maxHp, 0xff4030);
   } else if (!s.cleared) {
     const n = s.world.enemies.length;
@@ -129,8 +136,8 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
   const id: IconId =
     c.kind === 'heal'
       ? 'heal'
-      : c.kind === 'coins'
-        ? 'coins'
+      : c.kind === 'mastery'
+        ? MASTERIES[c.id].icon
         : c.kind === 'weapon'
           ? 'weapon'
           : c.id;

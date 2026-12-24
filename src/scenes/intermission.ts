@@ -1,0 +1,163 @@
+import { drawBackdrop } from '../art/backdrop';
+import { text } from '../art/font';
+import { heroFor, rigFrame } from '../art/sprites';
+import { play } from '../audio/sfx';
+import { FACTIONS } from '../content/factions';
+import { B } from '../core/buttons';
+import { Rng } from '../core/rng';
+import { drawChoices, drawPips, panel, rect } from '../render/ui';
+import { applyChoice, describeChoice, type Build, type Choice } from '../sim/build';
+import { Series, type Comeback } from '../sim/series';
+import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
+import { RunScene } from './run-scene';
+
+/** Frames before the cards or the prompt appear, so that nobody skips the score by accident. */
+const REVEAL = 70;
+const PICK_LOCK = 24;
+
+/** Between rounds: the score, and a hand up for whoever lost. */
+export class IntermissionScene implements Scene {
+  private readonly builds: [Build, Build];
+  private readonly gift: Comeback;
+  private readonly winner: 0 | 1;
+  /** The card taken, once there is one. */
+  private taken: Choice | null = null;
+  private sel = 1;
+  private t = 0;
+
+  constructor(
+    private readonly game: Game,
+    private readonly config: MatchConfig,
+  ) {
+    const { series, solo, seed } = config;
+    const rng = new Rng(seed ^ (series.round * 0x9e3b));
+    this.builds = series.builds!;
+    this.winner = series.history[series.history.length - 1];
+    this.gift = series.comeback(rng);
+    if (solo && this.gift.player === 1 && this.gift.cards.length)
+      this.taken = Series.autoPick(this.builds[1], this.gift.cards, rng);
+    game.track('menu');
+    play('clear');
+  }
+
+  private get choosing(): boolean {
+    return this.gift.cards.length > 0 && this.taken === null;
+  }
+
+  update(): void {
+    this.t++;
+    const { game, config, gift } = this;
+    const { input } = game;
+    if (this.t < REVEAL) return;
+    if (this.choosing) {
+      if (this.t < REVEAL + PICK_LOCK) return;
+      // Only the player who lost gets to choose.
+      const mine = input.pressed[config.solo ? 0 : gift.player];
+      const { nav } = input;
+      const left = mine & B.Left || (config.solo && nav.left);
+      const right = mine & B.Right || (config.solo && nav.right);
+      if (left || right) {
+        this.sel = (this.sel + (right ? 1 : 2)) % 3;
+        play('move');
+      }
+      if (mine & (B.Attack | B.Jump) || (config.solo && nav.ok)) {
+        this.taken = gift.cards[this.sel];
+        applyChoice(this.builds[gift.player], this.taken);
+        this.t = REVEAL;
+        play('levelup');
+      }
+      return;
+    }
+    if (input.nav.ok && this.t > REVEAL + 15) {
+      play('gong');
+      game.go(() => new RunScene(game, config));
+    }
+  }
+
+  private name(i: number): string {
+    return i === 0 ? 'Player 1' : this.config.solo ? 'Computer' : 'Player 2';
+  }
+
+  draw(g: CanvasRenderingContext2D): void {
+    const { time, input } = this.game;
+    const { series } = this.config;
+    drawBackdrop(g, 'purgatory', 64, Math.sin(time * 0.12) * 60, 0, SCREEN_W, SCREEN_H, time);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0610, 0.45);
+    const top = FACTIONS[this.builds[this.winner].faction];
+    text(g, `Round ${series.history.length}: ${this.name(this.winner)} wins`, 320, 26, {
+      align: 'center',
+      scale: 3,
+      color: top.pale,
+    });
+    text(g, `Best of ${series.bestOf}, first to ${series.target}`, 320, 56, {
+      align: 'center',
+      color: 0xc4b8d0,
+    });
+
+    const same = this.builds[0].faction === this.builds[1].faction;
+    for (const i of [0, 1] as const) {
+      const b = this.builds[i];
+      const f = FACTIONS[b.faction];
+      const x = i ? 344 : 56;
+      panel(g, x, 76, 240, 150, f.color, i === this.winner);
+      const won = i === this.winner;
+      const s = rigFrame(
+        heroFor(b.faction, i === 1 && same, b.weapon),
+        won ? 'win' : 'crouch',
+        time * 0.8,
+        true,
+      );
+      g.save();
+      g.translate(x + (i ? 186 : 54), 212);
+      g.scale(i ? -3 : 3, 3);
+      g.drawImage(s.img, -s.ox, -s.oy);
+      g.restore();
+      const tx = x + (i ? 76 : 164);
+      text(g, this.name(i), tx, 88, { align: 'center' });
+      text(g, `${series.wins[i]}`, tx, 104, { align: 'center', scale: 6, color: f.color });
+      drawPips(g, tx, 160, series.wins[i], series.target, f.color);
+      text(g, `Level ${b.level}`, tx, 180, { align: 'center', color: 0xa8e4ff });
+      text(g, `${b.coins} ${f.soul}`, tx, 194, { align: 'center', color: 0xffe9a0 });
+    }
+
+    const { gift, taken } = this;
+    const b = this.builds[gift.player];
+    const f = FACTIONS[b.faction];
+    if (this.t > 30)
+      text(g, `${this.name(gift.player)} gets ${gift.coins} ${f.soul} to come back`, 320, 240, {
+        align: 'center',
+        color: 0xffe9a0,
+      });
+    if (taken)
+      text(g, `Free power-up: ${describeChoice(taken, b).title}`, 320, 256, {
+        align: 'center',
+        color: 0x9cffa0,
+      });
+    if (this.t < REVEAL) return;
+    if (this.choosing) {
+      const p = this.config.solo ? 0 : gift.player;
+      const hint = `${input.moveLabel(p)} to move, ${this.config.solo ? input.okLabel() : input.label(p, 'Attack')} to take`;
+      drawChoices(
+        g,
+        { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H },
+        `${this.name(gift.player)}: free power-up`,
+        gift.cards,
+        this.sel,
+        this.t - REVEAL,
+        b,
+        hint,
+      );
+      return;
+    }
+    text(g, `Round ${series.round}: both characters keep everything they have`, 320, 284, {
+      align: 'center',
+      color: 0xe4d8ec,
+    });
+    text(g, `${input.okLabel()} to go on`, 320, 316, {
+      align: 'center',
+      scale: 2,
+      color: 0xffffff,
+      alpha: 0.6 + 0.4 * Math.sin(time * 6),
+    });
+  }
+}
