@@ -4,8 +4,9 @@ import type { AnimId } from '../art/poses';
 import { chargerFrame, flyerFrame, heroFor, hopperFrame, LOOPING, rigFrame } from '../art/sprites';
 import type { SkillId } from '../content/skills';
 import { SKILLS } from '../content/skills';
-import type { MoveId } from '../content/weapons';
+import type { MoveId, Weapon } from '../content/weapons';
 import { MOVES } from '../content/weapons';
+import { INVADER_WINDUP } from '../sim/enemies';
 import type { Enemy, Fighter } from '../sim/entities';
 
 const MOVE_ANIM: Record<MoveId, AnimId> = {
@@ -103,6 +104,8 @@ const BOSS_ANIM: Record<string, AnimId> = {
   spiral: 'cast',
 };
 
+const INVADER_BLADE: Weapon = { cls: 'blade', rarity: 2, affix: 'none' };
+
 export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
   const beast =
     e.state === 'stun'
@@ -127,6 +130,26 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
               ? 1
               : 0.5;
       return hopperFrame(e.faction, squash, time);
+    }
+    case 'invader': {
+      const look = heroFor(e.faction, true, INVADER_BLADE);
+      const thrust = e.pattern === 'thrust';
+      const swing: AnimId = thrust ? 'stab' : e.pattern === 'crush' ? 'heavy' : 'light1';
+      if (e.state === 'windup')
+        return rigFrame(look, swing, Math.min(0.34, (0.5 * e.t) / INVADER_WINDUP[e.pattern]));
+      if (e.state === 'strike') {
+        const second = e.pattern === 'combo' && e.t > 13;
+        const t = second ? e.t - 13 : e.t;
+        const at = thrust ? 0.48 + t * 0.012 : second ? 0.2 + t * 0.03 : 0.42 + t * 0.025;
+        return rigFrame(look, second ? 'light2' : swing, Math.min(0.8, at));
+      }
+      if (e.state === 'recover') return rigFrame(look, swing, Math.min(1, 0.7 + e.t * 0.012));
+      if (e.state === 'guard') return rigFrame(look, 'light1', 0.12);
+      if (e.state === 'stun') return rigFrame(look, 'hurt', time * 4, true);
+      if (!e.grounded) return rigFrame(look, e.vy < 0 ? 'jump' : 'fall', 0, e.vy >= 0);
+      return Math.abs(e.vx) > 0.15
+        ? rigFrame(look, 'run', stride / 40, true)
+        : rigFrame(look, 'idle', time * 0.8, true);
     }
     default: {
       const look = FOE_LOOKS[e.kind === 'boss' && e.variant ? 'boss2' : e.kind][e.faction];

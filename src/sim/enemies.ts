@@ -405,8 +405,94 @@ const BRAINS: Record<EnemyKind, Brain> = {
     }
   },
 
+  invader: invaderBrain,
   boss: bossBrain,
 };
+
+/** Warning frames for each attack of an invader. */
+export const INVADER_WINDUP: Record<string, number> = { combo: 20, thrust: 28, crush: 38 };
+/** Frame of a combo on which the second cut lands. */
+const SECOND_CUT = 20;
+const GUARD_TIME = 40;
+
+/**
+ * Fights the way the other player will: closes in, guards against swings it sees coming, steps
+ * back, and answers. Heavy hits, hooks and blows from behind get past its guard.
+ */
+function invaderBrain(w: World, e: Enemy, f: Fighter): void {
+  const { speed } = ENEMIES.invader;
+  const dx = Math.abs(f.x - e.x);
+  const dy = f.y - e.y;
+  if (e.state === 'roam') {
+    if (f.state === 'dead') return patrol(w, e, speed * 0.4);
+    face(e, f);
+    // Reacts once to each swing, as its foe starts it.
+    if (f.state === 'attack' && f.moveT <= 1 && f.hitstop === 0 && dx < 70 && Math.abs(dy) < 40) {
+      const roll = w.rng.next();
+      if (roll < 0.4) {
+        e.vx = 0;
+        return go(e, 'guard');
+      }
+      if (roll < 0.55 && e.grounded && groundAhead(w.map, e, -e.facing)) {
+        e.vx = -e.facing * 4.5;
+        e.vy = -3;
+        e.grounded = false;
+        e.rest = Math.max(e.rest, 12);
+        return;
+      }
+    }
+    if (e.rest === 0 && e.grounded && Math.abs(dy) < 30 && dx < 130) {
+      if (dx < 40) e.pattern = w.rng.chance(0.7) ? 'combo' : 'crush';
+      else if (dx > 75) e.pattern = 'thrust';
+      if (dx < 40 || dx > 75) {
+        e.vx = 0;
+        return warn(w, e);
+      }
+    }
+    if (!e.grounded) return;
+    e.vx = approach(e.vx, dx > 26 ? e.facing * speed : 0, 0.2);
+    const blocked = dx > 26 && (e.wall !== 0 || !groundAhead(w.map, e, e.facing));
+    if (blocked || (dy < -40 && dx < 90 && w.rng.chance(0.06))) {
+      e.vy = -8.4;
+      e.vx = e.facing * speed * 1.5;
+      e.grounded = false;
+    } else if (dy > 40 && dx < 60) e.drop = 6;
+  } else if (e.state === 'guard') {
+    e.vx *= 0.7;
+    if (e.t > GUARD_TIME) go(e, 'roam');
+  } else if (e.state === 'windup') {
+    e.vx *= 0.8;
+    if (e.t < 10) face(e, f);
+    if (e.t >= INVADER_WINDUP[e.pattern]) go(e, 'strike');
+  } else if (e.state === 'strike') {
+    if (e.pattern === 'thrust') {
+      e.vx = e.t < 12 ? e.facing * 6.5 : e.vx * 0.8;
+      if (e.t < 12) swipe(w, e, 38, 14, 1.1, 30, 8);
+      if (e.t > 18) go(e, 'recover');
+    } else if (e.pattern === 'crush') {
+      if (e.t === 1) e.vx = e.facing * 3;
+      e.vx *= 0.9;
+      if (e.t < 7) swipe(w, e, 46, 34, 1.6, 48);
+      if (e.t > 16) go(e, 'recover');
+    } else {
+      if (e.t === 1 || e.t === SECOND_CUT) {
+        e.struck.clear();
+        e.vx = e.facing * 3.4;
+      }
+      e.vx *= 0.88;
+      if (e.t < 6) swipe(w, e, 36, 26, 0.7, 30);
+      if (e.t >= SECOND_CUT && e.t < SECOND_CUT + 6) swipe(w, e, 38, 28, 0.9, 42);
+      if (e.t > SECOND_CUT + 12) go(e, 'recover');
+    }
+  } else {
+    e.vx *= 0.8;
+    // Time to punish what was dodged.
+    if (e.t > (e.pattern === 'crush' ? 42 : 30)) {
+      go(e, 'roam');
+      e.rest = 26 + w.rng.int(0, 24);
+    }
+  }
+}
 
 /** Ground shockwaves rolling out both ways. */
 function quake(w: World, e: Enemy, k: number, speed: number): void {

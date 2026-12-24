@@ -612,6 +612,12 @@ export class WorldView {
         say('warn');
         this.kick(6);
         return;
+      case 'invade':
+        say('gong');
+        this.kick(8);
+        this.fx.play('lightningStrike', e.x, e.y + 13, { ramp: 'blood' });
+        this.fx.play('collectBurst', e.x, e.y + 30, { ramp: 'blood' });
+        return;
       case 'bosskill':
         say('bosskill');
         this.kick(16);
@@ -1018,6 +1024,39 @@ export class WorldView {
       });
   }
 
+  /** An invader's guard covers only the side it faces. */
+  private wall(g: CanvasRenderingContext2D, e: Enemy): void {
+    const x = e.x + e.facing * 3;
+    const mid = e.facing > 0 ? 0 : Math.PI;
+    g.strokeStyle = css(e.hitstop > 0 ? 0xffffff : 0xff6050);
+    for (const [r, width, alpha] of [
+      [17, 5, 0.35],
+      [18, 2, 0.95],
+    ]) {
+      g.globalAlpha = alpha;
+      g.lineWidth = width;
+      g.beginPath();
+      g.arc(x, e.y - 14, r, mid - 1.15, mid + 1.15);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** The sweep of an invader's blade, over the space where it cuts. */
+  private cut(g: CanvasRenderingContext2D, e: Enemy): void {
+    const second = e.pattern === 'combo' && e.t > 13;
+    const t = second ? e.t - 20 : e.t;
+    const tint = e.faction === 'hell' ? 'fire' : 'holy';
+    if (e.pattern === 'thrust') {
+      if (t <= 14) this.put(g, stab(38, t / 15, tint), e.x, e.y - 15, e.facing);
+      return;
+    }
+    if (t < 0 || t > 9) return;
+    const [from, to] = second ? [-55, 65] : e.pattern === 'crush' ? [150, -50] : [80, -40];
+    const r = e.pattern === 'crush' ? 44 : 36;
+    this.put(g, slash(from, to, r, clamp(t / 8, 0, 1), tint), e.x, e.y - 15, e.facing);
+  }
+
   /** The block bubble. It shrinks and reddens as its strength runs out. */
   private bubble(g: CanvasRenderingContext2D, f: Fighter): void {
     const k = clamp(f.shield / SHIELD.max, 0, 1);
@@ -1118,6 +1157,14 @@ export class WorldView {
       if (this.world.frame % 5 === 0)
         this.parts.burst(e.x, e.y - 10, { n: 1, colors: GOLD_DUST, speed: [0.2, 0.9], area: 8 });
     }
+    if (e.kind === 'invader') {
+      // A red presence, so it is never taken for the player.
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.75;
+      g.drawImage(glow(0xff2030), e.x - 34, e.y - 47, 68, 68);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+    }
     if (e.elite || (e.kind === 'boss' && e.phase === 2)) {
       g.globalCompositeOperation = 'lighter';
       const r = e.h * 1.3;
@@ -1150,6 +1197,8 @@ export class WorldView {
       scale,
     );
     g.globalAlpha = 1;
+    if (e.kind === 'invader' && e.state === 'guard') this.wall(g, e);
+    if (e.kind === 'invader' && e.state === 'strike') this.cut(g, e);
     if (e.burn && this.world.frame % 4 === 0)
       this.parts.burst(e.x, e.y - e.h / 2, {
         n: 1,

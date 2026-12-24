@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../src/content/rooms';
 import { newBuild } from '../src/sim/build';
+import { Contact, applyHit } from '../src/sim/combat';
 import { newEnemy } from '../src/sim/enemies';
 import { newFighter } from '../src/sim/fighter';
 import { bossAt, buildRoom, RivalRun, RunSession } from '../src/sim/run';
@@ -172,6 +173,61 @@ describe('room twists', () => {
       expect(s.cleared, `seed ${seed}`).toBe(true);
       expect(s.outcome).toBe('It got away');
     }
+  });
+
+  it('bring in an invader, who must fall before the room opens', () => {
+    const s = room('invader');
+    expect(s.invader).toBeNull();
+    for (let i = 0; i < 90; i++) s.update(0);
+    wipe(s);
+    s.update(0);
+    // Beating everyone early only makes it come sooner.
+    const knight = s.invader!;
+    expect(knight.faction).toBe('heaven');
+    expect(s.cleared).toBe(false);
+    for (let i = 0; i < 40; i++) s.update(0);
+    wipe(s);
+    s.update(0);
+    expect(s.cleared).toBe(true);
+    expect(s.outcome).toBe('Invader defeated');
+  });
+
+  it("let heavy hits and blows from behind through an invader's guard, but not light ones", () => {
+    const s = room('invader');
+    for (let i = 0; i < 230; i++) s.update(0);
+    const { world: w, fighter: f } = s;
+    const e = s.invader!;
+    const guard = (): void => {
+      Object.assign(e, { state: 'guard', t: 0, hitstop: 0, facing: 1, hp: 1000 });
+    };
+    const blow = (side: 1 | -1, heavy: boolean): Contact => {
+      guard();
+      f.x = e.x + side * 20;
+      return applyHit(
+        w,
+        e,
+        {
+          dmg: 10,
+          angle: 30,
+          base: 2,
+          growth: 0,
+          dir: side > 0 ? -1 : 1,
+          heavy,
+          source: 'melee',
+          element: 'fire',
+          attacker: f,
+        },
+        e.x,
+        e.y,
+      );
+    };
+    expect(blow(1, false)).toBe(Contact.Block);
+    expect(e.hp).toBe(1000);
+    expect(blow(-1, false)).toBe(Contact.Hit);
+    expect(blow(1, true)).toBe(Contact.Hit);
+    expect(e.hp).toBeLessThan(1000);
+    expect(e.state).toBe('stun');
+    expect(e.stun).toBe(60);
   });
 
   it('pay well for a caught thief and for cursed foes', () => {

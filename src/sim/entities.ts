@@ -116,8 +116,10 @@ export interface Fighter extends Combatant {
   tally: { dealt: number; kills: number; bestCombo: number; hits: number };
 }
 
-export type EnemyKind = 'grunt' | 'hopper' | 'flyer' | 'caster' | 'charger' | 'brute' | 'boss';
-export type EnemyState = 'spawn' | 'roam' | 'windup' | 'strike' | 'recover' | 'stun';
+export type EnemyKind =
+  'grunt' | 'hopper' | 'flyer' | 'caster' | 'charger' | 'brute' | 'invader' | 'boss';
+/** Only invaders guard. */
+export type EnemyState = 'spawn' | 'roam' | 'windup' | 'strike' | 'recover' | 'stun' | 'guard';
 
 export interface Enemy extends Combatant {
   type: 'enemy';
@@ -247,6 +249,7 @@ export type GameEventType =
   | 'bosskill'
   | 'escape'
   | 'ambush'
+  | 'invade'
   | 'ko'
   | 'down'
   | 'respawn'

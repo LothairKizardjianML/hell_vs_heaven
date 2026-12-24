@@ -82,6 +82,18 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
     weight: 2,
     names: { hell: 'Pit Ogre', heaven: 'Marble Golem' },
   },
+  // Never part of a normal room: it comes for the player on its own.
+  invader: {
+    w: 14,
+    h: 26,
+    hp: 125,
+    dmg: 12,
+    speed: 1.5,
+    mass: 1.5,
+    from: Infinity,
+    weight: 0,
+    names: { hell: 'Drowned Knight', heaven: 'Crimson Knight' },
+  },
   boss: {
     w: 34,
     h: 54,

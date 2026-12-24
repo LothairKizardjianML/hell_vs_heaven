@@ -92,6 +92,7 @@ export function drawRunHud(
     const n = s.world.enemies.length;
     text(g, `${n} left`, right, 31, { align: 'right', color: 0xff9a8a });
     drawTwist(g, s, v, time);
+    drawInvasion(g, s, v);
     arrow(g, s, v, wv, time);
   } else if (!s.pick && s.fade === 0) {
     const closed = s.chest && !s.chest.open;
@@ -163,6 +164,22 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
     text(g, d.tag, x, y - 107, { align: 'center', color: 0xffd890 });
     paragraph(g, d.text, x, y - 96, 114, { align: 'center', color: 0xc4b8a0 });
   }
+}
+
+/** A banner across the screen while an invader steps in. */
+function drawInvasion(g: G, s: RunSession, v: View): void {
+  const e = s.invader;
+  if (!e || s.invaded > 150) return;
+  const alpha = Math.min(1, s.invaded / 15, (150 - s.invaded) / 30);
+  const mid = v.x + v.w / 2;
+  const y = v.y + v.h * 0.3;
+  band(g, mid, y - 12, v.w, 48, 0x050303, 0.75 * alpha, false);
+  text(g, 'Invasion', mid, y - 4, { align: 'center', scale: 2, color: 0xd04030, alpha });
+  text(g, `A ${ENEMIES.invader.names[e.faction]} hunts you`, mid, y + 18, {
+    align: 'center',
+    color: 0xe0d4bc,
+    alpha,
+  });
 }
 
 /** Points at the nearest foe when none is on screen. */

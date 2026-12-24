@@ -9,7 +9,7 @@ import {
   type ChoicePool,
 } from './build';
 import { ENEMY_TEAM, depthDamage, newEnemy } from './enemies';
-import type { EnemyKind, Fighter } from './entities';
+import type { Enemy, EnemyKind, Fighter } from './entities';
 import { newFighter, refreshStats, setState } from './fighter';
 import { T, TILE, TileMap } from './tilemap';
 import { World } from './world';
@@ -33,16 +33,21 @@ export const ROOM_LABELS: Record<RoomType, string> = {
 };
 
 /** Surprises that a normal room can hold. */
-export type Twist = 'ambush' | 'cursed' | 'thief';
+export type Twist = 'ambush' | 'cursed' | 'thief' | 'invader';
 
 export const TWISTS: Record<Twist, { name: string; text: string }> = {
   ambush: { name: 'Ambush', text: 'More are waiting' },
   cursed: { name: 'Cursed gold', text: 'Double coins, harder hits' },
   thief: { name: 'Gold thief', text: 'Catch it before it gets away' },
+  invader: { name: 'Invasion', text: 'Someone is coming for you' },
 };
 const TWIST_CHANCE = 0.4;
 const THIEF_TIME = 15 * 60;
 const THIEF_LOOT = 8;
+/** First room an invader can enter, how long it takes to arrive, and the coins it is worth. */
+const INVADER_FROM = 4;
+const INVADER_DELAY = 200;
+const INVADER_LOOT = 6;
 
 export interface Portal {
   x: number;
@@ -176,6 +181,11 @@ export class RunSession {
   /** How the twist of this room turned out, once it has. */
   outcome = '';
   private ambush = 0;
+  /** Frames before an invader arrives. */
+  private invasion = 0;
+  invader: Enemy | null = null;
+  /** Frames since it arrived. */
+  invaded = 0;
   chest: Chest | null = null;
   portals: Portal[] = [];
   shop: ShopItem[] = [];
@@ -235,6 +245,8 @@ export class RunSession {
     this.twist = null;
     this.outcome = '';
     this.ambush = 0;
+    this.invasion = 0;
+    this.invader = null;
     this.chest = null;
     this.portals = [];
     this.shop = [];
@@ -280,7 +292,9 @@ export class RunSession {
       const plain = type !== 'elite' && this.visited > 1;
       if (forced) this.twist = forced;
       else if (plain && rng.chance(TWIST_CHANCE))
-        this.twist = rng.pick(Object.keys(TWISTS) as Twist[]);
+        this.twist = rng.pick(
+          (Object.keys(TWISTS) as Twist[]).filter((t) => t !== 'invader' || depth >= INVADER_FROM),
+        );
       this.populate(layout, rng, depth, type === 'elite');
     } else {
       if (type === 'rest') {
@@ -305,6 +319,10 @@ export class RunSession {
       this.ambush = Math.ceil(count * 0.5);
       count = Math.ceil(count * 0.6);
     }
+    if (this.twist === 'invader') {
+      this.invasion = INVADER_DELAY;
+      count = Math.ceil(count * 0.5);
+    }
     let elites = elite ? 2 : 0;
     for (let i = 0; i < count; i++) {
       let kind = rng.pick(bag);
@@ -328,6 +346,23 @@ export class RunSession {
       thief.loot = THIEF_LOOT;
       world.enemies.push(thief);
     }
+  }
+
+  /** A knight of the other side steps in, close enough to be seen but not to strike. */
+  private invade(): void {
+    const { world, fighter: f, room } = this;
+    this.invasion = 0;
+    const far = (p: { x: number }): number => Math.abs(Math.abs(p.x - f.x) - 130);
+    const at = [...this.layoutExit.ground].sort((a, b) => far(a) - far(b))[0];
+    const side = this.faction === 'hell' ? 'heaven' : 'hell';
+    const knight = newEnemy(world, 'invader', side, at.x, at.y, room);
+    knight.loot = INVADER_LOOT;
+    knight.facing = f.x > at.x ? 1 : -1;
+    world.enemies.push(knight);
+    this.invader = knight;
+    this.invaded = 0;
+    this.outcome = 'Heavy hits break its guard';
+    world.emit('invade', at.x, at.y - 13, { tag: side });
   }
 
   /** The second wave of an ambush comes up around the player. */
@@ -442,8 +477,11 @@ export class RunSession {
       return;
     }
     if (touchesHazard(world.map, fighter) || fighter.y > world.map.pxH + 30) this.burnFeet();
+    if (this.invader) this.invaded++;
+    if (this.invasion > 0 && --this.invasion === 0) this.invade();
     if (!this.cleared && world.enemies.length === 0) {
       if (this.ambush > 0) this.springAmbush();
+      else if (this.invasion > 0) this.invade();
       else this.clear();
     }
 
@@ -522,6 +560,7 @@ export class RunSession {
     for (const e of world.events) {
       if (e.type === 'kill' || e.type === 'bosskill') this.kills++;
       if (e.type === 'escape') this.outcome = 'It got away';
+      if (e.type === 'kill' && e.id === this.invader?.id) this.outcome = 'Invader defeated';
       if (e.type !== 'pickup') continue;
       if (e.tag === 'coin') build.coins += Math.round(e.n * fighter.stats.greed);
       else if (e.tag === 'heart') fighter.hp = Math.min(fighter.stats.maxHp, fighter.hp + e.n);
