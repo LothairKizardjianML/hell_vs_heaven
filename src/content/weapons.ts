@@ -77,6 +77,12 @@ interface ClassSpec {
   dmg: number;
   kb: number;
   thick: number;
+  /**
+   * Extra damage of the first and the last blow of a string. A high opener suits players who land
+   * one hit at a time, a high finisher those who land all three.
+   */
+  open: number;
+  finish: number;
   stab: boolean;
   names: Record<Faction, string>;
   blurb: string;
@@ -90,6 +96,8 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
     dmg: 0.97,
     kb: 1,
     thick: 24,
+    open: 1.05,
+    finish: 0.85,
     stab: false,
     names: { hell: 'Hellfang', heaven: 'Dawnblade' },
     blurb: 'Balanced reach and speed',
@@ -101,6 +109,8 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
     dmg: 1.02,
     kb: 1.05,
     thick: 20,
+    open: 0.95,
+    finish: 1.25,
     stab: true,
     names: { hell: 'Trident of Dis', heaven: 'Seraph Lance' },
     blurb: 'Longest reach, narrow hits',
@@ -108,21 +118,25 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   hammer: {
     label: 'Hammer',
     reach: 35,
-    pace: 1.17,
-    dmg: 1.1,
+    pace: 1.14,
+    dmg: 1.04,
     kb: 1.04,
     thick: 30,
+    open: 0.7,
+    finish: 1.45,
     stab: false,
     names: { hell: 'Skullmaul', heaven: 'Gavel of Dawn' },
     blurb: 'Slow, crushing launches',
   },
   claws: {
     label: 'Claws',
-    reach: 23,
-    pace: 0.86,
-    dmg: 0.92,
+    reach: 25,
+    pace: 0.89,
+    dmg: 0.98,
     kb: 1,
     thick: 24,
+    open: 1.5,
+    finish: 0.72,
     stab: false,
     names: { hell: 'Ripper Claws', heaven: 'Twin Rays' },
     blurb: 'Short reach, relentless speed',
@@ -200,7 +214,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       3,
       9,
       line(1, c.thick),
-      { dmg: 8, angle: 25, base: 1.9, growth: 0.008 },
+      { dmg: 8 * c.open, angle: 25, base: 1.9, growth: 0.008 },
       arc(80, -40),
       {
         lunge: { at: f(3), vx: 1.8 },
@@ -224,7 +238,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       4,
       16,
       line(1.1, c.thick + 6),
-      { dmg: 13, angle: 38, base: 3.6, growth: 0.055 },
+      { dmg: 13 * c.finish, angle: 38, base: 3.6, growth: 0.055 },
       arc(120, -50, 1.1),
       {
         lunge: { at: f(5), vx: 2.8 },
