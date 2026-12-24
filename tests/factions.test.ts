@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { flatWorld } from './helpers';
 import type { Faction } from '../src/content/factions';
+import { B } from '../src/core/buttons';
 import { newBuild } from '../src/sim/build';
 import { CINDERS, applyHit } from '../src/sim/combat';
 import type { Fighter, Hit } from '../src/sim/entities';
@@ -103,7 +104,7 @@ describe('skills', () => {
       w.step([0, 0]);
       peak = Math.min(peak, top.y);
     }
-    expect(peak).toBeLessThan(a.y - 25);
+    expect(peak).toBeLessThan(a.y - 21);
     expect(w.zones.some((z) => z.kind === 'fire')).toBe(true);
   });
 
@@ -133,5 +134,19 @@ describe('skills', () => {
     const { w, a } = pair('hell');
     SKILL_CASTS.bloodpact.fire(w, a, 1);
     expect(a.percent).toBeGreaterThan(0);
+  });
+});
+
+describe('Molten Skull', () => {
+  it('has no blind spot between close range and where it lands', () => {
+    for (let dist = 4; dist <= 130; dist += 9) {
+      const { w, a, d } = pair('hell');
+      a.build.skills[0] = { id: 'firebolt', level: 1 };
+      d.x = a.x + dist;
+      a.facing = 1;
+      const before = d.percent;
+      for (let i = 0; i < 60; i++) w.step([i === 0 ? B.Skill1 : 0, 0]);
+      expect(d.percent, `${dist} away`).toBeGreaterThan(before);
+    }
   });
 });

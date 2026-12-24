@@ -104,25 +104,26 @@ function ablaze(
 }
 
 /** What Blood Pact takes: a share of health in a run, percent in the arena. */
-const PACT_PRICE = { run: 0.05, arena: 3 } as const;
+const PACT_PRICE = { run: 0.05, arena: 2 } as const;
 
 export const SKILL_CASTS: Record<SkillId, SkillCast> = {
   firebolt: {
     fire(w, f, level) {
-      // Lobbed, so it drops behind cover and leaves the ground ablaze where it breaks.
+      // Lobbed just low enough that it never sails over a foe standing in its way, and leaves
+      // the ground ablaze where it breaks.
       fan(f, countFor(level), 14, (vx, vy) =>
         w.shoot(
           'bolt',
           f.team,
-          f.x + f.facing * 14,
+          f.x + f.facing * 5,
           f.y - 18,
           vx * 4.9,
-          vy * 4.9 - 2.6,
-          hit(f, 12.5 * skillPower(level) * (level >= 5 ? 1.1 : 1), 48, 3, 0.026, {
+          vy * 4.9 - 1.2,
+          hit(f, 11.5 * skillPower(level) * (level >= 5 ? 1.1 : 1), 48, 3, 0.026, {
             source: 'shot',
             burns: true,
           }),
-          { r: 7, blast: 26, life: 90, gravity: 0.19, end: (s) => ablaze(w, s, 44, 100) },
+          { r: 7, blast: 26, life: 90, gravity: 0.15, end: (s) => ablaze(w, s, 44, 100) },
         ),
       );
       w.emit('shoot', f.x, f.y - 15, { tag: 'fire' });
@@ -160,7 +161,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
       w.strike(
         { x: b.x - 8, y: b.y - 2, w: b.w + 16, h: b.h + 4 },
         f.team,
-        hit(f, 12 * skillPower(level), 48, 3.1, 0.025, { heavy: true }),
+        hit(f, 11 * skillPower(level), 48, 3, 0.024, { heavy: true }),
         f.struck,
       );
       if (level >= 3 && n % 3 === 0)
@@ -295,7 +296,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
       w.strike(
         { x: b.x - 11, y: b.y - 12, w: b.w + 22, h: b.h + 14 },
         f.team,
-        hit(f, 18 * skillPower(level), 84, 4.7, 0.045, { heavy: true }),
+        hit(f, 20 * skillPower(level), 84, 4.9, 0.047, { heavy: true }),
         f.struck,
       );
       if (n === 18 && level >= 3) {

@@ -75,7 +75,7 @@ describe('builds', () => {
       const deals = arenaStats(glass).dmg / arenaStats(plain).dmg;
       const takes = arenaStats(glass).taken / arenaStats(plain).taken;
       expect(takes).toBeGreaterThan(1.05);
-      expect(deals).toBeGreaterThan(takes * 1.08);
+      expect(deals).toBeGreaterThan(takes * 1.02);
     }
   });
 });

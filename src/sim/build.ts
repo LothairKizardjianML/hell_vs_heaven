@@ -102,8 +102,6 @@ export const oathsOf = (b: Build): OathId[] =>
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.08;
 const HELL_ARENA_DAMAGE = 1.125;
-/** Gives the Glass Idol back some of what the arena takes, so the risk stays worth it. */
-const GLASS_ARENA_DAMAGE = 1.06;
 
 export function computeStats(b: Build): Stats {
   const p = (id: PassiveId): number => b.passives[id] ?? 0;
@@ -156,9 +154,9 @@ export function arenaStats(b: Build): Stats {
     ...s,
     // Hell's trait is left out of the softening, so it is worth the same for every build.
     dmg:
-      (b.faction === 'hell'
+      b.faction === 'hell'
         ? soften(s.dmg / HELL_DAMAGE, 0.4) * HELL_ARENA_DAMAGE
-        : soften(s.dmg, 0.4)) * (s.relics.includes('glass') ? GLASS_ARENA_DAMAGE : 1),
+        : soften(s.dmg, 0.4),
     taken: soften(s.taken, 0.6),
     kb: soften(s.kb, 0.36),
     crit: s.crit * 0.7,

@@ -37,6 +37,13 @@ function solve(t: Training, limit = 60 * 40): number {
       const go = sx > 0 ? B.Right : B.Left;
       input = close ? (me.grounded && i % 30 < 12 ? B.Jump : B.Up | (tap ? B.Attack : 0)) : go;
     } else if (title === 'Skill') input = tap ? B.Skill1 : 0;
+    else if (title === 'Three marks')
+      input = Math.abs(dx) < 90 ? face | (tap ? B.Skill1 : 0) : side;
+    else if (title === 'Eruption') {
+      if (dummy.burn) input = walk | (near && i % 30 < 4 ? face | B.Heavy : 0);
+      else input = Math.abs(dx) > 100 ? side : face | (tap ? B.Skill1 : 0);
+    } else if (title === 'Fuse two items')
+      input = !tap ? 0 : !t.bag ? B.Bag : t.bag.row < 2 ? B.Down : B.Attack;
     else if (title === 'Rising uppercut')
       input = me.grounded ? (tap ? B.Jump : 0) : B.Up | (tap ? B.Heavy : 0);
     else if (title === 'Glide') input = me.vy > 0.5 || i % 14 < 8 ? B.Jump : 0;
@@ -86,6 +93,24 @@ describe('training', () => {
       t.match.world.drain();
     }
     expect(t.match.winner).toBeNull();
+  });
+
+  it('gives the relic back if it was sold, so the fusion can always be made', () => {
+    const t = new Training('heaven', 2);
+    t.index = t.lessons.findIndex((l) => l.gift);
+    const { build } = t.match.world.fighters[0];
+    const tap = (b: number): void => {
+      for (let i = 0; i < 8; i++) t.step(0);
+      t.step(b);
+    };
+    tap(B.Bag);
+    expect(build.bag).toHaveLength(1);
+    tap(B.Heavy);
+    expect(build.bag).toHaveLength(0);
+    tap(B.Bag);
+    t.step(0);
+    expect(t.bag).toBeNull();
+    expect(build.bag).toHaveLength(1);
   });
 
   it('names only real buttons', () => {

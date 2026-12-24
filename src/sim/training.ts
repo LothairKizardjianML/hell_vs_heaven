@@ -1,9 +1,13 @@
 import { ArenaMatch, COUNTDOWN, STOCKS } from './arena';
+import { openBag, stepBag, type BagView } from './bag';
 import { newBuild } from './build';
 import { SHIELD } from './combat';
+import { refreshStats } from './fighter';
+import { describeItem, fusionsOf } from './items';
 import { spawnSoul } from './soul';
 import type { Fighter, GameEvent } from './entities';
 import type { Faction } from '../content/factions';
+import { FORGED_ARMS } from '../content/forge';
 import { STAGES } from '../content/stages';
 import { B, type ButtonName } from '../core/buttons';
 
@@ -29,6 +33,8 @@ export interface Lesson {
   only?: Faction;
   /** Whether a lost soul drifts by. */
   soul?: boolean;
+  /** Whether the relic that fits the player's weapon lies in the bag. */
+  gift?: boolean;
   /** Damage the dummy already carries. */
   percent?: number;
   /** Whether it was done this frame. */
@@ -118,6 +124,30 @@ export const LESSONS: readonly Lesson[] = [
     done: (m) => by(m, 'cast', m.me),
   },
   {
+    title: 'Eruption',
+    text: 'Set the dummy on fire with {Skill1}, then hit it with {Heavy}.',
+    goal: 2,
+    dummy: 'stand',
+    only: 'hell',
+    done: (m) => by(m, 'rupture', m.dummy),
+  },
+  {
+    title: 'Three marks',
+    text: 'Skill hits leave marks. Land {Skill1} until the third one smites.',
+    goal: 2,
+    dummy: 'stand',
+    only: 'heaven',
+    done: (m) => m.events.some((e) => e.type === 'explode' && e.tag === 'verdict'),
+  },
+  {
+    title: 'Fuse two items',
+    text: 'Open your bag with {Bag}, move {Down} and fuse with {Attack}.',
+    goal: 1,
+    dummy: 'stand',
+    gift: true,
+    done: (m) => m.memory.fused === 1,
+  },
+  {
     title: 'Claim a soul',
     text: 'In a duel, lost souls drift by. The last hit claims one, and your skills recharge fast.',
     goal: 1,
@@ -171,6 +201,10 @@ export class Training {
   count = 0;
   /** Counts down after a finished lesson. */
   pause = 0;
+  /** The open bag. The fight stands still behind it. */
+  bag: BagView | null = null;
+  /** Name of what was forged here. */
+  made = '';
   private memory: Record<string, number> = {};
   private beat = 0;
   private prev = 0;
@@ -219,6 +253,7 @@ export class Training {
 
     const pressed = input & ~this.prev;
     this.prev = input;
+    if (this.stepGift(me, pressed)) return false;
     if (this.behaviour === 'guard' && dummy.state === 'shield') dummy.shield += SHIELD.drain;
     match.step([input, this.dummyInput(me, dummy)]);
 
@@ -236,6 +271,34 @@ export class Training {
     const m = { me, dummy, events: match.world.events, memory: this.memory };
     if (!lesson.done(m) || ++this.count < lesson.goal) return false;
     this.pause = PAUSE;
+    return true;
+  }
+
+  /** Hands out the relic to fuse and runs the bag. Returns true while the bag is open. */
+  private stepGift(me: Fighter, pressed: number): boolean {
+    const { build } = me;
+    if (!this.lesson?.gift || this.pause > 0) return false;
+    if (this.bag) {
+      const done = stepBag(this.bag, build, pressed);
+      if (done && typeof done === 'object') {
+        this.memory.fused = 1;
+        refreshStats(me, 'arena');
+        this.match.world.emit('oath', me.x, me.y - 13, { tag: me.faction });
+        this.made = describeItem(done.made).title;
+      }
+      if (done === 'close' || this.memory.fused) {
+        this.bag = null;
+        // The press that closed it must not also do something in the fight.
+        me.input = 0xffff;
+      }
+      return true;
+    }
+    if (this.memory.fused) return false;
+    // Also makes up for a relic that was sold.
+    if (!fusionsOf(build).length)
+      build.bag = [{ kind: 'relic', id: FORGED_ARMS[build.weapon.cls].relic }];
+    if (!(pressed & B.Bag)) return false;
+    this.bag = openBag();
     return true;
   }
 
