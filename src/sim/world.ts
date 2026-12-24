@@ -250,7 +250,7 @@ export class World {
       if (s.age >= s.life) s.dead = true;
       if (s.dead) {
         if (s.blast > 0)
-          this.blast(s.x, s.y, s.blast, s.team, { ...s.hit, source: 'zone', dmg: s.hit.dmg * 0.6 });
+          this.blast(s.x, s.y, s.blast, s.team, { ...s.hit, source: 'zone', dmg: s.hit.dmg * 0.4 });
         else this.emit('hit', s.x, s.y, { tag: 'fizzle' });
       }
     }

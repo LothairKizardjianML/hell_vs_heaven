@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ArenaMatch, COUNTDOWN, STOCKS } from '../src/sim/arena';
+import { ArenaMatch, BLOODLUST, COUNTDOWN, STOCKS } from '../src/sim/arena';
 import { CpuBrain } from '../src/sim/cpu';
 import { RivalRun, type Difficulty } from '../src/sim/run';
 import { STAGES } from '../src/content/stages';
@@ -54,6 +54,23 @@ describe('ArenaMatch', () => {
       for (let i = 0; i < 100; i++) m.step([0, 0]);
     }
     expect(m.winner).toBe(1);
+  });
+
+  it('heals only a champion of Hell for taking a life', () => {
+    const m = new ArenaMatch(STAGES[0], [grow('hell', 1), grow('heaven', 2)], 1);
+    const [hell, heaven] = m.world.fighters;
+    for (let i = 0; i < COUNTDOWN; i++) m.step([0, 0]);
+    hell.percent = 60;
+    heaven.lastHitBy = hell.id;
+    heaven.x = -400;
+    m.step([0, 0]);
+    expect(hell.percent).toBe(60 - BLOODLUST);
+    for (let i = 0; i < 100; i++) m.step([0, 0]);
+    heaven.percent = 60;
+    hell.lastHitBy = heaven.id;
+    hell.x = -400;
+    m.step([0, 0]);
+    expect(heaven.percent).toBe(60);
   });
 
   it('lets a falling fighter grab a ledge and climb up', () => {
