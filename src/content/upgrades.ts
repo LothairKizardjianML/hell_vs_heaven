@@ -1,0 +1,155 @@
+import type { Faction } from './factions';
+
+export type PassiveId =
+  | 'might'
+  | 'vigor'
+  | 'swift'
+  | 'precision'
+  | 'leech'
+  | 'haste'
+  | 'wings'
+  | 'guard'
+  | 'brand'
+  | 'force'
+  | 'dashing'
+  | 'fortune';
+
+export interface PassiveSpec {
+  id: PassiveId;
+  name: Record<Faction, string>;
+  max: number;
+  text: string;
+}
+
+const passives: PassiveSpec[] = [
+  { id: 'might', name: { hell: 'Wrath', heaven: 'Zeal' }, max: 5, text: '+12% damage' },
+  {
+    id: 'vigor',
+    name: { hell: 'Thick Hide', heaven: 'Divine Vigor' },
+    max: 5,
+    text: '+20 health, harder to launch',
+  },
+  {
+    id: 'swift',
+    name: { hell: 'Hellhound Legs', heaven: 'Tailwind' },
+    max: 4,
+    text: '+7% move speed',
+  },
+  {
+    id: 'precision',
+    name: { hell: 'Cruelty', heaven: 'Insight' },
+    max: 5,
+    text: '+7% crit chance',
+  },
+  {
+    id: 'leech',
+    name: { hell: 'Blood Feast', heaven: 'Communion' },
+    max: 4,
+    text: '+3% lifesteal',
+  },
+  {
+    id: 'haste',
+    name: { hell: 'Impatience', heaven: 'Devotion' },
+    max: 5,
+    text: '-8% skill cooldowns',
+  },
+  { id: 'wings', name: { hell: 'Bat Wings', heaven: 'Third Wing' }, max: 2, text: '+1 air jump' },
+  {
+    id: 'guard',
+    name: { hell: 'Bone Plate', heaven: 'Blessed Mail' },
+    max: 5,
+    text: '-7% damage taken',
+  },
+  {
+    id: 'brand',
+    name: { hell: 'Hellbrand', heaven: 'Holy Mark' },
+    max: 3,
+    text: 'Hits burn for more damage',
+  },
+  { id: 'force', name: { hell: 'Brutality', heaven: 'Smiting' }, max: 5, text: '+8% launch power' },
+  {
+    id: 'dashing',
+    name: { hell: 'Smokestep', heaven: 'Lightstep' },
+    max: 3,
+    text: '-18% dash cooldown, dash cuts foes',
+  },
+  {
+    id: 'fortune',
+    name: { hell: 'Greed', heaven: 'Providence' },
+    max: 3,
+    text: '+30% coins and experience',
+  },
+];
+
+export const PASSIVES = Object.fromEntries(passives.map((p) => [p.id, p])) as Record<
+  PassiveId,
+  PassiveSpec
+>;
+export const PASSIVE_IDS = passives.map((p) => p.id);
+
+export type RelicId =
+  | 'ember'
+  | 'horn'
+  | 'fang'
+  | 'hourglass'
+  | 'bell'
+  | 'boots'
+  | 'mirror'
+  | 'echo'
+  | 'thorns'
+  | 'feather'
+  | 'titan'
+  | 'glass';
+
+export interface RelicSpec {
+  id: RelicId;
+  name: string;
+  rarity: number;
+  text: string;
+}
+
+const relics: RelicSpec[] = [
+  { id: 'ember', name: 'Bursting Heart', rarity: 2, text: 'Heavy hits set off an explosion.' },
+  {
+    id: 'horn',
+    name: "Martyr's Horn",
+    rarity: 1,
+    text: 'Up to +40% damage the more hurt you are.',
+  },
+  { id: 'fang', name: 'Vampire Fang', rarity: 1, text: 'Every 8th hit restores health.' },
+  {
+    id: 'hourglass',
+    name: 'Cracked Hourglass',
+    rarity: 2,
+    text: 'Heavy hits take 1.2s off your cooldowns.',
+  },
+  { id: 'bell', name: 'Storm Bell', rarity: 2, text: 'Every 6th hit calls down lightning.' },
+  {
+    id: 'boots',
+    name: 'Meteor Boots',
+    rarity: 1,
+    text: 'Slams and fast falls land with a shockwave.',
+  },
+  { id: 'mirror', name: 'Mirror Shard', rarity: 1, text: 'Dashing through shots sends them back.' },
+  { id: 'echo', name: 'Echo Blade', rarity: 3, text: 'The third combo hit throws a cutting wave.' },
+  {
+    id: 'thorns',
+    name: 'Crown of Thorns',
+    rarity: 1,
+    text: 'Attackers take 30% of the damage they deal.',
+  },
+  { id: 'feather', name: 'Weightless Feather', rarity: 1, text: '+1 air dash.' },
+  {
+    id: 'titan',
+    name: 'Titan Marrow',
+    rarity: 2,
+    text: '+15% damage, much harder to launch, a bit slower.',
+  },
+  { id: 'glass', name: 'Glass Idol', rarity: 3, text: '+30% damage dealt, +15% damage taken.' },
+];
+
+export const RELICS = Object.fromEntries(relics.map((r) => [r.id, r])) as Record<
+  RelicId,
+  RelicSpec
+>;
+export const RELIC_IDS = relics.map((r) => r.id);

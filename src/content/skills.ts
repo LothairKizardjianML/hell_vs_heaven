@@ -1,0 +1,162 @@
+import type { Faction } from './factions';
+
+export type SkillId =
+  | 'firebolt'
+  | 'rush'
+  | 'meteor'
+  | 'chain'
+  | 'eruption'
+  | 'bloodpact'
+  | 'lance'
+  | 'ascend'
+  | 'judgment'
+  | 'halo'
+  | 'aegis'
+  | 'sanctuary';
+
+export interface SkillSpec {
+  id: SkillId;
+  faction: Faction;
+  name: string;
+  /** Seconds before it can be used again, at level 1. */
+  cooldown: number;
+  /** Frames before the effect, and frames in total. */
+  cast: number;
+  total: number;
+  text: string;
+  /** What changes on reaching each level from 2 to 5. */
+  upgrades: readonly [string, string, string, string];
+}
+
+export const MAX_SKILL_LEVEL = 5;
+
+const list: SkillSpec[] = [
+  {
+    id: 'firebolt',
+    faction: 'hell',
+    name: 'Hellfire Bolt',
+    cooldown: 3.2,
+    cast: 9,
+    total: 24,
+    text: 'Hurl a fireball that explodes on impact.',
+    upgrades: ['+25% damage', 'Throws two bolts', '+25% damage', 'Throws three bolts'],
+  },
+  {
+    id: 'rush',
+    faction: 'hell',
+    name: 'Brimstone Rush',
+    cooldown: 4.5,
+    cast: 5,
+    total: 24,
+    text: 'Tear forward through foes, untouchable. Aim up to climb.',
+    upgrades: ['+25% damage', 'Leaves a trail of fire', '+25% damage', 'Longer rush, bigger blast'],
+  },
+  {
+    id: 'meteor',
+    faction: 'hell',
+    name: 'Meteor Fall',
+    cooldown: 7,
+    cast: 12,
+    total: 30,
+    text: 'Call a meteor down on the nearest foe.',
+    upgrades: ['+25% damage', 'Two meteors', '+25% damage', 'Four meteors'],
+  },
+  {
+    id: 'chain',
+    faction: 'hell',
+    name: 'Soul Chain',
+    cooldown: 5,
+    cast: 8,
+    total: 26,
+    text: 'Hook a foe from afar and drag them to you.',
+    upgrades: ['+25% damage', 'Hook burns', 'Longer reach', 'Hook goes through foes'],
+  },
+  {
+    id: 'eruption',
+    faction: 'hell',
+    name: 'Eruption',
+    cooldown: 6,
+    cast: 12,
+    total: 32,
+    text: 'Pillars of flame burst from the ground ahead.',
+    upgrades: ['+25% damage', 'Four pillars', '+25% damage', 'Erupts on both sides'],
+  },
+  {
+    id: 'bloodpact',
+    faction: 'hell',
+    name: 'Blood Pact',
+    cooldown: 14,
+    cast: 8,
+    total: 20,
+    text: 'For 5s: +25% damage, +15% speed, 8% lifesteal.',
+    upgrades: ['Lasts 6s', '+35% damage', 'Lasts 7s', '+45% damage'],
+  },
+  {
+    id: 'lance',
+    faction: 'heaven',
+    name: 'Light Lance',
+    cooldown: 3.4,
+    cast: 9,
+    total: 24,
+    text: 'Fire a swift lance of light that pierces foes.',
+    upgrades: ['+25% damage', 'Fires two lances', '+25% damage', 'Fires three lances'],
+  },
+  {
+    id: 'ascend',
+    faction: 'heaven',
+    name: 'Ascension',
+    cooldown: 4.8,
+    cast: 4,
+    total: 30,
+    text: 'Soar upward, striking all in your path. Great for getting back.',
+    upgrades: ['+25% damage', 'Bursts into feathers', '+25% damage', 'Higher, bigger burst'],
+  },
+  {
+    id: 'judgment',
+    faction: 'heaven',
+    name: 'Judgment',
+    cooldown: 7,
+    cast: 12,
+    total: 30,
+    text: 'A column of light falls on the nearest foe.',
+    upgrades: ['+25% damage', 'Two columns', '+25% damage', 'Four columns'],
+  },
+  {
+    id: 'halo',
+    faction: 'heaven',
+    name: 'Halo Throw',
+    cooldown: 4.6,
+    cast: 8,
+    total: 22,
+    text: 'Throw a halo that cuts out and back again.',
+    upgrades: ['+25% damage', 'Bigger halo', 'Flies farther', 'Two halos'],
+  },
+  {
+    id: 'aegis',
+    faction: 'heaven',
+    name: 'Aegis',
+    cooldown: 10,
+    cast: 4,
+    total: 16,
+    text: 'For 2s, block hits and send shots back. Bursts when it ends.',
+    upgrades: ['+40% burst damage', 'Lasts 2.6s', '+40% burst damage', 'Lasts 3.2s, bigger burst'],
+  },
+  {
+    id: 'sanctuary',
+    faction: 'heaven',
+    name: 'Sanctuary',
+    cooldown: 13,
+    cast: 10,
+    total: 26,
+    text: 'Bless the ground for 4s. It heals you and sears foes.',
+    upgrades: ['+30% healing', 'Wider circle', 'Lasts 5s', '+60% healing and damage'],
+  },
+];
+
+export const SKILLS = Object.fromEntries(list.map((s) => [s.id, s])) as Record<SkillId, SkillSpec>;
+
+export const skillsOf = (f: Faction): SkillSpec[] => list.filter((s) => s.faction === f);
+
+/** Damage gained from levels: +25% at level 2 and again at level 4. */
+export const skillPower = (level: number): number =>
+  1 + (level >= 2 ? 0.25 : 0) + (level >= 4 ? 0.25 : 0);

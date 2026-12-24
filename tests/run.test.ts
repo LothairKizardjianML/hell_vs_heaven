@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../src/content/rooms';
+import { buildRoom, RivalRun, RunSession } from '../src/sim/run';
+import { T, TILE, type TileMap } from '../src/sim/tilemap';
+import { B } from '../src/core/buttons';
+import { Rng } from '../src/core/rng';
+
+/** Tiles a jump and one air jump can climb. The real figure is about 7.8. */
+const CLIMB = 7;
+
+/** Flood of standing spots, using jumps shorter than the real ones to be safe. */
+function reachable(map: TileMap, sx: number, sy: number): Set<number> {
+  const clear = (x: number, y: number): boolean => !map.solid(x, y) && !map.solid(x, y - 1);
+  const stands = (x: number, y: number): boolean => {
+    const t = map.get(x, y + 1);
+    return clear(x, y) && (t === T.Solid || t === T.Platform || map.get(x, y) === T.Hazard);
+  };
+  const key = (x: number, y: number): number => y * map.w + x;
+  const seen = new Set<number>();
+  // State: tile plus how many more tiles can be climbed before landing.
+  const best = new Map<number, number>();
+  const queue: [number, number, number][] = [[sx, sy, CLIMB]];
+  while (queue.length) {
+    const [x, y, climb0] = queue.pop()!;
+    const climb = stands(x, y) ? CLIMB : climb0;
+    if ((best.get(key(x, y)) ?? -1) >= climb) continue;
+    best.set(key(x, y), climb);
+    if (stands(x, y)) seen.add(key(x, y));
+    for (const [dx, dy, cost] of [
+      [1, 0, 0.5],
+      [-1, 0, 0.5],
+      [0, -1, 1],
+      [0, 1, 0],
+    ]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      const left = climb - cost;
+      if (left < 0 || ny < 1 || ny >= map.h || !clear(nx, ny)) continue;
+      queue.push([nx, ny, left]);
+    }
+  }
+  return seen;
+}
+
+describe('rooms', () => {
+  it('has well-formed chunks that meet at ground level', () => {
+    for (const c of CHUNKS) {
+      expect(c.length).toBe(CHUNK_H);
+      for (const row of c) expect(row.length).toBe(CHUNK_W);
+      for (const x of [0, CHUNK_W - 1]) {
+        expect(c[GROUND_ROW][x]).toBe('#');
+        expect(c[GROUND_ROW - 1][x]).not.toBe('#');
+      }
+      expect(c.join('')).toContain('g');
+    }
+  });
+
+  it('can always be crossed, and every foe can be reached', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const r = buildRoom(new Rng(seed), 4);
+      const spots = reachable(r.map, 3, r.floor / TILE - 1);
+      const has = (x: number, y: number): boolean =>
+        spots.has((y / TILE - 1) * r.map.w + Math.floor(x / TILE));
+      expect(has(r.exitX + 40, r.floor), `exit, seed ${seed}`).toBe(true);
+      for (const g of r.ground)
+        expect(has(g.x, g.y), `foe at ${g.x},${g.y}, seed ${seed}`).toBe(true);
+    }
+  });
+});
+
+/** Opens with a card, then plays with every foe removed. */
+function playRooms(s: RunSession, frames: number): void {
+  for (let i = 0; i < frames; i++) {
+    const { fighter: f, world, pick } = s;
+    for (const e of world.enemies) e.hp = Math.min(e.hp, 1);
+    if (world.enemies.length > 0 && i % 20 === 0) {
+      // Drops each foe on a burning tick so that rewards are paid as usual.
+      world.enemies.forEach((e) => (e.burn = { ticks: 2, dmg: 99, t: 19, from: f }));
+    }
+    const beat = i % 8 < 3;
+    if (pick) s.update(beat ? B.Attack : 0);
+    else if (s.cleared) {
+      const goal = s.chest && !s.chest.open ? s.chest : s.portals[0];
+      const near = Math.abs(goal.x - f.x) < 8;
+      const dir = near ? 0 : goal.x > f.x ? B.Right : B.Left;
+      const blocked = f.wall !== 0 || !f.grounded;
+      s.update(dir | (near && beat ? B.Up : 0) | (blocked && i % 24 < 14 ? B.Jump : 0));
+    } else s.update(0);
+  }
+}
+
+describe('RunSession', () => {
+  it('goes through rooms, chests and doors, and grows a build', () => {
+    const s = new RunSession('heaven', 11);
+    playRooms(s, 60 * 90);
+    expect(s.room).toBeGreaterThan(4);
+    expect(s.build.level).toBeGreaterThan(2);
+    expect(s.build.skills[0]).not.toBeNull();
+    expect(Number.isFinite(s.fighter.x + s.fighter.hp)).toBe(true);
+  });
+
+  it('gives both players the same first rooms from one seed', () => {
+    const a = new RunSession('hell', 5, 0);
+    const b = new RunSession('heaven', 5, 1);
+    expect([...a.world.map.data]).toEqual([...b.world.map.data]);
+  });
+
+  it('brings a fallen player back, at the cost of coins', () => {
+    const s = new RunSession('hell', 3);
+    s.pick = null;
+    s.build.coins = 100;
+    for (let i = 0; i < 40; i++) s.update(i === 30 ? B.Attack : 0);
+    s.fighter.hp = 0;
+    s.update(0);
+    expect(s.fighter.state).toBe('dead');
+    for (let i = 0; i < 130; i++) s.update(0);
+    expect(s.fighter.state).not.toBe('dead');
+    expect(s.fighter.hp).toBeGreaterThan(50);
+    expect(s.build.coins).toBeLessThan(100);
+  });
+});
+
+describe('RivalRun', () => {
+  it('ends with a stronger build on a higher difficulty', () => {
+    const count = (d: 'easy' | 'hard'): number => {
+      const r = new RivalRun('hell', 9, d);
+      for (let i = 0; i <= 100; i++) r.update(i / 100);
+      return r.build.level + r.build.relics.length;
+    };
+    expect(count('hard')).toBeGreaterThan(count('easy'));
+  });
+});

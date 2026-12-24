@@ -1,7 +1,8 @@
 {
   "name": "hell-vs-heaven",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "A 1v1 game in two phases: a five minute roguelike platformer, then a platform fighter.",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,9 +14,6 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
-  },
-  "dependencies": {
-    "phaser": "^3.88.2"
   },
   "devDependencies": {
     "@types/node": "^20.12.7",

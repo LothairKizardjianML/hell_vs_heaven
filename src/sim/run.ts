@@ -1,0 +1,527 @@
+import { makeBody, moveBody, touchesHazard } from './body';
+import {
+  applyChoice,
+  newBuild,
+  rollChoices,
+  xpNeeded,
+  type Build,
+  type Choice,
+  type ChoicePool,
+} from './build';
+import { ENEMY_TEAM, depthDamage, newEnemy } from './enemies';
+import type { EnemyKind, Fighter } from './entities';
+import { newFighter, refreshStats, setState } from './fighter';
+import { T, TILE, TileMap } from './tilemap';
+import { World } from './world';
+import { ENEMIES } from '../content/enemies';
+import type { Faction } from '../content/factions';
+import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../content/rooms';
+import { B } from '../core/buttons';
+import { clamp } from '../core/math';
+import { Rng } from '../core/rng';
+
+export type RoomType = 'skill' | 'passive' | 'weapon' | 'elite' | 'rest' | 'shop' | 'boss';
+
+export const ROOM_LABELS: Record<RoomType, string> = {
+  skill: 'Skill',
+  passive: 'Blessing',
+  weapon: 'Weapon',
+  elite: 'Elite: relic',
+  rest: 'Rest',
+  shop: 'Shop',
+  boss: 'Boss',
+};
+
+export interface Portal {
+  x: number;
+  y: number;
+  type: RoomType;
+}
+
+export interface Chest {
+  x: number;
+  y: number;
+  open: boolean;
+  pools: ChoicePool[];
+}
+
+export interface ShopItem {
+  x: number;
+  y: number;
+  price: number;
+  choice: Choice;
+  sold: boolean;
+}
+
+export interface Pick {
+  pool: ChoicePool;
+  cards: Choice[];
+  sel: number;
+  /** Frames since it opened. Input is ignored at first, to stop accidents. */
+  t: number;
+}
+
+export interface RoomLayout {
+  map: TileMap;
+  spawn: { x: number; y: number };
+  ground: { x: number; y: number }[];
+  air: { x: number; y: number }[];
+  coins: { x: number; y: number }[];
+  /** Floor height and the x range of the calm area at the end. */
+  exitX: number;
+  floor: number;
+}
+
+const CEILING = 3;
+const START_W = 8;
+const END_W = 18;
+const PICK_LOCK = 24;
+export const RESPAWN_FRAMES = 120;
+
+/** Chains random chunks between a start and an exit area. */
+export function buildRoom(rng: Rng, chunks: number): RoomLayout {
+  const w = START_W + chunks * CHUNK_W + END_W;
+  const h = CEILING + CHUNK_H + 3;
+  const map = new TileMap(w, h, true);
+  const layout: RoomLayout = {
+    map,
+    spawn: { x: 3 * TILE, y: (CEILING + GROUND_ROW) * TILE },
+    ground: [],
+    air: [],
+    coins: [],
+    exitX: (START_W + chunks * CHUNK_W) * TILE,
+    floor: (CEILING + GROUND_ROW) * TILE,
+  };
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < CEILING; y++) map.set(x, y, T.Solid);
+    for (let y = CEILING + CHUNK_H; y < h; y++) map.set(x, y, T.Solid);
+    const plain = x < START_W || x >= w - END_W;
+    if (plain) for (let y = CEILING + GROUND_ROW; y < h; y++) map.set(x, y, T.Solid);
+  }
+  const kinds: Record<string, number> = { '#': T.Solid, '-': T.Platform, '^': T.Hazard };
+  const order = rng.shuffle(CHUNKS).slice(0, chunks);
+  order.forEach((chunk, i) => {
+    const flip = rng.chance(0.5);
+    for (let cy = 0; cy < CHUNK_H; cy++)
+      for (let cx = 0; cx < CHUNK_W; cx++) {
+        const c = chunk[cy][flip ? CHUNK_W - 1 - cx : cx];
+        const tx = START_W + i * CHUNK_W + cx;
+        const ty = CEILING + cy;
+        if (kinds[c]) map.set(tx, ty, kinds[c]);
+        const at = { x: (tx + 0.5) * TILE, y: (ty + 1) * TILE };
+        if (c === 'g') layout.ground.push(at);
+        else if (c === 'f') layout.air.push(at);
+        else if (c === 'c') layout.coins.push(at);
+      }
+  });
+  return layout;
+}
+
+/** A single screen with a few platforms, for bosses. */
+function buildBossRoom(): RoomLayout {
+  const layout = buildRoom(new Rng(1), 0);
+  const w = 40;
+  const h = layout.map.h;
+  const map = new TileMap(w, h, true);
+  for (let x = 0; x < w; x++)
+    for (let y = 0; y < h; y++)
+      if (y < CEILING || y >= CEILING + GROUND_ROW) map.set(x, y, T.Solid);
+  const platform = (x0: number, x1: number, y: number): void => {
+    for (let x = x0; x <= x1; x++) map.set(x, CEILING + y, T.Platform);
+  };
+  platform(6, 11, 10);
+  platform(28, 33, 10);
+  platform(16, 23, 7);
+  return { ...layout, map, exitX: 24 * TILE, ground: [{ x: 28 * TILE, y: layout.floor }] };
+}
+
+/** One player's journey through phase 1. */
+export class RunSession {
+  world!: World;
+  fighter!: Fighter;
+  readonly build: Build;
+  room = 0;
+  type: RoomType = 'skill';
+  cleared = false;
+  chest: Chest | null = null;
+  portals: Portal[] = [];
+  shop: ShopItem[] = [];
+  pick: Pick | null = null;
+  /** Counts down through a door: the room changes halfway. */
+  fade = 0;
+  deaths = 0;
+  kills = 0;
+  dealt = 0;
+  private queue: ChoicePool[] = [];
+  private nextRoom: RoomType = 'skill';
+  private prevInput = 0;
+  private readonly rooms: Rng;
+  private readonly loot: Rng;
+
+  constructor(
+    readonly faction: Faction,
+    seed: number,
+    readonly slot = 0,
+  ) {
+    this.build = newBuild(faction);
+    // Rooms and loot use separate streams, so both players of a match meet the
+    // same rooms whatever cards they pick.
+    this.rooms = new Rng(seed);
+    this.loot = new Rng(seed ^ 0x5bd1e995 ^ (slot * 7919));
+    this.enter('skill');
+    this.queue.push('skill');
+  }
+
+  /** The thing in reach that the player could use by pressing up. */
+  get prompt(): { x: number; y: number; text: string } | null {
+    const f = this.fighter;
+    if (f.state === 'dead' || !f.grounded) return null;
+    for (const p of this.portals)
+      if (Math.abs(p.x - f.x) < 16) return { x: p.x, y: p.y - 58, text: 'Enter' };
+    for (const s of this.shop)
+      if (!s.sold && Math.abs(s.x - f.x) < 16) return { x: s.x, y: s.y - 58, text: 'Buy' };
+    return null;
+  }
+
+  private enter(type: RoomType): void {
+    this.room++;
+    this.type = type;
+    this.cleared = false;
+    this.chest = null;
+    this.portals = [];
+    this.shop = [];
+    const rng = this.rooms.fork();
+    const depth = this.room;
+    const quiet = type === 'rest' || type === 'shop';
+    const layout =
+      type === 'boss'
+        ? buildBossRoom()
+        : buildRoom(rng, quiet ? 1 : clamp(2 + Math.floor(depth / 3), 2, 4));
+    const world = new World('run', layout.map, rng);
+    const old = this.fighter as Fighter | undefined;
+    const f = newFighter(world, 0, this.build, layout.spawn.x, layout.spawn.y);
+    f.slot = this.slot;
+    f.facing = 1;
+    if (old) {
+      f.hp = Math.max(old.hp, 1);
+      f.cd = old.cd;
+      f.cdMax = old.cdMax;
+      f.tally = old.tally;
+      f.hitCount = old.hitCount;
+      f.input = old.input;
+      f.rage = old.rage;
+      f.rageLevel = old.rageLevel;
+    }
+    world.fighters.push(f);
+    this.world = world;
+    this.fighter = f;
+
+    for (const c of layout.coins) {
+      const body = makeBody(c.x, c.y - 4, 8, 8);
+      world.pickups.push({ kind: 'coin', body, value: 5, age: 0, dead: false });
+    }
+    this.layoutExit = layout;
+    if (type === 'boss') {
+      const at = layout.ground[0];
+      world.enemies.push(newEnemy(world, 'boss', this.faction, at.x, at.y, depth));
+    } else if (!quiet) this.populate(layout, rng, depth, type === 'elite');
+    else {
+      if (type === 'rest') {
+        this.fighter.hp = this.fighter.stats.maxHp;
+        this.build.coins += 25;
+        world.emit('heal', f.x, f.y - 30, { n: 100, id: f.id });
+      } else this.stockShop(layout);
+      this.clear();
+    }
+  }
+
+  private layoutExit!: RoomLayout;
+
+  private populate(layout: RoomLayout, rng: Rng, depth: number, elite: boolean): void {
+    const { world } = this;
+    const pool = (Object.keys(ENEMIES) as EnemyKind[]).filter((k) => ENEMIES[k].from <= depth);
+    const bag = pool.flatMap((k) => Array<EnemyKind>(ENEMIES[k].weight).fill(k));
+    const ground = rng.shuffle(layout.ground);
+    const air = rng.shuffle(layout.air);
+    const count = Math.min(4 + Math.floor(depth * 0.7), 10);
+    let elites = elite ? 2 : 0;
+    for (let i = 0; i < count; i++) {
+      let kind = rng.pick(bag);
+      if (kind === 'flyer' && air.length === 0) kind = 'grunt';
+      const spots = kind === 'flyer' ? air : ground;
+      const at = spots[i % spots.length];
+      if (!at) continue;
+      // Extra foes on the same spot stand a little apart.
+      const x = at.x + (i >= spots.length ? rng.range(-10, 10) : 0);
+      world.enemies.push(newEnemy(world, kind, this.faction, x, at.y, depth, elites-- > 0));
+    }
+  }
+
+  private stockShop(layout: RoomLayout): void {
+    const { build, loot, room } = this;
+    const one = (pool: ChoicePool): Choice => rollChoices(build, pool, loot, room)[0];
+    const goods: { choice: Choice; price: number }[] = [
+      { choice: { kind: 'heal' }, price: 25 },
+      { choice: one('passive'), price: 60 },
+      { choice: one('skill'), price: 85 },
+      { choice: one('relic'), price: 110 },
+    ];
+    this.shop = goods.map((g, i) => ({
+      ...g,
+      x: layout.spawn.x + (5 + i * 5) * TILE,
+      y: layout.floor,
+      sold: false,
+    }));
+    // The shop needs a level floor to stand on.
+    for (let x = 0; x < layout.map.w; x++)
+      for (let y = CEILING; y < layout.map.h; y++)
+        layout.map.set(x, y, y >= CEILING + GROUND_ROW ? T.Solid : T.Empty);
+    this.world.pickups = [];
+  }
+
+  private clear(): void {
+    this.cleared = true;
+    const { exitX, floor } = this.layoutExit;
+    this.world.vacuum = true;
+    const pools: Partial<Record<RoomType, ChoicePool[]>> = {
+      skill: ['skill'],
+      passive: ['passive'],
+      weapon: ['weapon'],
+      elite: ['relic'],
+      boss: ['relic', 'skill'],
+    };
+    const pool = pools[this.type];
+    if (pool) this.chest = { x: exitX + 3 * TILE, y: floor, open: false, pools: pool };
+    const next = this.doors();
+    this.portals = next.map((type, i) => ({ x: exitX + (8 + i * 5) * TILE, y: floor, type }));
+    this.world.emit('clear', exitX, floor);
+  }
+
+  private doors(): RoomType[] {
+    if ((this.room + 1) % 5 === 0) return ['boss'];
+    const pool: RoomType[] = ['skill', 'passive', 'weapon', 'skill', 'passive'];
+    if (this.room >= 2) pool.push('elite', 'elite');
+    if (this.room >= 2 && this.type !== 'shop' && this.build.coins >= 50) pool.push('shop', 'shop');
+    if (this.fighter.hp < this.fighter.stats.maxHp * 0.6 && this.type !== 'rest')
+      pool.push('rest', 'rest');
+    const a = this.loot.pick(pool);
+    return [a, this.loot.pick(pool.filter((t) => t !== a))];
+  }
+
+  update(input: number): void {
+    const pressed = input & ~this.prevInput;
+    this.prevInput = input;
+
+    if (this.pick) {
+      this.stepPick(this.pick, pressed);
+      return;
+    }
+    if (this.fade > 0) {
+      this.fade--;
+      if (this.fade === 14) this.enter(this.nextRoom);
+      return;
+    }
+    if (this.queue.length > 0) {
+      const pool = this.queue.shift()!;
+      this.pick = {
+        pool,
+        cards: rollChoices(this.build, pool, this.loot, this.room),
+        sel: 1,
+        t: 0,
+      };
+      return;
+    }
+
+    const { world, fighter } = this;
+    world.step([input]);
+    this.readEvents();
+    if (fighter.state === 'dead') {
+      if (fighter.t > RESPAWN_FRAMES) this.respawn();
+      return;
+    }
+    if (fighter.hp <= 0) {
+      this.die();
+      return;
+    }
+    if (touchesHazard(world.map, fighter) || fighter.y > world.map.pxH + 30) this.burnFeet();
+    if (!this.cleared && world.enemies.length === 0) this.clear();
+
+    if (
+      this.chest &&
+      !this.chest.open &&
+      Math.abs(this.chest.x - fighter.x) < 16 &&
+      fighter.grounded
+    ) {
+      this.chest.open = true;
+      this.queue.push(...this.chest.pools);
+      world.emit('chest', this.chest.x, this.chest.y);
+    }
+    if (pressed & B.Up && fighter.grounded && fighter.state === 'free') this.interact();
+  }
+
+  private interact(): void {
+    const { fighter: f, world } = this;
+    const door = this.portals.find((p) => Math.abs(p.x - f.x) < 16);
+    if (door) {
+      this.nextRoom = door.type;
+      this.fade = 28;
+      world.emit('door', door.x, door.y - 20);
+      return;
+    }
+    const item = this.shop.find((s) => !s.sold && Math.abs(s.x - f.x) < 16);
+    if (!item) return;
+    if (this.build.coins < item.price) {
+      world.emit('deny', item.x, item.y - 30);
+      return;
+    }
+    this.build.coins -= item.price;
+    item.sold = true;
+    this.take(item.choice);
+    world.emit('buy', item.x, item.y - 30);
+  }
+
+  private take(c: Choice): void {
+    applyChoice(this.build, c);
+    if (c.kind === 'heal') this.fighter.hp = this.fighter.stats.maxHp;
+    refreshStats(this.fighter, 'run');
+  }
+
+  /** Called when phase 1 runs out: settles any card still being chosen. */
+  finish(): void {
+    if (this.pick) this.take(this.pick.cards[this.pick.sel]);
+    this.pick = null;
+  }
+
+  private stepPick(p: Pick, pressed: number): void {
+    p.t++;
+    if (p.t < PICK_LOCK) return;
+    const move = (pressed & B.Right ? 1 : 0) - (pressed & B.Left ? 1 : 0);
+    if (move !== 0) p.sel = (p.sel + move + p.cards.length) % p.cards.length;
+    if (pressed & (B.Attack | B.Jump)) {
+      this.take(p.cards[p.sel]);
+      this.pick = null;
+      // The press that chose the card must not also swing the weapon.
+      this.fighter.input = 0xffff;
+      this.world.emit('levelup', this.fighter.x, this.fighter.y - 12, { tag: 'pick' });
+    }
+  }
+
+  private readEvents(): void {
+    const { world, build, fighter } = this;
+    for (const e of world.events) {
+      if (e.type === 'kill' || e.type === 'bosskill') this.kills++;
+      if (e.type !== 'pickup') continue;
+      if (e.tag === 'coin') build.coins += Math.round(e.n * fighter.stats.greed);
+      else if (e.tag === 'heart') fighter.hp = Math.min(fighter.stats.maxHp, fighter.hp + e.n);
+      else this.gainXp(e.n * fighter.stats.greed);
+    }
+    this.dealt = fighter.tally.dealt;
+  }
+
+  private gainXp(n: number): void {
+    const { build, fighter, world } = this;
+    build.xp += n;
+    while (build.xp >= xpNeeded(build.level)) {
+      build.xp -= xpNeeded(build.level);
+      build.level++;
+      this.queue.push('level');
+      refreshStats(fighter, 'run');
+      fighter.hp = Math.min(fighter.stats.maxHp, fighter.hp + fighter.stats.maxHp * 0.15);
+      world.emit('levelup', fighter.x, fighter.y - 12, { n: build.level });
+    }
+  }
+
+  private burnFeet(): void {
+    const { fighter: f, world } = this;
+    if (f.invuln < 20) {
+      f.hp -= 9 * depthDamage(this.room);
+      f.flash = 6;
+      f.invuln = 50;
+      world.emit('lava', f.x, f.y);
+    }
+    if (f.y > world.map.pxH + 30) {
+      f.x = f.safeX;
+      f.y = f.safeY;
+    }
+    f.vy = -8.2;
+    f.jumpsLeft = f.stats.airJumps;
+    f.dashesLeft = f.stats.airDashes;
+    f.jumpHeld = false;
+    f.fastFall = false;
+    setState(f, 'free');
+    if (f.hp <= 0) this.die();
+  }
+
+  private die(): void {
+    const { fighter: f, world } = this;
+    this.deaths++;
+    f.hp = 0;
+    f.burn = null;
+    f.aegis = 0;
+    f.skill = null;
+    setState(f, 'dead');
+    this.build.coins = Math.floor(this.build.coins * 0.6);
+    world.shots = world.shots.filter((s) => s.team !== ENEMY_TEAM);
+    world.emit('down', f.x, f.y - 12, { id: f.id, tag: f.faction });
+  }
+
+  private respawn(): void {
+    const { fighter: f, world } = this;
+    const { spawn } = this.layoutExit;
+    f.x = spawn.x;
+    f.y = spawn.y;
+    f.vx = 0;
+    f.vy = 0;
+    f.hp = f.stats.maxHp;
+    f.invuln = 90;
+    f.hitstop = 0;
+    f.drop = 0;
+    setState(f, 'free');
+    moveBody(world.map, f);
+    world.emit('respawn', f.x, f.y - 12, { id: f.id, tag: f.faction });
+  }
+}
+
+export type Difficulty = 'easy' | 'normal' | 'hard';
+
+/** Upgrades a computer player gathers over a full five-minute phase 1. */
+const RIVAL_PICKS: Record<Difficulty, number> = { easy: 9, normal: 15, hard: 21 };
+
+/** Stands in for the computer's phase 1: grows a build at a steady pace. */
+export class RivalRun {
+  readonly build: Build;
+  room = 1;
+  private readonly rng: Rng;
+  private taken = 0;
+
+  constructor(
+    faction: Faction,
+    seed: number,
+    private readonly difficulty: Difficulty,
+  ) {
+    this.build = newBuild(faction);
+    this.rng = new Rng(seed ^ 0x9e3779b9);
+    this.gain('skill');
+  }
+
+  /** `progress` runs from 0 to 1 over the phase. */
+  update(progress: number): void {
+    const due = Math.floor(progress * RIVAL_PICKS[this.difficulty]);
+    const cycle: ChoicePool[] = ['level', 'skill', 'level', 'weapon', 'relic'];
+    while (this.taken < due) {
+      this.gain(cycle[this.taken % cycle.length]);
+      this.taken++;
+      this.build.level = 1 + Math.round(this.taken * 0.4);
+      this.room = 1 + Math.floor(this.taken * 0.55);
+    }
+  }
+
+  private gain(pool: ChoicePool): void {
+    const cards = rollChoices(this.build, pool, this.rng, this.room);
+    // Never trades a good weapon for a worse one.
+    const ok = cards.filter(
+      (c) => c.kind !== 'weapon' || c.weapon.rarity >= this.build.weapon.rarity,
+    );
+    applyChoice(this.build, this.rng.pick(ok.length ? ok : cards));
+  }
+}

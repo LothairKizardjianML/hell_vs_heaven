@@ -1,0 +1,68 @@
+export const TILE = 16;
+
+export const T = { Empty: 0, Solid: 1, Platform: 2, Hazard: 3 } as const;
+
+/**
+ * Grid of tiles. A `closed` map (phase 1 rooms) is solid past its left and right
+ * edges; an open one (the arena) is empty everywhere outside.
+ */
+export class TileMap {
+  readonly data: Uint8Array;
+
+  constructor(
+    readonly w: number,
+    readonly h: number,
+    readonly closed: boolean,
+  ) {
+    this.data = new Uint8Array(w * h);
+  }
+
+  get pxW(): number {
+    return this.w * TILE;
+  }
+
+  get pxH(): number {
+    return this.h * TILE;
+  }
+
+  get(tx: number, ty: number): number {
+    if (tx < 0 || tx >= this.w) return this.closed ? T.Solid : T.Empty;
+    if (ty < 0 || ty >= this.h) return T.Empty;
+    return this.data[ty * this.w + tx];
+  }
+
+  set(tx: number, ty: number, v: number): void {
+    if (tx >= 0 && tx < this.w && ty >= 0 && ty < this.h) this.data[ty * this.w + tx] = v;
+  }
+
+  solid(tx: number, ty: number): boolean {
+    return this.get(tx, ty) === T.Solid;
+  }
+
+  solidAt(x: number, y: number): boolean {
+    return this.solid(Math.floor(x / TILE), Math.floor(y / TILE));
+  }
+
+  /** Y of the first surface at or below `y` in the column holding `x`, or null. */
+  floorBelow(x: number, y: number, maxTiles = 40): number | null {
+    const tx = Math.floor(x / TILE);
+    let ty = Math.floor((y - 1) / TILE);
+    for (let i = 0; i < maxTiles; i++, ty++) {
+      const t = this.get(tx, ty);
+      const above = this.get(tx, ty - 1);
+      if ((t === T.Solid && above !== T.Solid) || t === T.Platform) {
+        if (ty * TILE >= y - 2) return ty * TILE;
+      }
+    }
+    return null;
+  }
+
+  static parse(rows: readonly string[], closed: boolean): TileMap {
+    const map = new TileMap(rows[0].length, rows.length, closed);
+    const kinds: Record<string, number> = { '#': T.Solid, '-': T.Platform, '^': T.Hazard };
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) map.set(x, y, kinds[row[x]] ?? T.Empty);
+    });
+    return map;
+  }
+}

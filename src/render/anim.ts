@@ -1,0 +1,151 @@
+import { FOE_LOOKS } from '../art/looks';
+import type { Sprite } from '../art/pixels';
+import type { AnimId } from '../art/poses';
+import { chargerFrame, flyerFrame, heroFor, hopperFrame, LOOPING, rigFrame } from '../art/sprites';
+import type { SkillId } from '../content/skills';
+import { SKILLS } from '../content/skills';
+import type { MoveId } from '../content/weapons';
+import { MOVES } from '../content/weapons';
+import type { Enemy, Fighter } from '../sim/entities';
+
+const MOVE_ANIM: Record<MoveId, AnimId> = {
+  light1: 'light1',
+  light2: 'light2',
+  light3: 'light3',
+  up: 'up',
+  low: 'low',
+  air: 'air',
+  airUp: 'airUp',
+  spike: 'spike',
+  heavy: 'heavy',
+  heavyUp: 'heavyUp',
+  slam: 'slam',
+};
+
+const SKILL_ANIM: Record<SkillId, AnimId> = {
+  firebolt: 'cast',
+  rush: 'dash',
+  meteor: 'raise',
+  chain: 'cast',
+  eruption: 'raise',
+  bloodpact: 'raise',
+  lance: 'cast',
+  ascend: 'airUp',
+  judgment: 'raise',
+  halo: 'cast',
+  aegis: 'raise',
+  sanctuary: 'raise',
+};
+
+/** Lines up any swing with the drawn one: 0.35 is the first active frame, 0.6 the last. */
+export function swingTime(t: number, startup: number, active: number, total: number): number {
+  if (t < startup) return (0.34 * t) / startup;
+  if (t < startup + active) return 0.42 + (0.18 * (t - startup)) / active;
+  return 0.6 + (0.4 * (t - startup - active)) / Math.max(1, total - startup - active);
+}
+
+/** `stride` counts distance walked, so that feet match the ground. */
+export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: number): Sprite {
+  const look = heroFor(f.faction, alt, f.build.weapon);
+  const loop = (id: AnimId, t: number): Sprite => rigFrame(look, id, t, LOOPING.has(id));
+  switch (f.state) {
+    case 'attack': {
+      const m = MOVES[f.moveCls][f.move];
+      let id = MOVE_ANIM[f.move];
+      if (
+        f.moveCls === 'spear' &&
+        (id === 'light1' || id === 'light2' || id === 'light3' || id === 'heavy')
+      )
+        id = 'stab';
+      const t =
+        f.move === 'slam'
+          ? Math.min(1, f.moveT / (m.startup * 2))
+          : swingTime(f.moveT, m.startup, m.active, m.total);
+      return loop(id, t);
+    }
+    case 'skill': {
+      const id = f.skill!;
+      return loop(SKILL_ANIM[id], swingTime(f.t, SKILLS[id].cast, 6, SKILLS[id].total));
+    }
+    case 'dash':
+      return loop('dash', 0);
+    case 'stun':
+      return loop('hurt', time * 4);
+    case 'ledge':
+      return loop('ledge', 0);
+    case 'lag':
+      return loop('crouch', 0);
+    default:
+      if (f.grounded) {
+        if (Math.abs(f.vx) > 0.4) return loop('run', stride / 46);
+        return f.downHeld > 0 ? loop('crouch', 0) : loop('idle', time * 0.8);
+      }
+      if (f.wall !== 0 && f.vy > 0 && f.vy < 1.8) return loop('wall', 0);
+      if (f.vy < 0) return loop('jump', 0);
+      return f.glide > 0 && f.vy < 2 ? loop('glide', time * 2) : loop('fall', time * 3);
+  }
+}
+
+const BOSS_ANIM: Record<string, AnimId> = {
+  slam: 'heavy',
+  charge: 'light3',
+  slash: 'light1',
+  leap: 'air',
+  ring: 'raise',
+  call: 'raise',
+  pillars: 'raise',
+  fan: 'cast',
+};
+
+export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
+  const beast =
+    e.state === 'stun'
+      ? 'hurt'
+      : e.state === 'windup'
+        ? 'windup'
+        : e.state === 'strike'
+          ? 'strike'
+          : 'move';
+  switch (e.kind) {
+    case 'charger':
+      return chargerFrame(e.faction, beast, e.state === 'strike' ? time * 3 : stride / 40);
+    case 'flyer':
+      return flyerFrame(e.faction, beast, time * 1.6 + e.id * 0.3);
+    case 'hopper': {
+      const squash =
+        e.state === 'windup'
+          ? -1
+          : e.grounded
+            ? Math.sin(time * 5 + e.id) * 0.3
+            : e.vy < 0
+              ? 1
+              : 0.5;
+      return hopperFrame(e.faction, squash, time);
+    }
+    default: {
+      const look = FOE_LOOKS[e.kind][e.faction];
+      const swing: AnimId =
+        e.kind === 'boss'
+          ? (BOSS_ANIM[e.pattern] ?? 'heavy')
+          : e.kind === 'caster'
+            ? 'cast'
+            : e.kind === 'brute'
+              ? 'heavy'
+              : 'light3';
+      const wind = e.kind === 'boss' ? 30 : e.kind === 'brute' ? 36 : e.kind === 'caster' ? 34 : 21;
+      if (e.state === 'windup')
+        return rigFrame(look, swing, Math.min(0.34, (0.34 * e.t) / (wind * 0.6)));
+      if (e.state === 'strike') return rigFrame(look, swing, Math.min(0.75, 0.42 + e.t * 0.025));
+      if (e.state === 'recover') return rigFrame(look, swing, Math.min(1, 0.7 + e.t * 0.01));
+      if (e.state === 'stun') return rigFrame(look, 'hurt', time * 4, true);
+      return Math.abs(e.vx) > 0.15
+        ? rigFrame(
+            look,
+            'run',
+            stride / (e.kind === 'boss' ? 70 : e.kind === 'brute' ? 44 : 28),
+            true,
+          )
+        : rigFrame(look, 'idle', time * 0.8, true);
+    }
+  }
+}

@@ -1,0 +1,258 @@
+import type { Fighter } from './entities';
+import { reachOf } from './fighter';
+import type { Difficulty } from './run';
+import { STAGE_FLOOR } from '../content/stages';
+import { TILE } from './tilemap';
+import type { World } from './world';
+import { MOVES } from '../content/weapons';
+import { B } from '../core/buttons';
+import type { Rng } from '../core/rng';
+
+interface Skill {
+  /** Frames between decisions. */
+  react: number;
+  /** Chance to dodge a swing it notices. */
+  dodge: number;
+  /** Chance to attack when in range. */
+  attack: number;
+  /** Chance to chase a launched foe off the stage. */
+  chase: number;
+  heavy: number;
+}
+
+const LEVELS: Record<Difficulty, Skill> = {
+  easy: { react: 22, dodge: 0.12, attack: 0.4, chase: 0, heavy: 0.2 },
+  normal: { react: 12, dodge: 0.32, attack: 0.65, chase: 0.25, heavy: 0.3 },
+  hard: { react: 6, dodge: 0.58, attack: 0.85, chase: 0.6, heavy: 0.36 },
+};
+
+/** Plays the arena by pressing the same buttons a person would. */
+export class CpuBrain {
+  private hold = 0;
+  private tap = 0;
+  private wait = 0;
+  private charge = 0;
+  private beat = 0;
+  private chasing = false;
+
+  constructor(
+    difficulty: Difficulty,
+    private readonly rng: Rng,
+  ) {
+    this.skill = LEVELS[difficulty];
+  }
+
+  private readonly skill: Skill;
+
+  think(w: World, me: Fighter): number {
+    const foe = w.fighters.find((f) => f !== me)!;
+    if (me.state === 'dead') return 0;
+    this.tap = 0;
+
+    if (this.charge > 0) {
+      this.charge--;
+      return B.Heavy | (this.hold & (B.Left | B.Right | B.Up));
+    }
+
+    const left = Math.min(...w.ledges.map((l) => l.x));
+    const right = Math.max(...w.ledges.map((l) => l.x));
+    const floor = STAGE_FLOOR * TILE;
+    const off = me.x < left - 4 || me.x > right + 4 || me.y > floor + 6;
+    if (me.state === 'ledge') {
+      if (me.t > 14 + this.rng.int(0, 20)) this.tap = this.rng.chance(0.5) ? B.Jump : B.Up;
+      return this.tap;
+    }
+    // Getting back to the stage comes first, unless there is air left to chase with.
+    const bold =
+      me.jumpsLeft > 0 &&
+      me.dashesLeft > 0 &&
+      me.y < floor - 30 &&
+      this.chasing &&
+      foe.state !== 'dead';
+    if (off && !bold) return this.recover(me, left, right, floor);
+
+    if (this.wait-- <= 0) {
+      this.wait = this.skill.react + this.rng.int(0, 5);
+      this.decide(w, me, foe, left, right);
+    }
+    let out = this.hold | this.tap;
+    this.tap = 0;
+    // Keeps drift and lunges from carrying it over the edge.
+    const room = 18 + me.vx * me.vx * 2.2;
+    if (!this.chasing) {
+      if (me.x > right - room && out & B.Right) out = (out & ~B.Right) | (me.grounded ? 0 : B.Left);
+      if (me.x < left + room && out & B.Left) out = (out & ~B.Left) | (me.grounded ? 0 : B.Right);
+    }
+    return out;
+  }
+
+  private recover(me: Fighter, left: number, right: number, floor: number): number {
+    this.chasing = false;
+    const under = me.y > floor + 40 && me.x > left && me.x < right;
+    let dir = me.x < (left + right) / 2 ? 1 : -1;
+    // Beneath the stage, the way back up is around the outside.
+    if (under) dir = -dir;
+    const out = dir > 0 ? B.Right : B.Left;
+    if (me.state !== 'free' || (me.vy < 0.4 && !under)) return out;
+    if (under && me.dashesLeft > 0 && me.dashCd <= 0) return out | this.pulse(B.Dash);
+    if (under) return out | (me.jumpsLeft > 1 ? this.pulse(B.Jump) : 0);
+    const gap = dir > 0 ? left - me.x : me.x - right;
+    // Falls first and spends moves late, but not so late that the ledge is gone.
+    const line = floor - Math.min(70, gap * 0.45);
+    if (me.y < line) return out | (me.faction === 'heaven' ? B.Jump : 0);
+    if (me.jumpsLeft > 0) return out | this.pulse(B.Jump);
+    const climb = me.build.skills.findIndex(
+      (s, i) => s && (s.id === 'ascend' || s.id === 'rush') && me.cd[i] <= 0,
+    );
+    if (climb >= 0) return out | B.Up | this.pulse(climb === 0 ? B.Skill1 : B.Skill2);
+    if (me.dashesLeft > 0 && me.dashCd <= 0) return out | B.Up | this.pulse(B.Dash);
+    return out | (me.faction === 'heaven' ? B.Jump : 0);
+  }
+
+  /** Presses a button on alternate frames, so each press counts as new. */
+  private pulse(b: number): number {
+    this.beat = (this.beat + 1) % 3;
+    return this.beat === 0 ? b : 0;
+  }
+
+  private decide(w: World, me: Fighter, foe: Fighter, left: number, right: number): void {
+    const { rng, skill } = this;
+    this.hold = 0;
+    const dx = foe.x - me.x;
+    const dy = foe.y - me.y;
+    const dist = Math.abs(dx);
+    const toward = dx > 0 ? B.Right : B.Left;
+    const away = dx > 0 ? B.Left : B.Right;
+    const reach = reachOf(me) + 12;
+
+    if (foe.state === 'dead') {
+      // Waits in the middle while the foe is gone.
+      const mid = (left + right) / 2;
+      if (Math.abs(me.x - mid) > 40) this.hold = me.x < mid ? B.Right : B.Left;
+      return;
+    }
+
+    // Dodges a swing or a shot that is about to land.
+    const swing =
+      foe.state === 'attack' &&
+      foe.moveT < MOVES[foe.moveCls][foe.move].startup + 2 &&
+      dist < reachOf(foe) + 34;
+    const shot = w.shots.some(
+      (s) =>
+        s.team !== me.team &&
+        Math.abs(s.x - me.x) < 60 &&
+        Math.abs(s.y - me.y + 13) < 34 &&
+        Math.sign(s.vx) === Math.sign(me.x - s.x),
+    );
+    if ((swing || shot) && rng.chance(skill.dodge)) {
+      const aegis = me.build.skills.findIndex((s, i) => s?.id === 'aegis' && me.cd[i] <= 0);
+      if (aegis >= 0) this.tap = aegis === 0 ? B.Skill1 : B.Skill2;
+      else if (me.dashCd <= 0) {
+        const back = rng.chance(0.5) ? away : toward;
+        const side = this.safe(me, back, left, right, 90) ? back : back === away ? toward : away;
+        this.tap = B.Dash | side;
+      } else this.tap = B.Jump;
+      return;
+    }
+
+    const foeOff = foe.x < left - 6 || foe.x > right + 6;
+    this.chasing = foeOff && foe.y < STAGE_FLOOR * TILE + 20 && rng.chance(skill.chase);
+    if (foeOff && !this.chasing) {
+      // Guards the edge the foe has to come back to.
+      const edge = foe.x < left ? left + 34 : right - 34;
+      if (Math.abs(me.x - edge) > 10) this.hold = me.x < edge ? B.Right : B.Left;
+      else if (dist < 60 && Math.abs(dy) < 60) this.tap = B.Heavy | toward;
+      return;
+    }
+
+    if (this.useSkill(me, dist, dy, toward, left, right)) return;
+
+    // Never swings while flying toward the edge.
+    const flight = me.vx > 0 ? B.Right : B.Left;
+    if (
+      !me.grounded &&
+      !this.chasing &&
+      !this.safe(me, flight, left, right, 30 + Math.abs(me.vx) * 22)
+    ) {
+      this.hold = flight === B.Right ? B.Left : B.Right;
+      return;
+    }
+
+    if (dist < reach && Math.abs(dy) < 34) {
+      if (!rng.chance(skill.attack)) {
+        this.hold = rng.chance(0.5) ? away : 0;
+        return;
+      }
+      const kill = foe.percent > 70;
+      if (rng.chance(kill ? skill.heavy * 2 : skill.heavy * 0.6)) {
+        this.tap = B.Heavy | toward;
+        this.hold = toward;
+        this.charge = kill ? 0 : rng.int(0, 14);
+      } else {
+        this.tap = B.Attack | (rng.chance(0.25) ? B.Up : rng.chance(0.2) ? B.Down : toward);
+        this.wait = Math.min(this.wait, 7);
+      }
+      return;
+    }
+    if (dist < 34 && dy < -30) {
+      this.tap = me.grounded && dy < -70 ? B.Jump : (rng.chance(0.4) ? B.Heavy : B.Attack) | B.Up;
+      return;
+    }
+    if (dist < 26 && dy > 30 && !me.grounded) {
+      this.tap = (rng.chance(0.3) ? B.Heavy : B.Attack) | B.Down;
+      return;
+    }
+
+    // Closes in.
+    this.hold = this.safe(me, toward, left, right) || foeOff ? toward : 0;
+    if (dy < -44 && rng.chance(0.55)) this.tap = B.Jump;
+    else if (dy > 40 && me.grounded) this.hold |= B.Down;
+    else if (
+      dist > 110 &&
+      me.dashCd <= 0 &&
+      rng.chance(0.22) &&
+      this.safe(me, toward, left, right, 90)
+    )
+      this.tap = B.Dash;
+    else if (dist < 120 && rng.chance(0.14)) this.tap = B.Jump;
+  }
+
+  private useSkill(
+    me: Fighter,
+    dist: number,
+    dy: number,
+    toward: number,
+    left: number,
+    right: number,
+  ): boolean {
+    const level = Math.abs(dy) < 30;
+    for (const i of [0, 1] as const) {
+      const s = me.build.skills[i];
+      if (!s || me.cd[i] > 0) continue;
+      const good = {
+        firebolt: dist > 50 && dist < 260 && level,
+        lance: dist > 40 && dist < 280 && level,
+        rush: dist > 30 && dist < 95 && level && this.safe(me, toward, left, right, 110),
+        meteor: dist < 240,
+        judgment: dist < 240,
+        chain: dist > 60 && dist < 170 && level,
+        eruption: dist > 24 && dist < 120 && Math.abs(dy) < 50 && me.grounded,
+        bloodpact: dist < 160,
+        ascend: dist < 26 && dy < 6 && dy > -90 && me.grounded,
+        halo: dist > 30 && dist < 190 && level,
+        aegis: false,
+        sanctuary: me.percent > 40 && me.grounded,
+      }[s.id];
+      if (good && this.rng.chance(0.5 * this.skill.attack + 0.1)) {
+        this.tap = (i === 0 ? B.Skill1 : B.Skill2) | (s.id === 'ascend' ? 0 : toward);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether walking on in a direction stays over the stage. */
+  private safe(me: Fighter, side: number, left: number, right: number, room = 26): boolean {
+    return side === B.Right ? me.x < right - room : me.x > left + room;
+  }
+}

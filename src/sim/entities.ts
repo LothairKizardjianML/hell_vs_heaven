@@ -1,0 +1,247 @@
+import type { Body } from './body';
+import type { Build, Stats } from './build';
+import type { Faction } from '../content/factions';
+import type { SkillId } from '../content/skills';
+import type { MoveId, WeaponClass } from '../content/weapons';
+
+export type Element = 'none' | 'fire' | 'holy';
+
+export interface Burn {
+  ticks: number;
+  dmg: number;
+  t: number;
+  from: Fighter | null;
+}
+
+interface Combatant extends Body {
+  id: number;
+  team: number;
+  faction: Faction;
+  facing: number;
+  /** Frames this entity is frozen after an impact. */
+  hitstop: number;
+  invuln: number;
+  /** Frames of white flash left. Read by the renderer only. */
+  flash: number;
+  burn: Burn | null;
+}
+
+export type FighterState = 'free' | 'attack' | 'skill' | 'dash' | 'stun' | 'ledge' | 'lag' | 'dead';
+
+export interface Fighter extends Combatant {
+  type: 'fighter';
+  slot: number;
+  build: Build;
+  stats: Stats;
+  hp: number;
+  percent: number;
+  stocks: number;
+
+  state: FighterState;
+  /** Frames spent in the current state. */
+  t: number;
+  input: number;
+  prev: number;
+  buf: {
+    jump: number;
+    attack: number;
+    heavy: number;
+    dash: number;
+    skill1: number;
+    skill2: number;
+  };
+
+  coyote: number;
+  jumpsLeft: number;
+  dashesLeft: number;
+  dashCd: number;
+  dashX: number;
+  dashY: number;
+  wallJumps: number;
+  glide: number;
+  fastFall: boolean;
+  jumpHeld: boolean;
+  downHeld: number;
+
+  move: MoveId;
+  moveCls: WeaponClass;
+  moveT: number;
+  charge: number;
+  combo: number;
+  comboT: number;
+  connected: boolean;
+  struck: Set<number>;
+
+  skill: SkillId | null;
+  skillLevel: number;
+  /** Frames left before each slot is ready, and the full length for the HUD. */
+  cd: [number, number];
+  cdMax: [number, number];
+
+  stun: number;
+  stunHits: number;
+  lag: number;
+  ledge: number;
+  ledgeCd: number;
+  ledgeGrabs: number;
+
+  aegis: number;
+  rage: number;
+  rageLevel: number;
+  hitCount: number;
+  lastHitBy: number;
+  safeX: number;
+  safeY: number;
+
+  /** Totals shown on the results screen. */
+  tally: { dealt: number; kills: number; bestCombo: number; hits: number };
+}
+
+export type EnemyKind = 'grunt' | 'hopper' | 'flyer' | 'caster' | 'charger' | 'brute' | 'boss';
+export type EnemyState = 'spawn' | 'roam' | 'windup' | 'strike' | 'recover' | 'stun';
+
+export interface Enemy extends Combatant {
+  type: 'enemy';
+  kind: EnemyKind;
+  hp: number;
+  maxHp: number;
+  dmg: number;
+  mass: number;
+  elite: boolean;
+  state: EnemyState;
+  t: number;
+  /** Frames before it may attack again. */
+  rest: number;
+  stun: number;
+  struck: Set<number>;
+  /** Damage soaked since the last flinch. Heavy foes flinch only past a limit. */
+  poise: number;
+  pattern: string;
+  aimX: number;
+  aimY: number;
+  phase: number;
+  dead: boolean;
+}
+
+export type Entity = Fighter | Enemy;
+
+export interface Hit {
+  dmg: number;
+  angle: number;
+  base: number;
+  growth: number;
+  dir: number;
+  heavy: boolean;
+  source: 'melee' | 'skill' | 'shot' | 'zone' | 'body' | 'burn' | 'proc';
+  element: Element;
+  attacker: Entity | null;
+  /** Drags the target toward the attacker. */
+  pull?: boolean;
+  /** Damage only: no launch, no stun. */
+  soft?: boolean;
+  burns?: boolean;
+}
+
+export type ShotKind =
+  'bolt' | 'lance' | 'chain' | 'halo' | 'wave' | 'shock' | 'feather' | 'ember' | 'arrow' | 'orb';
+
+export interface Shot {
+  id: number;
+  kind: ShotKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  team: number;
+  hit: Hit;
+  life: number;
+  age: number;
+  gravity: number;
+  pierce: boolean;
+  /** Passes through walls. */
+  ghost: boolean;
+  blast: number;
+  returns: boolean;
+  struck: Set<number>;
+  dead: boolean;
+}
+
+export type ZoneKind =
+  'blast' | 'holyblast' | 'pillar' | 'column' | 'meteor' | 'fire' | 'sanctuary' | 'quake' | 'bolt';
+
+export interface Zone {
+  id: number;
+  kind: ZoneKind;
+  /** Centre of the base. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Frames of warning before it starts to hit. */
+  delay: number;
+  life: number;
+  age: number;
+  /** Frames between hits on one target. 0 means a single hit. */
+  every: number;
+  heal: number;
+  team: number;
+  hit: Hit;
+  owner: Fighter | null;
+  struck: Map<number, number>;
+}
+
+export type PickupKind = 'xp' | 'coin' | 'heart';
+
+export interface Pickup {
+  kind: PickupKind;
+  body: Body;
+  value: number;
+  age: number;
+  dead: boolean;
+}
+
+export type GameEventType =
+  | 'hit'
+  | 'block'
+  | 'jump'
+  | 'airjump'
+  | 'land'
+  | 'dash'
+  | 'swing'
+  | 'cast'
+  | 'explode'
+  | 'warn'
+  | 'shoot'
+  | 'reflect'
+  | 'kill'
+  | 'bosskill'
+  | 'ko'
+  | 'down'
+  | 'respawn'
+  | 'pickup'
+  | 'levelup'
+  | 'clear'
+  | 'chest'
+  | 'door'
+  | 'heal'
+  | 'lava'
+  | 'ledge'
+  | 'charge'
+  | 'spawn'
+  | 'buy'
+  | 'deny';
+
+/** Something the renderer and the sound engine may react to. */
+export interface GameEvent {
+  type: GameEventType;
+  x: number;
+  y: number;
+  /** Damage, size or amount, by type. */
+  n: number;
+  dir: number;
+  tag: string;
+  id: number;
+  heavy: boolean;
+  crit: boolean;
+}

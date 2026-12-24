@@ -1,0 +1,681 @@
+import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
+import { arenaStats, computeStats, type Build } from './build';
+import { stepBurn } from './combat';
+import type { Fighter, FighterState, Hit } from './entities';
+import { SKILL_CASTS } from './skills';
+import type { Mode, World } from './world';
+import { MOVES, type Move, type MoveId } from '../content/weapons';
+import { SKILLS } from '../content/skills';
+import { B } from '../core/buttons';
+import { approach, clamp } from '../core/math';
+
+/** Movement constants, in pixels and frames at 60 steps a second. */
+export const MOVE = {
+  gravity: 0.42,
+  maxFall: 6.4,
+  fastFall: 9,
+  jump: 7.5,
+  airJump: 6.9,
+  groundAccel: 0.42,
+  airAccel: 0.26,
+  groundFriction: 0.36,
+  airFriction: 0.06,
+  coyote: 7,
+  buffer: 8,
+  wallSlide: 1.5,
+  wallJumpX: 3.5,
+  wallJumpY: 7,
+  dashSpeed: 6.6,
+  dashFrames: 11,
+  /** Top speed kept when jumping out of a dash. */
+  dashJump: 4.6,
+  glideSpeed: 1.7,
+  glideFrames: 80,
+  chargeFrames: 40,
+} as const;
+
+export const FIGHTER_W = 12;
+export const FIGHTER_H = 26;
+
+export function newFighter(w: World, slot: number, build: Build, x: number, y: number): Fighter {
+  const stats = w.mode === 'arena' ? arenaStats(build) : computeStats(build);
+  return {
+    ...makeBody(x, y, FIGHTER_W, FIGHTER_H),
+    type: 'fighter',
+    id: w.id(),
+    team: slot,
+    slot,
+    faction: build.faction,
+    facing: slot === 0 ? 1 : -1,
+    hitstop: 0,
+    invuln: 0,
+    flash: 0,
+    burn: null,
+    build,
+    stats,
+    hp: stats.maxHp,
+    percent: 0,
+    stocks: 3,
+    state: 'free',
+    t: 0,
+    input: 0,
+    prev: 0,
+    buf: { jump: 0, attack: 0, heavy: 0, dash: 0, skill1: 0, skill2: 0 },
+    coyote: 0,
+    jumpsLeft: stats.airJumps,
+    dashesLeft: stats.airDashes,
+    dashCd: 0,
+    dashX: 0,
+    dashY: 0,
+    wallJumps: 0,
+    glide: 0,
+    fastFall: false,
+    jumpHeld: false,
+    downHeld: 0,
+    move: 'light1',
+    moveCls: build.weapon.cls,
+    moveT: 0,
+    charge: 0,
+    combo: 0,
+    comboT: 0,
+    connected: false,
+    struck: new Set(),
+    skill: null,
+    skillLevel: 1,
+    cd: [0, 0],
+    cdMax: [1, 1],
+    stun: 0,
+    stunHits: 0,
+    lag: 0,
+    ledge: -1,
+    ledgeCd: 0,
+    ledgeGrabs: 0,
+    aegis: 0,
+    rage: 0,
+    rageLevel: 1,
+    hitCount: 0,
+    lastHitBy: 0,
+    safeX: x,
+    safeY: y,
+    tally: { dealt: 0, kills: 0, bestCombo: 0, hits: 0 },
+  };
+}
+
+/** Recomputes stats after the build changes, giving any extra health at once. */
+export function refreshStats(f: Fighter, mode: Mode): void {
+  const old = f.stats.maxHp;
+  f.stats = mode === 'arena' ? arenaStats(f.build) : computeStats(f.build);
+  if (f.stats.maxHp > old) f.hp += f.stats.maxHp - old;
+  f.hp = Math.min(f.hp, f.stats.maxHp);
+}
+
+export function setState(f: Fighter, s: FighterState): void {
+  f.state = s;
+  f.t = 0;
+}
+
+export const currentMove = (f: Fighter): Move => MOVES[f.moveCls][f.move];
+
+const held = (f: Fighter, b: number): boolean => (f.input & b) !== 0;
+const axisX = (f: Fighter): number => (held(f, B.Right) ? 1 : 0) - (held(f, B.Left) ? 1 : 0);
+const axisY = (f: Fighter): number => (held(f, B.Down) ? 1 : 0) - (held(f, B.Up) ? 1 : 0);
+
+export function stepFighter(w: World, f: Fighter, input: number): void {
+  f.prev = f.input;
+  f.input = input;
+  if (f.state === 'dead') {
+    f.t++;
+    return;
+  }
+  const pressed = input & ~f.prev;
+  const tick = (key: keyof Fighter['buf'], b: number): void => {
+    f.buf[key] = pressed & b ? MOVE.buffer : Math.max(0, f.buf[key] - 1);
+  };
+  tick('jump', B.Jump);
+  tick('attack', B.Attack);
+  tick('heavy', B.Heavy);
+  tick('dash', B.Dash);
+  tick('skill1', B.Skill1);
+  tick('skill2', B.Skill2);
+
+  if (f.invuln > 0) f.invuln--;
+  if (f.flash > 0) f.flash--;
+  if (f.dashCd > 0) f.dashCd--;
+  if (f.ledgeCd > 0) f.ledgeCd--;
+  if (f.cd[0] > 0) f.cd[0]--;
+  if (f.cd[1] > 0) f.cd[1]--;
+  if (f.rage > 0) f.rage--;
+  if (f.aegis > 0 && --f.aegis === 0) SKILL_CASTS.aegis.end!(w, f, f.skillLevel);
+  stepBurn(w, f);
+
+  if (f.hitstop > 0) {
+    f.hitstop--;
+    return;
+  }
+  f.t++;
+  f.downHeld = held(f, B.Down) ? f.downHeld + 1 : 0;
+  if (f.comboT > 0 && --f.comboT === 0) f.combo = 0;
+
+  switch (f.state) {
+    case 'free':
+      stepFree(w, f, pressed);
+      break;
+    case 'attack':
+      stepAttack(w, f);
+      break;
+    case 'skill':
+      stepSkill(w, f);
+      break;
+    case 'dash':
+      stepDash(w, f);
+      break;
+    case 'stun':
+      stepStun(w, f);
+      break;
+    case 'ledge':
+      stepLedge(w, f, pressed);
+      return;
+    case 'lag':
+      friction(f, MOVE.groundFriction);
+      gravity(f);
+      if (f.t >= f.lag) setState(f, 'free');
+      break;
+  }
+
+  const fell = f.vy;
+  const wasGrounded = f.grounded;
+  moveBody(w.map, f);
+  if (f.grounded) land(w, f, wasGrounded, fell);
+  else if (f.coyote > 0) f.coyote--;
+  if (w.mode === 'arena') grabLedge(w, f);
+}
+
+function land(w: World, f: Fighter, wasGrounded: boolean, fell: number): void {
+  f.coyote = MOVE.coyote;
+  f.jumpsLeft = f.stats.airJumps;
+  f.dashesLeft = f.stats.airDashes;
+  f.wallJumps = 0;
+  f.glide = 0;
+  f.ledgeGrabs = 0;
+  if (!onPlatformOnly(w.map, f)) {
+    f.safeX = f.x;
+    f.safeY = f.y;
+  }
+  if (wasGrounded) return;
+  const hard = f.fastFall;
+  f.fastFall = false;
+  if (fell > 2) w.emit('land', f.x, f.y, { n: fell, id: f.id });
+  const slamming = f.state === 'attack' && f.move === 'slam' && f.moveT >= currentMove(f).startup;
+  if (slamming || (hard && f.build.relics.includes('boots'))) {
+    const boots = f.build.relics.includes('boots');
+    const size = boots && slamming ? 112 : 72;
+    w.zone(
+      'quake',
+      f.team,
+      f.x,
+      f.y,
+      size,
+      20,
+      meleeHit(f, { dmg: slamming ? 10 : 8, angle: 78, base: 4, growth: 0.03 }, true),
+      {
+        life: 5,
+      },
+    );
+  }
+  if (f.state === 'attack') {
+    const light = !currentMove(f).heavy;
+    if (slamming || light) {
+      f.lag = slamming ? 15 : 4;
+      setState(f, 'lag');
+    }
+  }
+}
+
+const meleeHit = (
+  f: Fighter,
+  h: { dmg: number; angle: number; base: number; growth: number },
+  heavy: boolean,
+): Hit => ({
+  ...h,
+  dir: f.facing,
+  heavy,
+  source: heavy ? 'zone' : 'melee',
+  element:
+    f.build.weapon.affix === 'burning' || f.stats.burn > 0
+      ? f.faction === 'hell'
+        ? 'fire'
+        : 'holy'
+      : 'none',
+  attacker: f,
+});
+
+function gravity(f: Fighter, k = 1): void {
+  if (f.fastFall) f.vy = MOVE.fastFall;
+  else f.vy = Math.min(f.vy + MOVE.gravity * k, MOVE.maxFall);
+}
+
+function friction(f: Fighter, n: number): void {
+  f.vx = approach(f.vx, 0, n);
+}
+
+/** Run and drift. Speed above the limit bleeds off slowly, so momentum carries. */
+function steer(f: Fighter, k = 1): void {
+  const dir = axisX(f);
+  const top = f.stats.speed * (f.rage > 0 ? 1.15 : 1);
+  const accel = (f.grounded ? MOVE.groundAccel : MOVE.airAccel) * k;
+  if (dir === 0) friction(f, f.grounded ? MOVE.groundFriction : MOVE.airFriction);
+  else if (Math.abs(f.vx) > top && Math.sign(f.vx) === dir)
+    f.vx = approach(f.vx, dir * top, f.grounded ? 0.16 : 0.05);
+  else f.vx = approach(f.vx, dir * top, accel);
+}
+
+function stepFree(w: World, f: Fighter, pressed: number): void {
+  const dir = axisX(f);
+  if (dir !== 0) f.facing = dir;
+  if (tryAct(w, f)) return;
+  steer(f);
+
+  if (f.grounded) {
+    if (f.downHeld === 9 && onPlatformOnly(w.map, f)) {
+      f.drop = 8;
+      f.grounded = false;
+    }
+  } else {
+    if (pressed & B.Down && f.vy > -2.5) f.fastFall = true;
+    // Letting go early makes a shorter jump.
+    if (f.jumpHeld && !held(f, B.Jump)) {
+      f.jumpHeld = false;
+      if (f.vy < -3) f.vy *= 0.5;
+    }
+  }
+
+  const floating = held(f, B.Jump) && Math.abs(f.vy) < 1.1;
+  gravity(f, floating ? 0.6 : 1);
+
+  if (!f.grounded && f.vy > 0 && !f.fastFall) {
+    if (f.wall !== 0 && dir === f.wall) f.vy = Math.min(f.vy, MOVE.wallSlide);
+    else if (
+      f.faction === 'heaven' &&
+      held(f, B.Jump) &&
+      !f.jumpHeld &&
+      f.glide < MOVE.glideFrames
+    ) {
+      f.glide++;
+      f.vy = Math.min(f.vy, MOVE.glideSpeed);
+    }
+  }
+  if (f.vy > 0) f.jumpHeld = false;
+}
+
+/** Starts whatever action is buffered. Returns true if the state changed. */
+function tryAct(w: World, f: Fighter): boolean {
+  return trySkill(w, f) || tryDash(w, f) || tryAttack(w, f) || tryJump(w, f);
+}
+
+function tryJump(w: World, f: Fighter): boolean {
+  if (f.buf.jump <= 0) return false;
+  if (f.grounded && held(f, B.Down) && onPlatformOnly(w.map, f)) {
+    f.buf.jump = 0;
+    f.drop = 8;
+    f.grounded = false;
+    return false;
+  }
+  let type: 'jump' | 'airjump' = 'jump';
+  if (f.coyote > 0) f.vy = -MOVE.jump;
+  else if (f.wall !== 0 && (w.mode === 'run' || f.wallJumps < 2)) {
+    f.vy = -MOVE.wallJumpY;
+    f.vx = -f.wall * MOVE.wallJumpX;
+    f.facing = -f.wall;
+    f.wallJumps++;
+  } else if (f.jumpsLeft > 0) {
+    f.jumpsLeft--;
+    f.vy = -MOVE.airJump;
+    const dir = axisX(f);
+    if (dir !== 0 && Math.sign(f.vx) !== dir) f.vx = dir * f.stats.speed * 0.8;
+    type = 'airjump';
+  } else return false;
+  f.buf.jump = 0;
+  f.coyote = 0;
+  f.jumpHeld = true;
+  f.fastFall = false;
+  f.grounded = false;
+  if (f.state === 'dash') f.vx = clamp(f.vx, -MOVE.dashJump, MOVE.dashJump);
+  if (f.state !== 'free') setState(f, 'free');
+  w.emit(type, f.x, f.y, { id: f.id, tag: f.faction });
+  return true;
+}
+
+function tryDash(w: World, f: Fighter): boolean {
+  if (f.buf.dash <= 0 || f.dashCd > 0) return false;
+  if (!f.grounded && f.coyote <= 0) {
+    if (f.dashesLeft <= 0) return false;
+    f.dashesLeft--;
+  }
+  f.buf.dash = 0;
+  let dx = axisX(f);
+  let dy = f.grounded ? Math.min(0, axisY(f)) : axisY(f);
+  if (dx === 0 && dy === 0) dx = f.facing;
+  const len = Math.hypot(dx, dy);
+  dx /= len;
+  dy /= len;
+  f.dashX = dx;
+  f.dashY = dy;
+  if (dx !== 0) f.facing = Math.sign(dx);
+  f.dashCd = f.stats.dashCooldown + MOVE.dashFrames;
+  f.invuln = Math.max(f.invuln, MOVE.dashFrames - 1);
+  f.fastFall = false;
+  f.struck.clear();
+  setState(f, 'dash');
+  w.emit('dash', f.x, f.y - f.h / 2, { dir: f.facing, id: f.id, tag: f.faction });
+  return true;
+}
+
+function stepDash(w: World, f: Fighter): void {
+  f.vx = f.dashX * MOVE.dashSpeed;
+  f.vy = f.dashY * MOVE.dashSpeed * 0.9;
+  if (f.stats.dashDamage > 0)
+    w.strike(
+      boxOf(f),
+      f.team,
+      {
+        ...meleeHit(f, { dmg: f.stats.dashDamage, angle: 50, base: 1.6, growth: 0.01 }, false),
+        source: 'skill',
+      },
+      f.struck,
+    );
+  if (f.t > 4) {
+    if (f.buf.attack > 0 || f.buf.heavy > 0) {
+      // A dash attack carries the dash's speed into the swing.
+      const heavy = f.buf.heavy > 0;
+      f.buf.attack = 0;
+      f.buf.heavy = 0;
+      startMove(w, f, heavy ? 'heavy' : 'light3');
+      return;
+    }
+    if (f.buf.jump > 0 && tryJump(w, f)) return;
+  }
+  if (f.t >= MOVE.dashFrames) {
+    f.vx *= 0.45;
+    f.vy *= 0.35;
+    setState(f, 'free');
+  }
+}
+
+function tryAttack(w: World, f: Fighter): boolean {
+  const heavy = f.buf.heavy > 0;
+  if (!heavy && f.buf.attack <= 0) return false;
+  f.buf.heavy = 0;
+  f.buf.attack = 0;
+  const y = axisY(f);
+  let id: MoveId;
+  if (heavy) id = y < 0 ? 'heavyUp' : y > 0 && !f.grounded ? 'slam' : 'heavy';
+  else if (f.grounded)
+    id = y < 0 ? 'up' : y > 0 ? 'low' : (['light1', 'light2', 'light3'] as const)[f.combo];
+  else id = y < 0 ? 'airUp' : y > 0 ? 'spike' : 'air';
+  startMove(w, f, id);
+  return true;
+}
+
+function startMove(w: World, f: Fighter, id: MoveId): void {
+  const dir = axisX(f);
+  if (dir !== 0) f.facing = dir;
+  f.move = id;
+  f.moveCls = f.build.weapon.cls;
+  f.moveT = 0;
+  f.charge = 0;
+  f.connected = false;
+  f.struck.clear();
+  f.fastFall = false;
+  setState(f, 'attack');
+  if (id === 'slam') {
+    f.vy = -2.5;
+    f.vx *= 0.4;
+  }
+  w.emit('swing', f.x, f.y - f.h / 2, {
+    id: f.id,
+    dir: f.facing,
+    tag: id,
+    heavy: currentMove(f).heavy,
+  });
+}
+
+function stepAttack(w: World, f: Fighter): void {
+  const m = currentMove(f);
+  if (
+    m.chargeAt !== undefined &&
+    f.moveT === m.chargeAt &&
+    held(f, B.Heavy) &&
+    f.charge < MOVE.chargeFrames
+  ) {
+    f.charge++;
+    if (f.charge === MOVE.chargeFrames) w.emit('charge', f.x, f.y - f.h / 2, { id: f.id });
+    friction(f, 0.3);
+    gravity(f, 0.6);
+    return;
+  }
+  f.moveT++;
+  const active = f.moveT >= m.startup && f.moveT < m.startup + m.active;
+
+  if (m.lunge && f.moveT === m.lunge.at) {
+    f.vx = Math.abs(f.vx) > Math.abs(m.lunge.vx) ? f.vx : m.lunge.vx * f.facing;
+    if (m.lunge.vy !== undefined) f.vy = m.lunge.vy;
+  }
+  if (f.grounded) {
+    friction(f, 0.24);
+    // Ground attacks stop at the edge.
+    if (f.vx !== 0 && !groundAhead(w.map, f, Math.sign(f.vx))) f.vx = 0;
+  } else steer(f, m.heavy ? 0.6 : 0.8);
+  if (m.untilLand) {
+    if (f.moveT < m.startup) gravity(f, 0.3);
+    else f.vy = active ? 9 : Math.min(f.vy, MOVE.maxFall);
+  } else {
+    // Swinging in the air slows the fall, so heavy moves off the stage are a risk and not a death.
+    gravity(f, m.heavy || f.connected ? 0.5 : 0.85);
+    if (!f.grounded) f.vy = Math.min(f.vy, m.heavy ? 3.4 : 4.8);
+  }
+
+  if (active) {
+    const power = f.charge / MOVE.chargeFrames;
+    for (const h of m.windows) {
+      const x = f.x + (f.facing > 0 ? h.x - h.w / 2 : -h.x - h.w / 2);
+      const hit: Hit = {
+        ...meleeHit(
+          f,
+          {
+            dmg: h.dmg * (1 + 0.45 * power),
+            angle: h.angle,
+            base: h.base * (1 + 0.15 * power),
+            growth: h.growth * (1 + 0.2 * power),
+          },
+          false,
+        ),
+        heavy: m.heavy,
+      };
+      const n = w.strike({ x, y: f.y + h.y - h.h / 2, w: h.w, h: h.h }, f.team, hit, f.struck);
+      if (n > 0) onConnect(w, f, m);
+    }
+  }
+  if (f.moveT === m.startup && f.move === 'light3' && f.build.relics.includes('echo'))
+    w.shoot(
+      'wave',
+      f.team,
+      f.x + f.facing * 18,
+      f.y - 14,
+      f.facing * 6.5,
+      0,
+      {
+        ...meleeHit(f, { dmg: 8, angle: 30, base: 2.4, growth: 0.02 }, false),
+        source: 'shot',
+      },
+      { r: 11, life: 26, pierce: true },
+    );
+
+  const done = m.startup + m.active;
+  if (f.moveT > done + 1 && !m.untilLand) {
+    // A light hit chains into the next. Any hit that lands can be cancelled.
+    const chain = f.grounded && (f.move === 'light1' || f.move === 'light2');
+    if (chain && f.buf.attack > 0) {
+      f.combo = f.move === 'light1' ? 1 : 2;
+      if (tryAttack(w, f)) return;
+    }
+    if (f.connected || w.mode === 'run') {
+      if (tryDash(w, f)) return;
+      if (f.connected && (trySkill(w, f) || tryJump(w, f))) return;
+    }
+  }
+  if (f.moveT >= m.total) {
+    f.combo = f.move === 'light1' ? 1 : f.move === 'light2' ? 2 : 0;
+    f.comboT = 20;
+    setState(f, 'free');
+  }
+}
+
+function onConnect(w: World, f: Fighter, m: Move): void {
+  if (f.connected) return;
+  f.connected = true;
+  if (m.id === 'air' && !f.grounded) f.vy = Math.min(f.vy, -1.2);
+  if (m.id === 'spike') {
+    // Bouncing off a foe gives back air movement.
+    f.vy = -5.6;
+    f.jumpsLeft = Math.max(f.jumpsLeft, w.mode === 'run' ? f.stats.airJumps : 1);
+    f.dashesLeft = f.stats.airDashes;
+  }
+}
+
+function trySkill(w: World, f: Fighter): boolean {
+  for (const slot of [0, 1] as const) {
+    const key = slot === 0 ? 'skill1' : 'skill2';
+    if (f.buf[key] <= 0) continue;
+    const s = f.build.skills[slot];
+    if (!s) {
+      f.buf[key] = 0;
+      continue;
+    }
+    if (f.cd[slot] > 0) continue;
+    f.buf[key] = 0;
+    const dir = axisX(f);
+    if (dir !== 0) f.facing = dir;
+    f.skill = s.id;
+    f.skillLevel = s.level;
+    f.cd[slot] = f.cdMax[slot] = Math.round(SKILLS[s.id].cooldown * 60 * f.stats.cooldown);
+    f.struck.clear();
+    f.fastFall = false;
+    setState(f, 'skill');
+    w.emit('cast', f.x, f.y - f.h / 2, { id: f.id, tag: s.id, dir: f.facing });
+    return true;
+  }
+  return false;
+}
+
+function stepSkill(w: World, f: Fighter): void {
+  const id = f.skill!;
+  const spec = SKILLS[id];
+  const cast = SKILL_CASTS[id];
+  if (f.t === spec.cast) cast.fire(w, f, f.skillLevel);
+  if (f.t >= spec.cast && cast.during?.(w, f, f.skillLevel)) {
+    // The skill is steering the fighter this frame.
+  } else {
+    if (f.grounded) friction(f, 0.3);
+    else steer(f, 0.4);
+    gravity(f, 0.5);
+  }
+  if (f.t >= spec.total) {
+    f.skill = null;
+    setState(f, 'free');
+  }
+}
+
+function stepStun(w: World, f: Fighter): void {
+  f.vx *= 0.978;
+  if (f.vy < 0) f.vy *= 0.985;
+  f.vy = Math.min(f.vy + 0.3, 8.5);
+  if (f.grounded && f.t > 2) friction(f, 0.2);
+  // Hard launches bounce off walls instead of sliding down them.
+  const speed = Math.abs(f.vx);
+  if (speed > 5 && w.map.solidAt(f.x + Math.sign(f.vx) * (f.w / 2 + speed), f.y - f.h / 2))
+    f.vx *= -0.6;
+  if (f.t >= f.stun) {
+    f.stunHits = 0;
+    setState(f, 'free');
+  }
+}
+
+const HANG = FIGHTER_H - 5;
+
+function grabLedge(w: World, f: Fighter): void {
+  if (f.grounded || f.ledgeCd > 0 || f.ledgeGrabs >= 4 || f.vy < -1.5) return;
+  if (f.state !== 'free' && !(f.state === 'skill' && f.t > SKILLS[f.skill!].cast + 6)) return;
+  if (held(f, B.Down)) return;
+  for (let i = 0; i < w.ledges.length; i++) {
+    const l = w.ledges[i];
+    const out = (l.x - f.x) * l.dir;
+    const top = f.y - f.h - l.y;
+    if (out < 2 || out > 17 || top < -14 || top > 12) continue;
+    // Only one fighter can hold a ledge. The newcomer takes it.
+    for (const o of w.fighters)
+      if (o !== f && o.state === 'ledge' && o.ledge === i) {
+        o.ledgeCd = 45;
+        o.vy = -3;
+        setState(o, 'free');
+      }
+    f.x = l.x - l.dir * (f.w / 2 + 1);
+    f.y = l.y + HANG;
+    f.vx = 0;
+    f.vy = 0;
+    f.facing = l.dir;
+    f.ledge = i;
+    f.jumpsLeft = f.stats.airJumps;
+    f.dashesLeft = f.stats.airDashes;
+    f.wallJumps = 0;
+    f.fastFall = false;
+    if (f.ledgeGrabs++ === 0) f.invuln = Math.max(f.invuln, 32);
+    f.skill = null;
+    setState(f, 'ledge');
+    w.emit('ledge', f.x, l.y, { id: f.id });
+    return;
+  }
+}
+
+function stepLedge(w: World, f: Fighter, pressed: number): void {
+  const l = w.ledges[f.ledge];
+  const dir = axisX(f);
+  const letGo = (): void => {
+    f.ledgeCd = 34;
+    f.coyote = 0;
+    setState(f, 'free');
+  };
+  if (f.t > 5 && f.buf.jump > 0) {
+    letGo();
+    f.buf.jump = 0;
+    f.vy = -MOVE.jump;
+    f.jumpHeld = true;
+    w.emit('jump', f.x, f.y, { id: f.id });
+  } else if (f.t > 8 && (pressed & B.Up || (f.t > 16 && (held(f, B.Up) || dir === l.dir)))) {
+    // Climb up onto the stage.
+    letGo();
+    f.x = l.x + l.dir * (f.w / 2 + 6);
+    f.y = l.y;
+    f.invuln = Math.max(f.invuln, 10);
+    f.lag = 9;
+    f.grounded = true;
+    setState(f, 'lag');
+  } else if (
+    (f.t > 5 && (pressed & B.Down || (pressed & (B.Left | B.Right) && dir === -l.dir))) ||
+    f.t > 200
+  ) {
+    letGo();
+  } else if (f.t > 5 && (f.buf.attack > 0 || f.buf.heavy > 0)) {
+    letGo();
+    f.x = l.x + l.dir * (f.w / 2 + 2);
+    f.y = l.y;
+    f.grounded = true;
+    f.buf.attack = 0;
+    f.buf.heavy = 0;
+    startMove(w, f, 'light3');
+    f.facing = l.dir;
+  }
+}
+
+/** Rough reach of the fighter's basic attack, for computer players. */
+export const reachOf = (f: Fighter): number =>
+  clamp(MOVES[f.build.weapon.cls].light1.windows[0].w, 20, 60);
