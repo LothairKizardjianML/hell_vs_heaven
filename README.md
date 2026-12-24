@@ -28,6 +28,8 @@ Then open the address it prints (http://localhost:5173).
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
    percentage means you fly further, and leaving the screen costs a life. Three lives each. After
    four minutes, damage rises for everyone.
+   Now and then a lost soul drifts by. Whoever lands the last blow claims it, which heals a little
+   and makes skills return three times faster for a few seconds.
 4. **Next round.** Phase 1 starts again with the characters as they are, against foes that match
    their level. The loser gets coins, and a free power-up when at least three levels behind.
 

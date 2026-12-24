@@ -1,3 +1,4 @@
+import { SOUL, soulReady, type Soul } from '../sim/soul';
 import { ENEMY_TEAM } from '../sim/enemies';
 import { play, type SoundId } from '../audio/sfx';
 import { BACKDROP_W, drawBackdrop } from '../art/backdrop';
@@ -13,6 +14,7 @@ import {
   stab,
   type ShotArt,
   type SlashTint,
+  soulArt,
 } from '../art/fx';
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
@@ -22,6 +24,7 @@ import { FACTIONS } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
 import { MOVES } from '../content/weapons';
 import { SHIELD, isPerfect } from '../sim/combat';
+import { PIVOT } from '../sim/swing';
 import { settings } from '../core/settings';
 import { clamp, lerp } from '../core/math';
 import type { Enemy, Fighter, GameEvent, Zone } from '../sim/entities';
@@ -31,6 +34,7 @@ import { enemySprite, fighterSprite } from './anim';
 import { Particles } from './particles';
 
 export const FIRE = [0xffe070, 0xff9a30, 0xff5a1c, 0xc02a10];
+const SOUL_DUST = [0xffffff, 0xc8e4ff, 0x70a8ff];
 export const HOLY = [0xffffff, 0xfff0a0, 0xffd050, 0xa0d8ff];
 const GOLD_DUST = [0xffffff, 0xffe070, 0xf0b030];
 const GRUDGE = [0xffffff, 0xffd050, 0xff5030];
@@ -234,6 +238,17 @@ export class WorldView {
         dir: -Math.PI / 2,
         spread: 1,
         area: 9,
+      });
+    if (f.surge > 0 && (f.surge > 90 || f.surge % 20 < 10))
+      this.parts.burst(f.x, f.y - 6, {
+        n: 1,
+        colors: SOUL_DUST,
+        speed: [0.6, 1.8],
+        dir: -Math.PI / 2,
+        spread: 0.5,
+        area: 11,
+        life: [16, 34],
+        size: [2, 4],
       });
     if (f.grudge > 0 && this.world.frame % 3 === 0)
       this.parts.burst(f.x + f.facing * 8, f.y - 18, {
@@ -691,6 +706,34 @@ export class WorldView {
         say('charge');
         parts.burst(e.x, e.y, { n: 16, colors: [0xffffff, 0xffe070], speed: [1, 3.4] });
         return;
+      case 'soul':
+        say('soul');
+        parts.burst(e.x, e.y, { n: 26, colors: SOUL_DUST, speed: [0.5, 2.5], life: [30, 60] });
+        return;
+      case 'soulhit':
+        say('soulhit');
+        this.kick(e.heavy ? 4 : 1.5);
+        parts.burst(e.x, e.y, { n: e.heavy ? 16 : 8, colors: SOUL_DUST, speed: [1, 4.5] });
+        return;
+      case 'soulgone':
+        say('soulgone');
+        parts.burst(e.x, e.y, { n: 22, colors: SOUL_DUST, speed: [0.3, 1.8], life: [30, 70] });
+        return;
+      case 'claim':
+        say('claim');
+        this.kick(8);
+        parts.burst(e.x, e.y, { n: 30, colors: SOUL_DUST, speed: [1, 6], life: [20, 50] });
+        parts.burst(e.x, e.y, { n: 24, colors: own, speed: [1, 5], life: [20, 50] });
+        this.popups.push({
+          x: e.x,
+          y: e.y - 18,
+          vy: -1.2,
+          age: -30,
+          text: 'Soul claimed!',
+          color: FACTIONS[e.tag as 'hell' | 'heaven'].pale,
+          scale: 1,
+        });
+        return;
       case 'buy':
         say('buy');
         return;
@@ -745,6 +788,7 @@ export class WorldView {
       g.globalAlpha = 1;
     }
     for (const f of world.fighters) this.fighter(g, f);
+    if (world.soul) this.soul(g, world.soul);
     for (const s of world.shots) this.shot(g, s);
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
@@ -789,7 +833,10 @@ export class WorldView {
     for (const s of this.world.shots)
       at(s.x, s.y, s.r * 4.2, s.hit.element === 'holy' ? 0xffe9a0 : 0xff7a28, 1);
     for (const f of this.world.fighters)
-      if (f.state !== 'dead') at(f.x, f.y - 14, 44, FACTIONS[f.faction].color, 0.34);
+      if (f.state !== 'dead') {
+        at(f.x, f.y - 14, 44, FACTIONS[f.faction].color, 0.34);
+        if (f.surge > 0) at(f.x, f.y - 14, 40, 0x70a8ff, 0.9);
+      }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
@@ -870,6 +917,44 @@ export class WorldView {
     }
   }
 
+  /** A lost soul, with a ring that empties as it gives in. */
+  private soul(g: CanvasRenderingContext2D, s: Soul): void {
+    const ready = soulReady(s);
+    // Fades in on arrival and blinks when about to leave.
+    const leaving = SOUL.stay - s.t < 180 && this.world.frame % 16 < 6;
+    const alpha = (ready ? 1 : 0.25 + 0.45 * (s.t / SOUL.arrive)) * (leaving ? 0.4 : 1);
+    const r = 34 + Math.sin(this.time * 4) * 3;
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = alpha;
+    g.drawImage(glow(0x70a8ff), s.x - r, s.y - r, r * 2, r * 2);
+    g.globalCompositeOperation = 'source-over';
+    const art = soulArt(this.time * 9);
+    const jolt = s.flash > 0 ? (this.world.frame % 2 ? 2 : -2) : 0;
+    this.put(g, s.flash > 3 ? { ...art, img: silhouette(art.img) } : art, s.x + jolt, s.y);
+    if (ready) {
+      const k = clamp(s.hp / SOUL.hp, 0, 1);
+      g.lineWidth = 4;
+      g.strokeStyle = '#141a3c';
+      g.beginPath();
+      g.arc(s.x, s.y, 18, 0, Math.PI * 2);
+      g.stroke();
+      g.lineWidth = 2;
+      g.strokeStyle = '#c8e4ff';
+      g.beginPath();
+      g.arc(s.x, s.y, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (this.world.frame % 4 === 0)
+      this.parts.burst(s.x, s.y + 12, {
+        n: 1,
+        colors: SOUL_DUST,
+        speed: [0.1, 0.7],
+        area: 8,
+        life: [20, 44],
+      });
+  }
+
   /** The block bubble. It shrinks and reddens as its strength runs out. */
   private bubble(g: CanvasRenderingContext2D, f: Fighter): void {
     const k = clamp(f.shield / SHIELD.max, 0, 1);
@@ -924,14 +1009,15 @@ export class WorldView {
       g.save();
       g.translate(f.x, f.y - 36);
       g.rotate(Math.PI / 2);
-      this.put(g, stab(34, 0.2, tint), 0, 0);
+      this.put(g, stab(42, 0.2, tint), 0, 0);
       g.restore();
       return;
     }
-    const life = m.active + 6;
+    // Fades soon after the last frame that can hit, so it never promises a hit it cannot give.
+    const life = m.active + 4;
     if (t < 1 || t > life) return;
     const k = (t - 1) / life;
-    const y = f.y - 15;
+    const y = f.y + PIVOT.y;
     if (m.trail.kind === 'stab') {
       const mid = (m.trail.from + m.trail.to) / 2;
       const deg =
@@ -952,8 +1038,8 @@ export class WorldView {
     }
     this.put(
       g,
-      slash(m.trail.from, m.trail.to, Math.round(m.trail.r + 5), k, tint),
-      f.x + f.facing * 2,
+      slash(m.trail.from, m.trail.to, Math.round(m.trail.r), k, tint),
+      f.x + f.facing * PIVOT.x,
       y,
       f.facing,
     );

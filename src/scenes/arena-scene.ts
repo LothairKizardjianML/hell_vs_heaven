@@ -122,6 +122,13 @@ export class ArenaScene implements Scene {
         FACTIONS[this.builds[i].faction].color,
       );
     text(g, `${series.round}`, 320, 8, { align: 'center', color: 0xd0c4dc });
+    const { soul } = match.world;
+    if (soul && soul.t < 200 && match.winner === null)
+      text(g, 'A lost soul! The last hit claims it, and your skills surge', 320, 32, {
+        align: 'center',
+        color: 0xc8e4ff,
+        alpha: clamp(Math.min(soul.t / 15, (200 - soul.t) / 30), 0, 1),
+      });
     const late = match.t - COUNTDOWN - SUDDEN_DEATH;
     if (late > 0 && match.winner === null)
       text(g, 'Final judgment: damage rises for everyone', 320, 20, {

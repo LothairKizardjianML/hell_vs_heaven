@@ -1,3 +1,5 @@
+import { SOUL } from './soul';
+import { swingBox, swingTouches } from './swing';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
 import { Contact, SHIELD, breakShield, stepBurn } from './combat';
@@ -98,6 +100,7 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     rage: 0,
     rageLevel: 1,
     grudge: 0,
+    surge: 0,
     hitCount: 0,
     lastHitBy: 0,
     safeX: x,
@@ -147,8 +150,9 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   if (f.flash > 0) f.flash--;
   if (f.dashCd > 0) f.dashCd--;
   if (f.ledgeCd > 0) f.ledgeCd--;
-  if (f.cd[0] > 0) f.cd[0]--;
-  if (f.cd[1] > 0) f.cd[1]--;
+  const haste = f.surge > 0 ? SOUL.haste : 1;
+  if (f.surge > 0) f.surge--;
+  f.cd = [Math.max(0, f.cd[0] - haste), Math.max(0, f.cd[1] - haste)];
   if (f.rage > 0) f.rage--;
   if (f.grudge > 0) f.grudge--;
   if (f.aegis > 0 && --f.aegis === 0) SKILL_CASTS.aegis.end!(w, f, f.skillLevel);
@@ -549,7 +553,6 @@ function stepAttack(w: World, f: Fighter): void {
   if (active) {
     const power = f.charge / MOVE.chargeFrames;
     for (const h of m.windows) {
-      const x = f.x + (f.facing > 0 ? h.x - h.w / 2 : -h.x - h.w / 2);
       const hit: Hit = {
         ...meleeHit(
           f,
@@ -563,7 +566,9 @@ function stepAttack(w: World, f: Fighter): void {
         ),
         heavy: m.heavy,
       };
-      const n = w.strike({ x, y: f.y + h.y - h.h / 2, w: h.w, h: h.h }, f.team, hit, f.struck);
+      const n = w.strike(swingBox(m, f.x, f.y, f.facing), f.team, hit, f.struck, (b) =>
+        swingTouches(m, f.x, f.y, f.facing, b),
+      );
       // A blocked swing cannot be cancelled, so the defender gets a turn.
       if (n === Contact.Hit) onConnect(w, f, m);
     }
@@ -753,4 +758,4 @@ function stepLedge(w: World, f: Fighter, pressed: number): void {
 
 /** Rough reach of the fighter's basic attack, for computer players. */
 export const reachOf = (f: Fighter): number =>
-  clamp(MOVES[f.build.weapon.cls].light1.windows[0].w, 20, 60);
+  clamp(MOVES[f.build.weapon.cls].light1.trail.r, 20, 60);

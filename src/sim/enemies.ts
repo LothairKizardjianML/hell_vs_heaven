@@ -584,7 +584,7 @@ function bossBrain(w: World, e: Enemy, f: Fighter): void {
     case 'slash':
       // The Justicar cuts through twice, turning after the first pass.
       e.vx = e.facing * (e.pattern === 'charge' ? 5.2 : 6.2);
-      swipe(w, e, 44, 50, 1, 45);
+      swipe(w, e, 60, 50, 1, 45);
       if (e.wall !== 0 || e.t > (e.pattern === 'charge' ? 56 : 24)) {
         if (e.pattern === 'slash' && e.aimY === 0) {
           e.aimY = 1;

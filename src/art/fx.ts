@@ -63,9 +63,9 @@ export function stab(r: number, k: number, tint: SlashTint): Sprite {
     const p = new Pix(Math.ceil(r) + 14, 20);
     const [hot, mid, low] = SLASH[tint];
     const x0 = 4 + step * r * 0.16;
-    p.limb(x0, 10, r + 6, 10, 0.6, 4 - step * 0.7, low);
-    p.limb(x0 + 4, 10, r + 7, 10, 0.5, 2.8 - step * 0.5, mid);
-    p.limb(x0 + 8, 10, r + 8, 10, 0.3, 1.6 - step * 0.3, hot);
+    p.limb(x0, 10, r - 2, 10, 0.6, 4 - step * 0.7, low);
+    p.limb(x0 + 4, 10, r - 1, 10, 0.5, 2.8 - step * 0.5, mid);
+    p.limb(x0 + 8, 10, r, 10, 0.3, 1.6 - step * 0.3, hot);
     return sprite(p, 0, 10);
   });
 }
@@ -181,6 +181,28 @@ export function shotArt(kind: ShotArt, side: Faction, t: number): Sprite {
         break;
     }
     return sprite(p, x, y);
+  });
+}
+
+/** A small ghost with a face, trailing wisps. */
+export function soulArt(t: number): Sprite {
+  const i = Math.floor(t) % 6;
+  return once(`soul${i}`, () => {
+    const p = new Pix(32, 40);
+    const c: Ramp = [0x4a6cc8, 0x9cc8ff, 0xf4fbff];
+    for (const [dx, len] of [
+      [-6, 9],
+      [0, 13],
+      [6, 9],
+    ] as const) {
+      const sway = Math.sin(i * 1.05 + dx) * 2.4;
+      p.limb(16 + dx, 18, 16 + dx + sway, 20 + len, 3.6, 0.5, c);
+    }
+    p.ellipse(16, 14, 9.5, 9.5, c);
+    p.ellipse(12.5, 14, 1.6, 2.6, 0x1c2450);
+    p.ellipse(19.5, 14, 1.6, 2.6, 0x1c2450);
+    p.ellipse(16, 19, 1.4, 1.2, 0x1c2450);
+    return sprite(p, 16, 14);
   });
 }
 

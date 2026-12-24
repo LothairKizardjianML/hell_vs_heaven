@@ -3,6 +3,7 @@ import { SHIELD } from './combat';
 import type { Fighter } from './entities';
 import { newFighter, setState } from './fighter';
 import { TILE, TileMap } from './tilemap';
+import { spawnSoul } from './soul';
 import { World } from './world';
 import { STAGE_FLOOR, type StageSpec } from '../content/stages';
 import type { Box } from '../core/math';
@@ -13,6 +14,9 @@ export const COUNTDOWN = 200;
 /** Frames of fighting before the arena starts to wear both fighters down. */
 export const SUDDEN_DEATH = 4 * 60 * 60;
 const RESPAWN = 80;
+/** Frames of fighting before the first soul, and between one leaving and the next. */
+const FIRST_SOUL = 25 * 60;
+const NEXT_SOUL = 30 * 60;
 /** Damage Hell's champion sheds for taking a life. */
 export const BLOODLUST = 8;
 
@@ -23,6 +27,8 @@ export class ArenaMatch {
   /** Set when a fighter runs out of lives. */
   winner: number | null = null;
   overT = 0;
+  /** Frames until a lost soul drifts in. */
+  soulIn = FIRST_SOUL;
 
   constructor(
     readonly stage: StageSpec,
@@ -50,6 +56,8 @@ export class ArenaMatch {
     const { world } = this;
     world.step(this.t < COUNTDOWN || this.winner !== null ? [0, 0] : inputs);
     if (this.winner !== null) return;
+    if (world.soul) this.soulIn = NEXT_SOUL;
+    else if (this.t >= COUNTDOWN && --this.soulIn <= 0) spawnSoul(world);
 
     if (this.t > COUNTDOWN + SUDDEN_DEATH && this.t % 15 === 0)
       for (const f of world.fighters)
@@ -78,6 +86,7 @@ export class ArenaMatch {
     f.shield = SHIELD.max;
     f.rage = 0;
     f.grudge = 0;
+    f.surge = 0;
     f.skill = null;
     f.hitstop = 0;
     setState(f, 'dead');

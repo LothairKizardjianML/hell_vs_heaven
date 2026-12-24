@@ -7,3 +7,7 @@ coverage
 .env
 .env.*
 !.env.example
+
+# Local agent skills and the PixelFX checkout
+.claude/skills/
+.tools/

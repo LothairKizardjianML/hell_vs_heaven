@@ -11,6 +11,7 @@ export function rumbleFor(input: Input, player: 0 | 1, w: World, f: Fighter): vo
       input.rumble(player, power, e.heavy ? 200 : 110);
     } else if (e.type === 'guard') input.rumble(player, 0.25, 70);
     else if (e.type === 'parry') input.rumble(player, 0.6, 90);
+    else if (e.type === 'claim') input.rumble(player, 0.7, 260);
     else if (e.type === 'shatter') input.rumble(player, 1, 400);
     else if (e.type === 'ko' || e.type === 'down') input.rumble(player, 1, 500);
   }

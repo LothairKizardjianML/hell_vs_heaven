@@ -105,6 +105,8 @@ export interface Fighter extends Combatant {
   rageLevel: number;
   /** Frames left to answer a hit with Martyr's Horn. */
   grudge: number;
+  /** Frames left of faster skills from a claimed soul. */
+  surge: number;
   hitCount: number;
   lastHitBy: number;
   safeX: number;
@@ -258,6 +260,10 @@ export type GameEventType =
   | 'ledge'
   | 'charge'
   | 'spawn'
+  | 'soul'
+  | 'soulhit'
+  | 'soulgone'
+  | 'claim'
   | 'buy'
   | 'deny';
 

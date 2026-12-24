@@ -1,6 +1,7 @@
 import type { Fighter } from './entities';
 import { canRise, reachOf } from './fighter';
 import type { Difficulty } from './run';
+import { soulReady } from './soul';
 import { STAGE_FLOOR } from '../content/stages';
 import { TILE } from './tilemap';
 import type { World } from './world';
@@ -20,14 +21,43 @@ interface Skill {
   /** Chance to chase a launched foe off the stage. */
   chase: number;
   heavy: number;
+  /** Chance to go after a lost soul. */
+  greed: number;
   /** Extra attack chance as Heaven, whose air moves a slow player hardly uses. */
   zeal: number;
 }
 
 const LEVELS: Record<Difficulty, Skill> = {
-  easy: { react: 22, dodge: 0.12, shield: 0.5, attack: 0.4, chase: 0, heavy: 0.2, zeal: 0.04 },
-  normal: { react: 12, dodge: 0.32, shield: 0.55, attack: 0.65, chase: 0.25, heavy: 0.3, zeal: 0 },
-  hard: { react: 6, dodge: 0.58, shield: 0.6, attack: 0.85, chase: 0.6, heavy: 0.36, zeal: 0 },
+  easy: {
+    react: 22,
+    dodge: 0.12,
+    shield: 0.5,
+    attack: 0.4,
+    chase: 0,
+    heavy: 0.2,
+    greed: 0.5,
+    zeal: 0.04,
+  },
+  normal: {
+    react: 12,
+    dodge: 0.32,
+    shield: 0.55,
+    attack: 0.65,
+    chase: 0.25,
+    heavy: 0.3,
+    greed: 0.75,
+    zeal: 0,
+  },
+  hard: {
+    react: 6,
+    dodge: 0.58,
+    shield: 0.6,
+    attack: 0.85,
+    chase: 0.6,
+    heavy: 0.36,
+    greed: 0.95,
+    zeal: 0,
+  },
 };
 
 /** Plays the arena by pressing the same buttons a person would. */
@@ -40,6 +70,8 @@ export class CpuBrain {
   private guard = 0;
   private beat = 0;
   private chasing = false;
+  /** The last soul seen, and whether it is worth going for. */
+  private soul = { id: 0, wanted: false };
 
   constructor(
     difficulty: Difficulty,
@@ -140,6 +172,7 @@ export class CpuBrain {
     const reach = reachOf(me) + 12;
 
     if (foe.state === 'dead') {
+      if (this.seekSoul(w, me, left, right)) return;
       // Waits in the middle while the foe is gone.
       const mid = (left + right) / 2;
       if (Math.abs(me.x - mid) > 40) this.hold = me.x < mid ? B.Right : B.Left;
@@ -181,6 +214,11 @@ export class CpuBrain {
     }
 
     const foeOff = foe.x < left - 6 || foe.x > right + 6;
+    const brawl = dist < 46 && Math.abs(dy) < 40 && foe.state !== 'stun';
+    if (!brawl && this.seekSoul(w, me, left, right)) {
+      this.chasing = false;
+      return;
+    }
     this.chasing = foeOff && foe.y < STAGE_FLOOR * TILE + 20 && rng.chance(skill.chase);
     if (foeOff && !this.chasing) {
       // Guards the edge the foe has to come back to.
@@ -248,6 +286,28 @@ export class CpuBrain {
     )
       this.tap = B.Dash;
     else if (dist < 120 && rng.chance(0.14)) this.tap = B.Jump;
+  }
+
+  /** Goes for a drifting soul and swings at it. Returns false if there is none it wants. */
+  private seekSoul(w: World, me: Fighter, left: number, right: number): boolean {
+    const s = w.soul;
+    if (!s) return false;
+    if (this.soul.id !== s.id) this.soul = { id: s.id, wanted: this.rng.chance(this.skill.greed) };
+    if (!this.soul.wanted) return false;
+    const dx = s.x - me.x;
+    const dy = s.y - (me.y - 13);
+    const dist = Math.abs(dx);
+    const toward = dx > 0 ? B.Right : B.Left;
+    if (dist > 14 && this.safe(me, toward, left, right)) this.hold = toward;
+    if (!soulReady(s)) return true;
+    const reach = reachOf(me);
+    if (dist < reach + 8 && Math.abs(dy) < 20) this.tap = B.Attack | toward;
+    else if (dist < 24 && dy < 0 && dy > -reach - 22) this.tap = B.Attack | B.Up;
+    else if (dist < 80 && dy < -20 && me.vy > -1) this.tap = B.Jump;
+    else if (dist < 20 && dy > 20 && !me.grounded) this.tap = B.Attack | B.Down;
+    // Keeps rising while the button is held.
+    if (me.vy < 0 && dy < -10) this.hold |= B.Jump;
+    return true;
   }
 
   private useSkill(

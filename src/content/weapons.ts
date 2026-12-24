@@ -1,3 +1,5 @@
+import type { Box } from '../core/math';
+import { sweepBounds } from '../sim/swing';
 import type { Faction } from './factions';
 import type { Rng } from '../core/rng';
 
@@ -16,14 +18,10 @@ export interface Weapon {
 export const RARITY_NAMES = ['Common', 'Rare', 'Epic', 'Legendary'] as const;
 export const RARITY_COLORS = [0xc9c2d6, 0x5fb4ff, 0xc77bff, 0xffb52e] as const;
 
-/** One stretch of active frames. The box is relative to the feet, facing right. */
+/** What one stretch of active frames deals. */
 export interface HitWindow {
   from: number;
   to: number;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
   dmg: number;
   /** Launch angle in degrees: 0 forward, 90 up, -90 down. */
   angle: number;
@@ -59,6 +57,8 @@ export interface Move {
   active: number;
   total: number;
   windows: HitWindow[];
+  /** Bounds of the hit area, relative to the feet, facing right. */
+  box: Box;
   heavy: boolean;
   /** Frame at which holding the button starts a charge. */
   chargeAt?: number;
@@ -87,7 +87,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
     label: 'Blade',
     reach: 30,
     pace: 1,
-    dmg: 1,
+    dmg: 0.97,
     kb: 1,
     thick: 24,
     stab: false,
@@ -97,10 +97,10 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   spear: {
     label: 'Spear',
     reach: 42,
-    pace: 1.04,
-    dmg: 0.88,
-    kb: 0.96,
-    thick: 15,
+    pace: 1.02,
+    dmg: 1.02,
+    kb: 1.05,
+    thick: 20,
     stab: true,
     names: { hell: 'Trident of Dis', heaven: 'Seraph Lance' },
     blurb: 'Longest reach, narrow hits',
@@ -109,8 +109,8 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
     label: 'Hammer',
     reach: 35,
     pace: 1.17,
-    dmg: 1.22,
-    kb: 1.08,
+    dmg: 1.1,
+    kb: 1.04,
     thick: 30,
     stab: false,
     names: { hell: 'Skullmaul', heaven: 'Gavel of Dawn' },
@@ -144,7 +144,8 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
     startup: number,
     active: number,
     recovery: number,
-    box: { x: number; y: number; w: number; h: number },
+    /** Centre and size of the hit area. Sweeps ignore it and hit where their arc is drawn. */
+    area: Box,
     hit: { dmg: number; angle: number; base: number; growth: number },
     trail: Trail,
     extra: Partial<Move> = {},
@@ -158,11 +159,14 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       total: s + a + f(recovery),
       heavy: false,
       trail,
+      box:
+        trail.kind === 'arc' && !extra.untilLand
+          ? sweepBounds(trail.from, trail.to, trail.r)
+          : { ...area, x: area.x - area.w / 2, y: area.y - area.h / 2 },
       windows: [
         {
           from: s,
           to: s + a,
-          ...box,
           dmg: hit.dmg * c.dmg,
           angle: hit.angle,
           base: hit.base * c.kb,
@@ -174,9 +178,14 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
   };
 
   const r = c.reach;
-  const front = { x: r / 2 + 3, y: -13, w: r + 6, h: c.thick };
-  const wide = { x: r / 2 + 1, y: -15, w: r + 10, h: c.thick + 10 };
-  const above = { x: 3, y: -26 - r / 2, w: c.stab ? 26 : 36, h: r + 8 };
+  // Boxes for stabs, out to the tip of the drawn spear.
+  const line = (k: number, h: number): Box => ({ x: ((r + 6) * k) / 2, y: -15, w: (r + 6) * k, h });
+  const up = (k: number, w: number): Box => ({
+    x: 2,
+    y: -15 - ((r + 6) * k) / 2,
+    w,
+    h: (r + 6) * k,
+  });
   const arc = (from: number, to: number, k = 1): Trail => ({
     kind: c.stab ? 'stab' : 'arc',
     from,
@@ -190,7 +199,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       4,
       3,
       9,
-      front,
+      line(1, c.thick),
       { dmg: 8, angle: 25, base: 1.9, growth: 0.008 },
       arc(80, -40),
       {
@@ -202,7 +211,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       4,
       3,
       10,
-      front,
+      line(1, c.thick),
       { dmg: 8, angle: 25, base: 1.9, growth: 0.008 },
       arc(-55, 65),
       {
@@ -214,20 +223,28 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       6,
       4,
       16,
-      wide,
+      line(1.1, c.thick + 6),
       { dmg: 13, angle: 38, base: 3.6, growth: 0.055 },
       arc(120, -50, 1.1),
       {
         lunge: { at: f(5), vx: 2.8 },
       },
     ),
-    up: move('up', 5, 4, 14, above, { dmg: 10, angle: 86, base: 4.8, growth: 0.045 }, arc(10, 150)),
+    up: move(
+      'up',
+      5,
+      4,
+      14,
+      up(1, 22),
+      { dmg: 10, angle: 86, base: 4.8, growth: 0.045 },
+      arc(10, 150),
+    ),
     low: move(
       'low',
       5,
       4,
       12,
-      { x: r / 2 + 2, y: -5, w: r + 10, h: 14 },
+      { x: r / 2 + 3, y: -6, w: r + 6, h: 14 },
       { dmg: 9, angle: 72, base: 3.6, growth: 0.022 },
       arc(-70, 0),
     ),
@@ -236,7 +253,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       5,
       5,
       12,
-      wide,
+      line(1, c.thick + 6),
       { dmg: 9, angle: 36, base: 2.7, growth: 0.055 },
       arc(110, -70),
     ),
@@ -245,7 +262,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       5,
       4,
       13,
-      above,
+      up(1, 22),
       { dmg: 9, angle: 84, base: 3.4, growth: 0.055 },
       arc(10, 160),
     ),
@@ -254,7 +271,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       7,
       5,
       15,
-      { x: 2, y: r / 2 - 6, w: 26, h: r + 10 },
+      { x: 2, y: r / 2 - 12, w: 22, h: r + 6 },
       { dmg: 11, angle: -80, base: 2.8, growth: 0.055 },
       arc(-20, -150),
     ),
@@ -263,7 +280,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       13,
       4,
       21,
-      wide,
+      line(1.25, c.thick + 6),
       { dmg: 19, angle: 38, base: 4.2, growth: 0.1 },
       arc(150, -50, 1.25),
       {
@@ -277,7 +294,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       11,
       5,
       21,
-      { ...above, w: above.w + 8 },
+      up(1.2, 28),
       { dmg: 17, angle: 88, base: 4.4, growth: 0.1 },
       arc(-20, 190, 1.2),
       {
@@ -290,7 +307,7 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
       10,
       60,
       16,
-      { x: 0, y: -6, w: 28, h: 26 },
+      { x: 2, y: r / 4 - 12, w: 28, h: r / 2 + 14 },
       { dmg: 15, angle: -70, base: 3, growth: 0.06 },
       arc(-90, -90),
       { heavy: true, untilLand: true, lunge: { at: f(10), vx: 0, vy: 9 } },
