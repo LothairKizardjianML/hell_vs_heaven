@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { B } from '../src/core/buttons';
+import { LESSONS, Training, fillButtons } from '../src/sim/training';
+
+/** Plays a lesson with simple inputs and reports how many frames it took. */
+function solve(t: Training, limit = 60 * 40): number {
+  const at = t.index;
+  const title = t.lesson!.title;
+  for (let i = 0; i < limit; i++) {
+    const [me, dummy] = t.match.world.fighters;
+    const dx = dummy.x - me.x;
+    const side = dx > 0 ? B.Right : B.Left;
+    const tap = i % 8 < 2;
+    const near = Math.abs(dx) < 26 && me.grounded;
+    const walk = near ? 0 : side;
+    const face = Math.sign(dx) === me.facing ? 0 : side;
+    let input = 0;
+    if (title === 'Jump twice') input = i % 20 < 10 ? B.Jump : 0;
+    else if (title === 'Combo' || title === 'Break a shield')
+      input = walk | (near ? face | (tap ? B.Attack : 0) : 0);
+    else if (title === 'Aim upward') {
+      const under = Math.abs(dx) < 10;
+      input = under ? B.Up | (dummy.y < me.y - 14 && tap ? B.Attack : 0) : side;
+    } else if (title === 'Heavy attack') input = walk | (near && i % 100 < 80 ? face | B.Heavy : 0);
+    else if (title === 'Knock it out') input = walk | (near && i % 60 < 40 ? face | B.Heavy : 0);
+    else if (title === 'Dash') input = i % 60 < 3 ? B.Dash | side : 0;
+    else if (title === 'Block') input = t.warning || dummy.state === 'attack' ? B.Block : 0;
+    else if (title === 'Perfect block')
+      input = dummy.state === 'attack' && dummy.moveT >= 2 ? B.Block : 0;
+    else if (title === 'Skill') input = tap ? B.Skill1 : 0;
+    else if (title === 'Rising uppercut')
+      input = me.grounded ? (tap ? B.Jump : 0) : B.Up | (tap ? B.Heavy : 0);
+    else if (title === 'Glide') input = me.vy > 0.5 || i % 14 < 8 ? B.Jump : 0;
+    t.step(input);
+    t.match.world.drain();
+    if (t.index !== at) return i;
+  }
+  return Infinity;
+}
+
+describe('training', () => {
+  for (const faction of ['hell', 'heaven'] as const)
+    it(`can be finished by doing what each lesson of ${faction} asks`, () => {
+      const t = new Training(faction, 3);
+      const titles = t.lessons.map((l) => l.title);
+      expect(titles.includes('Rising uppercut')).toBe(faction === 'hell');
+      expect(titles.includes('Glide')).toBe(faction === 'heaven');
+      while (t.lesson) {
+        const { title } = t.lesson;
+        expect(solve(t), title).toBeLessThan(Infinity);
+      }
+      expect(t.done).toBe(true);
+    });
+
+  it('counts nothing while the player stands still', () => {
+    for (const faction of ['hell', 'heaven'] as const) {
+      const t = new Training(faction, 5);
+      for (let k = 0; k < t.lessons.length; k++) {
+        t.index = k;
+        for (let i = 0; i < 400; i++) {
+          t.step(0);
+          t.match.world.drain();
+        }
+        expect(t.index, t.lessons[k].title).toBe(k);
+        expect(t.count, t.lessons[k].title).toBe(0);
+      }
+    }
+  });
+
+  it('never ends, and lets a lesson be skipped', () => {
+    const t = new Training('hell', 1);
+    t.step(B.Skill2);
+    expect(t.index).toBe(1);
+    t.index = 99;
+    for (let i = 0; i < 60 * 60 * 5; i++) {
+      t.step(0);
+      t.match.world.drain();
+    }
+    expect(t.match.winner).toBeNull();
+  });
+
+  it('names only real buttons', () => {
+    for (const l of LESSONS) expect(fillButtons(l.text, (b) => `<${b}>`)).not.toMatch(/[{}]/);
+    expect(fillButtons('Hold {Up}', () => 'W')).toBe('Hold W');
+  });
+});

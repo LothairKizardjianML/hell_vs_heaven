@@ -36,6 +36,9 @@ with every hit, heavy ones most of all, and refills when lowered. If it breaks y
 while, though mashing buttons helps. Raised at the last moment it costs nothing, staggers the attacker
 and sends shots back. You can jump or dash straight out of it. Soul Chain goes through it.
 
+New to it? **Training** on the title screen teaches the moves one at a time against a dummy, with your
+own button names, and lets you skip any lesson.
+
 ## Controls
 
 | Action                 | Player 1   | Player 2 | Gamepad |

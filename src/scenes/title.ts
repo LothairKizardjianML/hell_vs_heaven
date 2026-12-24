@@ -12,14 +12,26 @@ import { Particles } from '../render/particles';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
 import { ControlsPage, SettingsPage } from './menus';
 import { SelectScene } from './select';
+import { TrainingScene } from './training';
+import { FACTIONS } from '../content/factions';
+import { settings } from '../core/settings';
 
-const ITEMS = ['1 player vs computer', '2 players, split screen', 'Controls', 'Settings'];
+const ITEMS = [
+  '1 player vs computer',
+  '2 players, split screen',
+  'Training',
+  'Controls',
+  'Settings',
+];
+const SIDES = ['hell', 'heaven'] as const;
 
 export class TitleScene implements Scene {
   private sel = 0;
   /** After picking a mode, the match length is chosen: true for one player, false for two. */
   private mode: boolean | null = null;
   private length = 0;
+  /** Side to train with, while it is being chosen. */
+  private side: number | null = null;
   private page: ControlsPage | SettingsPage | null = null;
   private readonly parts = new Particles();
 
@@ -63,6 +75,10 @@ export class TitleScene implements Scene {
       this.chooseLength(this.mode);
       return;
     }
+    if (this.side !== null) {
+      this.chooseSide(this.side);
+      return;
+    }
     if (nav.up || nav.down) {
       this.sel = (this.sel + (nav.down ? 1 : ITEMS.length - 1)) % ITEMS.length;
       play('move');
@@ -70,7 +86,24 @@ export class TitleScene implements Scene {
     if (!nav.ok) return;
     play('select');
     if (this.sel < 2) this.mode = this.sel === 0;
-    else this.page = this.sel === 2 ? new ControlsPage(game) : new SettingsPage(game);
+    else if (this.sel === 2) this.side = 0;
+    else this.page = this.sel === 3 ? new ControlsPage(game) : new SettingsPage(game);
+  }
+
+  private chooseSide(side: number): void {
+    const { game } = this;
+    const { nav } = game.input;
+    if (nav.up || nav.down) {
+      this.side = 1 - side;
+      play('move');
+    }
+    if (nav.back) {
+      this.side = null;
+      play('back');
+    } else if (nav.ok) {
+      play('select');
+      game.go(() => new TrainingScene(game, SIDES[side]));
+    }
   }
 
   private chooseLength(solo: boolean): void {
@@ -162,9 +195,28 @@ export class TitleScene implements Scene {
         align: 'center',
         color: 0xa89cb8,
       });
+    } else if (this.side !== null) {
+      text(g, 'Train as', 320, 172, { align: 'center', scale: 2, color: 0xffe0b0 });
+      menuList(
+        g,
+        SIDES.map((f) => FACTIONS[f].name),
+        this.side,
+        320,
+        208,
+        time,
+        26,
+      );
+      const { input } = this.game;
+      text(g, `${input.okLabel()} to choose, ${input.backLabel()} to go back`, 320, 316, {
+        align: 'center',
+        color: 0xa89cb8,
+      });
     } else {
-      menuList(g, ITEMS, this.sel, 320, 196, time, 26);
-      text(g, 'Arrows and Enter, or a gamepad', 320, 316, { align: 'center', color: 0xe4d8ec });
+      menuList(g, ITEMS, this.sel, 320, 186, time, 25);
+      const hint = settings.trained
+        ? 'Arrows and Enter, or a gamepad'
+        : 'New here? Start with Training';
+      text(g, hint, 320, 320, { align: 'center', color: settings.trained ? 0xe4d8ec : 0xffe070 });
     }
   }
 }
