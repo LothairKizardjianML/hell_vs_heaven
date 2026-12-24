@@ -80,7 +80,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): b
     if (t.type === 'fighter') launchFighter(w, t, hit, kb);
     else staggerEnemy(t, hit, kb, dmg);
     const stop = Math.round(clamp((hit.heavy ? 6 : 3) + dmg * 0.18 + (crit ? 3 : 0), 2, 12));
-    t.hitstop = stop;
+    t.hitstop = Math.max(t.hitstop, stop);
     if (a && hit.source === 'melee') a.hitstop = stop;
   }
 
@@ -107,6 +107,9 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): b
   return true;
 }
 
+const isSideEffect = (hit: Hit): boolean =>
+  hit.source === 'proc' || hit.source === 'shot' || hit.source === 'zone';
+
 function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
   const percent = w.mode === 'arena' ? t.percent : 0;
   let speed = launchSpeed(hit, percent, kb, t.stats.weight);
@@ -117,6 +120,9 @@ function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
     speed = clamp(Math.abs(hit.attacker.x - t.x) / 15, 3, 9);
     angle = 24;
   }
+  // Explosions and stray shots add damage, but never cut a stronger launch short.
+  if (!hit.pull && isSideEffect(hit) && t.state === 'stun' && Math.hypot(t.vx, t.vy) > speed)
+    return;
   // The victim can bend the launch a little by holding a direction.
   const ix = (t.input & B.Right ? 1 : 0) - (t.input & B.Left ? 1 : 0);
   const iy = (t.input & B.Up ? 1 : 0) - (t.input & B.Down ? 1 : 0);
@@ -178,7 +184,13 @@ function onHitEffects(
   const leech = a.stats.leech + (a.rage > 0 ? 0.08 : 0);
   if (leech > 0) heal(w, a, dmg * leech);
   if (a.stats.burn > 0 || hit.burns)
-    t.burn = { ticks: 5, dmg: 1.3 * Math.max(1, a.stats.burn), t: 0, from: a };
+    t.burn = {
+      ticks: 5,
+      // Every hit relights it, so in the arena it has to stay a small extra.
+      dmg: 1.3 * Math.max(1, a.stats.burn) * (w.mode === 'arena' ? 0.45 : 1),
+      t: 0,
+      from: a,
+    };
 
   const element = a.faction === 'hell' ? 'fire' : 'holy';
   const proc = (d: number, base: number): Hit => ({

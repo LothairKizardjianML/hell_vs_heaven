@@ -84,7 +84,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * 5.4,
           vy * 5.4,
-          hit(f, 14 * skillPower(level), 40, 3.2, 0.03, { source: 'shot', burns: true }),
+          hit(f, 12 * skillPower(level), 40, 3, 0.024, { source: 'shot', burns: true }),
           {
             r: 6,
             blast: 24,
@@ -127,7 +127,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
       w.strike(
         { x: b.x - 8, y: b.y - 2, w: b.w + 16, h: b.h + 4 },
         f.team,
-        hit(f, 15 * skillPower(level), 48, 3.6, 0.038, { heavy: true }),
+        hit(f, 13 * skillPower(level), 48, 3.3, 0.028, { heavy: true }),
         f.struck,
       );
       if (level >= 3 && n % 3 === 0)
@@ -152,7 +152,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           44,
           hit(f, 20 * skillPower(level), 72, 4.2, 0.044, { heavy: true, burns: true }),
           {
-            delay: 28 + i * 9,
+            delay: 23 + i * 9,
             life: 6,
           },
         ),
@@ -171,7 +171,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * 9,
           vy * 9,
-          hit(f, 11 * skillPower(level), 24, 3, 0, {
+          hit(f, 14 * skillPower(level), 24, 3, 0, {
             source: 'shot',
             pull: true,
             burns: level >= 3,
@@ -192,7 +192,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
       const n = level >= 3 ? 4 : 3;
       for (const dir of level >= 5 ? [f.facing, -f.facing] : [f.facing])
         for (let i = 0; i < n; i++) {
-          const x = f.x + dir * (32 + i * 30);
+          const x = f.x + dir * (26 + i * 30);
           const y = w.map.floorBelow(x, f.y - 20, 12);
           if (y === null) continue;
           w.zone(
@@ -200,11 +200,11 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
             f.team,
             x,
             y,
-            26,
+            30,
             62,
-            hit(f, 14 * skillPower(level), 82, 4.4, 0.034, { dir, burns: true }),
+            hit(f, 20 * skillPower(level), 78, 4.6, 0.05, { dir, burns: true }),
             {
-              delay: 4 + i * 7,
+              delay: 3 + i * 5,
               life: 10,
             },
           );
@@ -230,7 +230,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * 8.5,
           vy * 8.5,
-          hit(f, 14 * skillPower(level), 32, 3, 0.03, { source: 'shot' }),
+          hit(f, 13 * skillPower(level), 32, 3, 0.028, { source: 'shot' }),
           {
             r: 6,
             life: 42,
@@ -296,9 +296,9 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           p.y,
           32,
           170,
-          hit(f, 18 * skillPower(level), 80, 4, 0.042, { heavy: true }),
+          hit(f, 20 * skillPower(level), 80, 4.2, 0.046, { heavy: true }),
           {
-            delay: 26 + i * 9,
+            delay: 22 + i * 9,
             life: 9,
           },
         ),
@@ -318,7 +318,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * speed,
           vy * speed,
-          hit(f, 10 * skillPower(level), 55, 2.6, 0.022, { source: 'shot' }),
+          hit(f, 11 * skillPower(level), 55, 2.8, 0.026, { source: 'shot' }),
           {
             r: size,
             life: 96,
@@ -339,7 +339,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
     },
     end(w, f, level) {
       const k = 1 + (level >= 2 ? 0.4 : 0) + (level >= 4 ? 0.4 : 0);
-      w.blast(f.x, f.y - 13, level >= 5 ? 62 : 46, f.team, hit(f, 13 * k, 45, 4.2, 0.034));
+      w.blast(f.x, f.y - 13, level >= 5 ? 62 : 46, f.team, hit(f, 12 * k, 45, 4, 0.026));
     },
   },
 
@@ -347,6 +347,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
     fire(w, f, level) {
       const k = level >= 5 ? 1.6 : 1;
       const y = w.map.floorBelow(f.x, f.y - 2, 10) ?? f.y;
+      w.blast(f.x, f.y - 13, 44, f.team, hit(f, 9 * k, 40, 4.4, 0.026));
       w.zone(
         'sanctuary',
         f.team,
@@ -354,7 +355,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
         y,
         level >= 3 ? 128 : 92,
         44,
-        hit(f, 4 * k, 80, 0, 0, { soft: true }),
+        hit(f, 5 * k, 80, 0, 0, { soft: true }),
         {
           life: (level >= 4 ? 5 : 4) * 60,
           every: 30,

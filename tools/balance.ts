@@ -1,0 +1,168 @@
+/**
+ * Measures balance by letting computer players fight with chosen builds.
+ *
+ *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed]
+ *
+ * Topics: factions, weapons, hell, heaven, passives, relics, runs, all.
+ * Every pairing is played from both sides, so the spawn point cannot skew it.
+ */
+import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
+import { STAGES } from '../src/content/stages';
+import { PASSIVES, PASSIVE_IDS, RELIC_IDS } from '../src/content/upgrades';
+import { WEAPON_CLASSES } from '../src/content/weapons';
+import type { Faction } from '../src/content/factions';
+import { Rng } from '../src/core/rng';
+import { ArenaMatch } from '../src/sim/arena';
+import { newBuild, type Build } from '../src/sim/build';
+import { CpuBrain } from '../src/sim/cpu';
+import { RivalRun, type Difficulty } from '../src/sim/run';
+
+const [topic = 'all', count = '60', level = 'hard', first = '0'] = process.argv.slice(2);
+const N = Number(count);
+const difficulty = level as Difficulty;
+const LIMIT = 60 * 60 * 8;
+
+interface Tally {
+  wins: number;
+  games: number;
+  frames: number;
+  /** Lives left to the winner, to tell close matches from routs. */
+  margin: number;
+}
+
+function fight(a: Build, b: Build, seed: number, t: Tally, flip: boolean): void {
+  const builds = structuredClone(flip ? [b, a] : [a, b]) as [Build, Build];
+  const m = new ArenaMatch(STAGES[seed % STAGES.length], builds, seed);
+  const cpu = [1, 2].map((n) => new CpuBrain(difficulty, new Rng(seed * 7 + n)));
+  while (m.winner === null && m.t < LIMIT)
+    m.step(m.world.fighters.map((f, i) => cpu[i].think(m.world, f)));
+  t.games++;
+  t.frames += m.t;
+  if (m.winner === null) t.wins += 0.5;
+  else {
+    if ((m.winner === 0) !== flip) t.wins++;
+    t.margin += m.world.fighters[m.winner].stocks;
+  }
+}
+
+function duel(a: (seed: number) => Build, b: (seed: number) => Build, n = N): Tally {
+  const t: Tally = { wins: 0, games: 0, frames: 0, margin: 0 };
+  for (let i = 0; i < n; i++) {
+    const n = i + Number(first);
+    fight(a(n), b(n), 1 + (n >> 1), t, n % 2 === 1);
+  }
+  return t;
+}
+
+function report(name: string, t: Tally): void {
+  const p = t.wins / t.games;
+  const err = 1.96 * Math.sqrt((p * (1 - p)) / t.games);
+  console.log(
+    `${name.padEnd(26)} win ${(p * 100).toFixed(0).padStart(3)}% ±${(err * 100).toFixed(0).padStart(2)}` +
+      `  length ${(t.frames / t.games / 60).toFixed(0).padStart(3)}s` +
+      `  margin ${(t.margin / t.games).toFixed(1)}`,
+  );
+}
+
+/** A plain build with two mid-level skills, to change one thing at a time. */
+function base(faction: Faction, skills?: [SkillId, SkillId]): Build {
+  const b = newBuild(faction);
+  b.level = 10;
+  b.weapon = { cls: 'blade', rarity: 1, affix: 'none' };
+  const [s0, s1] = skills ?? (faction === 'hell' ? ['firebolt', 'rush'] : ['lance', 'ascend']);
+  b.skills = [
+    { id: s0, level: 3 },
+    { id: s1, level: 3 },
+  ];
+  return b;
+}
+
+const grown = (f: Faction, seed: number, progress = 1): Build => {
+  const r = new RivalRun(f, seed, 'normal');
+  r.update(progress);
+  return r.build;
+};
+
+const topics: Record<string, () => void> = {
+  factions() {
+    report(
+      'hell vs heaven (grown)',
+      duel(
+        (i) => grown('hell', i + 1),
+        (i) => grown('heaven', i + 901),
+        N * 3,
+      ),
+    );
+  },
+  weapons() {
+    for (const cls of WEAPON_CLASSES) {
+      const others = WEAPON_CLASSES.filter((c) => c !== cls);
+      const make = (c: typeof cls, i: number): Build => {
+        const b = base(i % 4 < 2 ? 'hell' : 'heaven');
+        b.weapon.cls = c;
+        return b;
+      };
+      report(
+        `weapon ${cls}`,
+        duel(
+          (i) => make(cls, i),
+          (i) => make(others[(i >> 1) % 3], i),
+          N * 2,
+        ),
+      );
+    }
+  },
+  hell: () => skills('hell'),
+  heaven: () => skills('heaven'),
+  passives() {
+    for (const id of PASSIVE_IDS) {
+      const rank = Math.min(3, PASSIVES[id].max);
+      report(
+        `passive ${id} x${rank}`,
+        duel(
+          (i) => ({ ...base(i % 4 < 2 ? 'hell' : 'heaven'), passives: { [id]: rank } }),
+          (i) => base(i % 4 < 2 ? 'hell' : 'heaven'),
+        ),
+      );
+    }
+  },
+  relics() {
+    for (const id of RELIC_IDS)
+      report(
+        `relic ${id}`,
+        duel(
+          (i) => ({ ...base(i % 4 < 2 ? 'hell' : 'heaven'), relics: [id] }),
+          (i) => base(i % 4 < 2 ? 'hell' : 'heaven'),
+        ),
+      );
+  },
+  /** How much a better phase 1 is worth in phase 2. */
+  runs() {
+    for (const p of [0.3, 0.6, 0.8])
+      report(
+        `full run vs ${p * 100}% run`,
+        duel(
+          (i) => grown(i % 4 < 2 ? 'hell' : 'heaven', i + 1),
+          (i) => grown(i % 4 < 2 ? 'hell' : 'heaven', i + 901, p),
+        ),
+      );
+  },
+};
+
+/** Each skill beside a rotating partner, against the other pairs. */
+function skills(f: Faction): void {
+  const ids = skillsOf(f).map((s) => s.id);
+  for (const id of ids) {
+    const rest = ids.filter((o) => o !== id);
+    report(
+      `${f} ${SKILLS[id].name}`,
+      duel(
+        (i) => base(f, [id, rest[(i >> 1) % 5]]),
+        (i) => base(f, [rest[((i >> 1) + 1) % 5], rest[((i >> 1) + 2 + ((i >> 3) % 3)) % 5]]),
+        N * 2,
+      ),
+    );
+  }
+}
+
+for (const [name, run] of Object.entries(topics)) if (topic === 'all' || topic === name) run();

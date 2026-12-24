@@ -89,7 +89,7 @@ export function computeStats(b: Build): Stats {
     dashDamage: p('dashing') * 6,
     burn: p('brand') + (affix === 'burning' ? 1 : 0),
     kb: 1 + 0.08 * p('force'),
-    weight: (hell ? 1.04 : 0.98) + 0.035 * p('vigor') + (has('titan') ? 0.12 : 0),
+    weight: (hell ? 1.09 : 0.98) + 0.035 * p('vigor') + (has('titan') ? 0.08 : 0),
     greed: 1 + 0.3 * p('fortune'),
   };
 }
@@ -103,11 +103,14 @@ export function arenaStats(b: Build): Stats {
   const soften = (v: number, k: number): number => 1 + (v - 1) * k;
   return {
     ...s,
-    dmg: soften(s.dmg, 0.4),
+    // Hell keeps its whole damage trait, which softening would mostly remove.
+    dmg: soften(s.dmg, 0.4) + (b.faction === 'hell' ? 0.05 : 0),
     taken: soften(s.taken, 0.6),
     kb: soften(s.kb, 0.6),
     crit: s.crit * 0.7,
     leech: s.leech * 0.6,
+    burn: s.burn > 0 ? soften(s.burn, 0.4) : 0,
+    dashDamage: s.dashDamage * 0.6,
   };
 }
 

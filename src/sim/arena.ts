@@ -12,6 +12,8 @@ export const COUNTDOWN = 200;
 /** Frames of fighting before the arena starts to wear both fighters down. */
 export const SUDDEN_DEATH = 4 * 60 * 60;
 const RESPAWN = 80;
+/** Damage Hell's champion sheds for taking a life. */
+export const BLOODLUST = 15;
 
 export class ArenaMatch {
   readonly world: World;
@@ -77,7 +79,13 @@ export class ArenaMatch {
     f.hitstop = 0;
     setState(f, 'dead');
     const foe = world.fighters.find((o) => o !== f)!;
-    if (f.lastHitBy === foe.id) foe.tally.kills++;
+    if (f.lastHitBy === foe.id) {
+      foe.tally.kills++;
+      if (foe.faction === 'hell' && foe.state !== 'dead') {
+        foe.percent = Math.max(0, foe.percent - BLOODLUST);
+        world.emit('heal', foe.x, foe.y - foe.h, { n: BLOODLUST, id: foe.id });
+      }
+    }
     f.lastHitBy = 0;
     world.emit('ko', f.x, f.y - 12, { id: f.id, tag: f.faction, n: f.stocks });
     if (f.stocks <= 0) this.winner = foe.slot;

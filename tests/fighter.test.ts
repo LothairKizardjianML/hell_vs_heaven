@@ -4,6 +4,7 @@ import { newEnemy } from '../src/sim/enemies';
 import { newFighter } from '../src/sim/fighter';
 import { newBuild } from '../src/sim/build';
 import { launchSpeed } from '../src/sim/combat';
+import type { RelicId } from '../src/content/upgrades';
 import { B } from '../src/core/buttons';
 
 function peak(held: number, faction: 'hell' | 'heaven' = 'hell'): number {
@@ -80,6 +81,20 @@ describe('fighter attacks', () => {
       return foe.percent;
     };
     expect(swing(60)).toBeGreaterThan(swing(2) * 1.3);
+  });
+
+  it('keeps the full launch of a heavy hit that also sets off an explosion', () => {
+    const launch = (relics: RelicId[]): number => {
+      const { w, f } = flatWorld('arena');
+      const foe = newFighter(w, 1, newBuild('heaven'), f.x + 26, 160);
+      foe.percent = 80;
+      f.stats.crit = 0;
+      f.build.relics = relics;
+      w.fighters.push(foe);
+      for (let i = 0; i < 70; i++) w.step([i < 2 ? B.Heavy : 0, 0]);
+      return foe.x - f.x;
+    };
+    expect(launch(['ember'])).toBeGreaterThanOrEqual(launch([]) * 0.95);
   });
 
   it('launches farther as damage builds up', () => {

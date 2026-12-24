@@ -66,3 +66,6 @@ Two addresses help while developing: `/?time=30` shortens phase 1 to 30 seconds,
 shows every character, weapon and monster.
 
 Checks: `npm test`, `npm run lint`, `npm run typecheck`.
+
+`npx vite-node tools/balance.ts` lets computer players fight thousands of rounds and prints how often
+each side, weapon, skill, passive and relic wins. Run it after changing any number in `src/content`.
