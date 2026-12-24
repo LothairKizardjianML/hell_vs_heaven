@@ -58,6 +58,9 @@ other, and they become an **ultimate** item, which cannot be found any other way
 parts did, in one slot. There are fourteen, and cards say what each find could become.
 The first one costs 60 souls or halos, and each ultimate item you own adds 50 to the price.
 
+**The shop.** Rarer things cost more. If nothing suits you, pay at the last stall for a fresh set of
+goods; each new set in the same visit costs a little more.
+
 **Blocking.** Hold block on the ground for a bubble that takes hits for you. It shrinks while held and
 with every hit, heavy ones most of all, and refills when lowered. If it breaks you are helpless for a
 while, though mashing buttons helps. Raised at the last moment it costs nothing, staggers the attacker

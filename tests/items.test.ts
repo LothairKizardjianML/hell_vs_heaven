@@ -25,9 +25,10 @@ import {
   sell,
   tidy,
   unequip,
+  worthOf,
   type Item,
 } from '../src/sim/items';
-import { RivalRun, RunSession } from '../src/sim/run';
+import { RivalRun, RunSession, priceOf } from '../src/sim/run';
 
 const relic = (id: RelicId): Item => ({ kind: 'relic', id });
 const withRelics = (...ids: RelicId[]): Build => {
@@ -193,6 +194,61 @@ describe('the price of forging', () => {
     expect(second).toBeGreaterThan(first);
     fuse(b, fusionsOf(b)[0]);
     expect(forgePrice(b)).toBeGreaterThan(second);
+  });
+});
+
+describe('shop', () => {
+  const visit = (seed: number): RunSession => {
+    const s = new RunSession('hell', seed);
+    s.pick = null;
+    s['queue'].length = 0;
+    s['enter']('shop');
+    s.build.coins = 1000;
+    for (let i = 0; i < 30; i++) s.update(0);
+    return s;
+  };
+  const use = (s: RunSession, x: number): void => {
+    s.fighter.x = x;
+    s.fighter.vx = 0;
+    s.update(0);
+    s.update(B.Up);
+  };
+  const names = (s: RunSession): string[] =>
+    s.shop.map((i) => describeChoice(i.choice, s.build).title);
+
+  it('asks more for rarer things', () => {
+    const weapon = (rarity: number): number =>
+      priceOf({ kind: 'weapon', weapon: { cls: 'maul', rarity, affixes: [] } });
+    for (let r = 1; r < ULTIMATE; r++) expect(weapon(r)).toBeGreaterThan(weapon(r - 1));
+    expect(priceOf(relic('glass') as never)).toBeGreaterThan(priceOf(relic('boots') as never));
+    // Nothing can be sold for what it cost.
+    for (const id of RELIC_IDS)
+      expect(worthOf(relic(id))).toBeLessThan(priceOf(relic(id) as never));
+  });
+
+  it('brings other goods for a price that rises', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = visit(seed);
+      const old = names(s);
+      const { price, x } = s.refill!;
+      use(s, x);
+      expect(s.build.coins).toBe(1000 - price);
+      expect(s.refill!.price).toBeGreaterThan(price);
+      names(s).forEach((n, i) => i > 0 && expect(n).not.toBe(old[i]));
+    }
+  });
+
+  it('fills shelves that were sold out, and none without the coins', () => {
+    const s = visit(3);
+    use(s, s.shop[1].x);
+    expect(s.shop[1].sold).toBe(true);
+    s.build.coins = s.refill!.price - 1;
+    use(s, s.refill!.x);
+    expect(s.shop[1].sold).toBe(true);
+    s.build.coins = s.refill!.price;
+    use(s, s.refill!.x);
+    expect(s.shop[1].sold).toBe(false);
+    expect(s.build.coins).toBe(0);
   });
 });
 

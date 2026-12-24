@@ -69,10 +69,13 @@ class Bot {
         s.build.coins >= i.price &&
         (i.choice.kind !== 'heal' || f.hp < f.stats.maxHp * 0.5),
     );
+    // Asks for other goods while it can still afford something good afterwards.
+    const refill = !item && s.refill && s.build.coins >= s.refill.price + 110 ? s.refill : null;
     const door = (type: string): (typeof s.portals)[number] | undefined =>
       s.portals.find((p) => p.type === type);
     const goal =
       item ??
+      refill ??
       (f.hp < f.stats.maxHp * 0.4 ? door('rest') : undefined) ??
       (s.build.coins >= 100 ? door('shop') : undefined) ??
       s.portals[0];

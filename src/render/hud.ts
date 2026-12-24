@@ -1,5 +1,5 @@
-import { MASTERIES, OATHS } from '../content/upgrades';
-import { paragraph, text } from '../art/font';
+import { OATHS } from '../content/upgrades';
+import { LINE, paragraph, text, wrap } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
 import { mix, paste } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
@@ -12,8 +12,15 @@ import type { ArenaMatch } from '../sim/arena';
 import { describeChoice, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
 import { BAG_SLOTS, forgePrice, fusionsOf } from '../sim/items';
-import { RESPAWN_FRAMES, ROOM_LABELS, TWISTS, type RunSession, type ShopItem } from '../sim/run';
-import { band, bar, cardColor, drawIcon, drawSkill, panel, rect } from './ui';
+import {
+  RESPAWN_FRAMES,
+  ROOM_LABELS,
+  TWISTS,
+  type Refill,
+  type RunSession,
+  type ShopItem,
+} from '../sim/run';
+import { band, bar, cardColor, choiceArt, drawIcon, drawSkill, panel, rect } from './ui';
 import type { View, WorldView } from './world-view';
 
 type G = CanvasRenderingContext2D;
@@ -133,13 +140,7 @@ export function drawRunHud(
     });
   }
 
-  // Shop shelves
-  for (const item of s.shop) {
-    const sx = v.x + item.x - wv.cam.x;
-    const sy = v.y + item.y - wv.cam.y;
-    if (sx < v.x - 20 || sx > v.x + v.w + 20) continue;
-    drawShelf(g, s, item, sx, sy, time);
-  }
+  drawShop(g, s, v, wv, time);
 
   if (s.news && !s.pick) announce(g, v, s.news.t, s.news.title, s.news.text, 0xe0b860);
 
@@ -172,30 +173,57 @@ export function drawRunHud(
   if (s.fade > 0) rect(g, v.x, v.y, v.w, v.h, 0x000000, 1 - Math.abs(s.fade - 14) / 14);
 }
 
+/** Shelves and stall, kept inside the player's own half of the screen. */
+function drawShop(g: G, s: RunSession, v: View, wv: WorldView, time: number): void {
+  if (!s.refill && !s.shop.length) return;
+  g.save();
+  g.beginPath();
+  g.rect(v.x, v.y, v.w, v.h);
+  g.clip();
+  const x = v.x - wv.cam.x;
+  const y = v.y - wv.cam.y;
+  if (s.refill) drawRefill(g, s, s.refill, x + s.refill.x, y + s.refill.y, time);
+  for (const item of s.shop) drawShelf(g, s, item, x + item.x, y + item.y, time);
+  g.restore();
+}
+
 function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, time: number): void {
   rect(g, x - 13, y - 14, 26, 14, 0x4a3040);
   rect(g, x - 14, y - 16, 28, 3, 0xd89a50);
   if (item.sold) return;
-  const c = item.choice;
-  const bob = Math.sin(time * 3 + item.x) * 2;
-  const id: IconId =
-    c.kind === 'heal'
-      ? 'heal'
-      : c.kind === 'mastery'
-        ? MASTERIES[c.id].icon
-        : c.kind === 'weapon'
-          ? 'weapon'
-          : c.id;
-  drawIcon(g, id, x - 9, y - 37 + bob);
+  const d = describeChoice(item.choice, s.build);
+  const color = cardColor(d.rarity, s.build.faction);
+  if (d.rarity !== null) rect(g, x - 14, y - 16, 28, 3, color);
+  choiceArt(g, item.choice, s.build.faction, x, y - 28 + Math.sin(time * 3 + item.x) * 2, 1);
   const can = s.build.coins >= item.price;
   text(g, `${item.price}`, x, y - 9, { align: 'center', color: can ? 0xffe9a0 : 0xff7070 });
-  if (Math.abs(s.fighter.x - item.x) < 16) {
-    const d = describeChoice(c, s.build);
-    panel(g, x - 62, y - 124, 124, 58, cardColor(d.rarity, s.build.faction), true);
-    text(g, d.title, x, y - 118, { align: 'center' });
-    text(g, d.tag, x, y - 107, { align: 'center', color: 0xffd890 });
-    paragraph(g, d.text, x, y - 96, 114, { align: 'center', color: 0xc4b8a0 });
-  }
+  // A glint marks what would complete a fusion or an oath.
+  if (d.bond?.done && time % 0.8 < 0.5)
+    text(g, '!', x + 11, y - 44, { align: 'center', color: 0xff8a5a });
+  if (Math.abs(s.fighter.x - item.x) >= 16) return;
+  const w = 136;
+  const lines = wrap(d.text, w - 12).length;
+  const bond = d.bond ? wrap(d.bond.text, w - 12).length : 0;
+  const h = 34 + lines * LINE + (bond ? bond * LINE + 5 : 0);
+  const top = y - 66 - h;
+  panel(g, x - w / 2, top, w, h, color, true);
+  text(g, d.title, x, top + 6, { align: 'center' });
+  text(g, d.tag, x, top + 17, { align: 'center', color: mix(color, 0xffffff, 0.15) });
+  paragraph(g, d.text, x, top + 29, w - 12, { align: 'center', color: 0xc4b8a0 });
+  if (d.bond)
+    paragraph(g, d.bond.text, x, top + 34 + lines * LINE, w - 12, {
+      align: 'center',
+      color: d.bond.done ? 0xffd070 : 0x8c7c60,
+    });
+}
+
+/** The stall where coins turn into other goods. */
+function drawRefill(g: G, s: RunSession, r: Refill, x: number, y: number, time: number): void {
+  rect(g, x - 13, y - 14, 26, 14, 0x3a3430);
+  rect(g, x - 14, y - 16, 28, 3, 0x9a8a70);
+  drawIcon(g, 'refill', x - 9, y - 37 + Math.sin(time * 3 + r.x) * 2);
+  const can = s.build.coins >= r.price;
+  text(g, `${r.price}`, x, y - 9, { align: 'center', color: can ? 0xffe9a0 : 0xff7070 });
 }
 
 /** A banner across the screen for a few moments. `t` counts frames since it began. */

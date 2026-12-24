@@ -1,6 +1,7 @@
 import { makeBody, moveBody, touchesHazard } from './body';
 import {
   applyChoice,
+  describeChoice,
   fuses,
   newBuild,
   rollChoices,
@@ -14,7 +15,7 @@ import { openBag, stepBag, type BagView } from './bag';
 import { ENEMY_TEAM, depthDamage, newEnemy } from './enemies';
 import type { Enemy, EnemyKind, Fighter } from './entities';
 import { newFighter, refreshStats, setState } from './fighter';
-import { describeItem, sell, tidy } from './items';
+import { describeItem, rarityOf, sell, tidy } from './items';
 import { T, TILE, TileMap } from './tilemap';
 import { World } from './world';
 import { ENEMIES } from '../content/enemies';
@@ -73,6 +74,33 @@ export interface ShopItem {
   price: number;
   choice: Choice;
   sold: boolean;
+}
+
+/** The stall that fills the shelves with other goods, for a price that rises each time. */
+export interface Refill {
+  x: number;
+  y: number;
+  price: number;
+}
+
+/** What each shelf of a shop holds, from left to right. */
+const SHELVES: readonly (ChoicePool | 'heal')[] = ['heal', 'passive', 'skill', 'weapon', 'relic'];
+
+/** Prices in a shop. Things with a rarity cost more the better they are. */
+const PRICE = {
+  heal: 25,
+  passive: 60,
+  mastery: 60,
+  skill: 85,
+  weapon: [55, 80, 115, 155],
+  relic: [70, 95, 125, 165],
+  refill: 25,
+  refillMore: 20,
+} as const;
+
+export function priceOf(c: Choice): number {
+  if (c.kind === 'weapon' || c.kind === 'relic') return PRICE[c.kind][rarityOf(c)];
+  return PRICE[c.kind];
 }
 
 export interface Pick {
@@ -198,6 +226,7 @@ export class RunSession {
   chest: Chest | null = null;
   portals: Portal[] = [];
   shop: ShopItem[] = [];
+  refill: Refill | null = null;
   grave: Grave | null = null;
   pick: Pick | null = null;
   /** Counts down through a door: the room changes halfway. */
@@ -244,6 +273,8 @@ export class RunSession {
       if (Math.abs(p.x - f.x) < 16) return { x: p.x, y: p.y - 58, text: 'Enter' };
     for (const s of this.shop)
       if (!s.sold && Math.abs(s.x - f.x) < 16) return { x: s.x, y: s.y - 58, text: 'Buy' };
+    if (this.refill && Math.abs(this.refill.x - f.x) < 16)
+      return { x: this.refill.x, y: this.refill.y - 58, text: 'New goods' };
     return null;
   }
 
@@ -259,6 +290,7 @@ export class RunSession {
     this.chest = null;
     this.portals = [];
     this.shop = [];
+    this.refill = null;
     this.grave = null;
     const rng = this.rooms.fork();
     const depth = this.room;
@@ -394,30 +426,49 @@ export class RunSession {
     world.emit('ambush', f.x, f.y - 40, {});
   }
 
+  /** Later rounds pay more coins, so things cost more as well. */
+  private scaled(price: number): number {
+    return Math.round(price * (1 + 0.1 * this.start));
+  }
+
   private stockShop(layout: RoomLayout): void {
-    const { build, loot, room } = this;
-    const one = (pool: ChoicePool): Choice => rollChoices(build, pool, loot, room)[0];
-    const goods: { choice: Choice; price: number }[] = [
-      { choice: { kind: 'heal' }, price: 25 },
-      { choice: one('passive'), price: 60 },
-      { choice: one('skill'), price: 85 },
-      { choice: one('weapon'), price: 95 },
-      { choice: one('relic'), price: 110 },
-    ];
-    // Later rounds pay more coins, so things cost more as well.
-    const cost = 1 + 0.1 * this.start;
-    this.shop = goods.map((g, i) => ({
-      choice: g.choice,
-      price: Math.round((g.choice.kind === 'mastery' ? 60 : g.price) * cost),
-      x: layout.spawn.x + (5 + i * 4) * TILE,
+    const stand = (i: number): number => layout.spawn.x + (5 + i * 4) * TILE;
+    this.shop = SHELVES.map((_, i) => ({
+      choice: { kind: 'heal' },
+      price: 0,
+      x: stand(i),
       y: layout.floor,
-      sold: false,
+      sold: true,
     }));
+    this.refill = {
+      x: stand(SHELVES.length),
+      y: layout.floor,
+      price: this.scaled(PRICE.refill),
+    };
+    this.fillShelves();
     // The shop needs a level floor to stand on.
     for (let x = 0; x < layout.map.w; x++)
       for (let y = CEILING; y < layout.map.h; y++)
         layout.map.set(x, y, y >= CEILING + GROUND_ROW ? T.Solid : T.Empty);
     this.world.pickups = [];
+  }
+
+  /** Puts something new on every shelf. */
+  private fillShelves(): void {
+    this.shop.forEach((item, i) => {
+      const pool = SHELVES[i];
+      const shown = item.sold ? null : describeChoice(item.choice, this.build).title;
+      const roll = (): Choice =>
+        pool === 'heal' ? { kind: 'heal' } : rollChoices(this.build, pool, this.loot, this.room)[0];
+      item.choice = roll();
+      // Paying for the very same thing would be a letdown.
+      for (let k = 0; k < 6 && pool !== 'heal'; k++) {
+        if (describeChoice(item.choice, this.build).title !== shown) break;
+        item.choice = roll();
+      }
+      item.price = this.scaled(priceOf(item.choice));
+      item.sold = false;
+    });
   }
 
   private clear(): void {
@@ -534,6 +585,18 @@ export class RunSession {
       this.nextRoom = door.type;
       this.fade = 28;
       world.emit('door', door.x, door.y - 20);
+      return;
+    }
+    const { refill } = this;
+    if (refill && Math.abs(refill.x - f.x) < 16) {
+      if (this.build.coins < refill.price) {
+        world.emit('deny', refill.x, refill.y - 30);
+        return;
+      }
+      this.build.coins -= refill.price;
+      refill.price += this.scaled(PRICE.refillMore);
+      this.fillShelves();
+      world.emit('buy', refill.x, refill.y - 30);
       return;
     }
     const item = this.shop.find((s) => !s.sold && Math.abs(s.x - f.x) < 16);

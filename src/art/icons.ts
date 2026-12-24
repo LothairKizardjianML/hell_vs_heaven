@@ -24,6 +24,7 @@ export type IconId =
   | 'heal'
   | 'coins'
   | 'halocoin'
+  | 'refill'
   | 'bag';
 
 const FIRE: Ramp = [0xc02a10, 0xff7a20, 0xffe070];
@@ -516,6 +517,32 @@ const DRAW = {
     p.limb(8, 11, 8, 4, 4, 1, [0x5a28a0, 0xa060f0, 0xe0c0ff]);
     p.set(6, 11, 0xffffff);
     p.set(10, 11, 0xffffff);
+  },
+  refill: (p) => {
+    // Two arrows that chase each other round.
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      if (i % 20 > 14) continue;
+      const c = i < 20 ? GOLD : STEEL;
+      p.set(Math.round(7.5 + Math.cos(a) * 5.6), Math.round(7.5 + Math.sin(a) * 5.6), c[1]);
+      p.set(Math.round(7.5 + Math.cos(a) * 4.6), Math.round(7.5 + Math.sin(a) * 4.6), c[2]);
+    }
+    p.poly(
+      [
+        [0, 9],
+        [6, 9],
+        [2, 4],
+      ],
+      GOLD[2],
+    );
+    p.poly(
+      [
+        [15, 6],
+        [9, 6],
+        [13, 11],
+      ],
+      STEEL[2],
+    );
   },
   halocoin: (p) => {
     p.ring(8, 8, 5.5, 3.4, GOLD[1], GOLD[2]);
