@@ -134,7 +134,15 @@ export function drawChoices(
         align: 'center',
         color: mix(color, 0xffffff, 0.15),
       }) + 5;
-    paragraph(g, d.text, x + cw / 2, ty, cw - pad * 2, { align: 'center', color: 0xc4b8a0 });
+    ty +=
+      paragraph(g, d.text, x + cw / 2, ty, cw - pad * 2, { align: 'center', color: 0xc4b8a0 }) + 5;
+    if (d.oath) {
+      rect(g, x + pad + 8, ty - 2, cw - pad * 2 - 16, 1, 0xd8b060, d.oath.sworn ? 0.9 : 0.3);
+      paragraph(g, d.oath.text, x + cw / 2, ty + 3, cw - pad * 2, {
+        align: 'center',
+        color: d.oath.sworn ? 0xffdc80 : 0x9c8c68,
+      });
+    }
     g.globalAlpha = 1;
   });
   text(g, hint, mid, y0 + ch + 14, { align: 'center', color: 0xb0a48c, alpha: k });

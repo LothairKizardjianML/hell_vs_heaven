@@ -3,6 +3,7 @@ import {
   applyChoice,
   newBuild,
   rollChoices,
+  swears,
   xpNeeded,
   type Build,
   type Choice,
@@ -15,6 +16,7 @@ import { T, TILE, TileMap } from './tilemap';
 import { World } from './world';
 import { ENEMIES } from '../content/enemies';
 import type { Faction } from '../content/factions';
+import { oathOf, type OathSpec } from '../content/upgrades';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../content/rooms';
 import { B } from '../core/buttons';
 import { clamp } from '../core/math';
@@ -184,6 +186,8 @@ export class RunSession {
   /** Frames before an invader arrives. */
   private invasion = 0;
   invader: Enemy | null = null;
+  /** The last oath sworn, and the frames since. */
+  sworn: { oath: OathSpec; t: number } | null = null;
   /** Frames since it arrived. */
   invaded = 0;
   chest: Chest | null = null;
@@ -477,6 +481,7 @@ export class RunSession {
       return;
     }
     if (touchesHazard(world.map, fighter) || fighter.y > world.map.pxH + 30) this.burnFeet();
+    if (this.sworn) this.sworn.t++;
     if (this.invader) this.invaded++;
     if (this.invasion > 0 && --this.invasion === 0) this.invade();
     if (!this.cleared && world.enemies.length === 0) {
@@ -530,7 +535,12 @@ export class RunSession {
   }
 
   private take(c: Choice): void {
+    const oath = swears(c, this.build) && c.kind === 'passive' ? oathOf(c.id) : null;
     applyChoice(this.build, c);
+    if (oath) {
+      this.sworn = { oath, t: 0 };
+      this.world.emit('oath', this.fighter.x, this.fighter.y - 13, { tag: this.faction });
+    }
     if (c.kind === 'heal') this.fighter.hp = this.fighter.stats.maxHp;
     refreshStats(this.fighter, 'run');
   }
@@ -703,6 +713,7 @@ export class RivalRun {
     const ok = cards.filter(
       (c) => c.kind !== 'weapon' || c.weapon.rarity >= this.build.weapon.rarity,
     );
-    applyChoice(this.build, this.rng.pick(ok.length ? ok : cards));
+    const oath = ok.find((c) => swears(c, this.build));
+    applyChoice(this.build, oath ?? this.rng.pick(ok.length ? ok : cards));
   }
 }

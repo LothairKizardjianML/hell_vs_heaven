@@ -10,6 +10,9 @@ import {
   MASTERIES,
   MASTERY_IDS,
   type MasteryId,
+  OATHS,
+  oathOf,
+  type OathId,
 } from '../content/upgrades';
 import {
   AFFIX_TEXT,
@@ -68,7 +71,12 @@ export interface Stats {
   kb: number;
   weight: number;
   greed: number;
+  oaths: readonly OathId[];
 }
+
+/** The oaths a build has earned. */
+export const oathsOf = (b: Build): OathId[] =>
+  OATHS.filter((o) => o.needs.every(([id, n]) => (b.passives[id] ?? 0) >= n)).map((o) => o.id);
 
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.08;
@@ -104,6 +112,7 @@ export function computeStats(b: Build): Stats {
     weight:
       (hell ? 1 : 1.02) + 0.035 * p('vigor') + 0.005 * b.mastery.body + (has('titan') ? 0.03 : 0),
     greed: 1 + 0.3 * p('fortune'),
+    oaths: oathsOf(b),
   };
 }
 
@@ -165,10 +174,19 @@ export function skillChoices(b: Build, rng: Rng): Choice[] {
   return out;
 }
 
+/** Chance that a set of cards leads with one that brings an oath closer. */
+const OATH_CALL = 0.6;
+
 export function passiveChoices(b: Build, rng: Rng): Choice[] {
-  return rng
-    .shuffle(PASSIVE_IDS.filter((id) => (b.passives[id] ?? 0) < PASSIVES[id].max))
-    .map((id) => ({ kind: 'passive', id, rank: (b.passives[id] ?? 0) + 1 }));
+  const own = (id: PassiveId): number => b.passives[id] ?? 0;
+  const ids = rng.shuffle(PASSIVE_IDS.filter((id) => own(id) < PASSIVES[id].max));
+  // An oath once begun tends to call for the rest of it.
+  const next = ids.findIndex((id) => {
+    const { needs } = oathOf(id);
+    return needs.some(([p]) => own(p) > 0) && needs.some(([p, n]) => p === id && own(p) < n);
+  });
+  if (next > 0 && rng.chance(OATH_CALL)) ids.unshift(...ids.splice(next, 1));
+  return ids.map((id) => ({ kind: 'passive', id, rank: (b.passives[id] ?? 0) + 1 }));
 }
 
 /** Three different cards from a pool, topped up with masteries if it runs dry. */
@@ -226,7 +244,27 @@ export interface ChoiceText {
   text: string;
   /** Index into RARITY_COLORS. */
   rarity: number;
+  /** The oath a card leads to, and whether it is the last thing missing. */
+  oath?: { text: string; sworn: boolean };
 }
+
+/** What a passive card brings toward its oath, or nothing if that is sworn already. */
+function oathText(id: PassiveId, rank: number, b: Build): ChoiceText['oath'] {
+  const oath = oathOf(id);
+  const own = (p: PassiveId): number => b.passives[p] ?? 0;
+  if (oath.needs.every(([p, n]) => own(p) >= n)) return undefined;
+  const after = (p: PassiveId): number => (p === id ? rank : own(p));
+  if (oath.needs.every(([p, n]) => after(p) >= n))
+    return { text: `Oath of ${oath.name}: ${oath.text}`, sworn: true };
+  const missing = oath.needs
+    .filter(([p, n]) => after(p) < n)
+    .map(([p, n]) => `${n - after(p)} ${PASSIVES[p].name[b.faction]}`);
+  return { text: `Oath of ${oath.name}: then ${missing.join(' and ')}`, sworn: false };
+}
+
+/** Whether a card would complete an oath. */
+export const swears = (c: Choice, b: Build): boolean =>
+  c.kind === 'passive' && oathText(c.id, c.rank, b)?.sworn === true;
 
 export function describeChoice(c: Choice, b: Build): ChoiceText {
   switch (c.kind) {
@@ -255,6 +293,7 @@ export function describeChoice(c: Choice, b: Build): ChoiceText {
         tag: `Rank ${c.rank} of ${s.max}`,
         text: s.text,
         rarity: 1,
+        oath: oathText(c.id, c.rank, b),
       };
     }
     case 'relic': {

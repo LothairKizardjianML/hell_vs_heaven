@@ -87,6 +87,78 @@ export const PASSIVES = Object.fromEntries(passives.map((p) => [p.id, p])) as Re
 >;
 export const PASSIVE_IDS = passives.map((p) => p.id);
 
+export type OathId = 'execution' | 'contagion' | 'bulwark' | 'phantom' | 'skyfall' | 'hunger';
+
+export interface OathSpec {
+  id: OathId;
+  name: string;
+  text: string;
+  /** The two passives it takes, and how many ranks of each. */
+  needs: readonly [readonly [PassiveId, number], readonly [PassiveId, number]];
+}
+
+/** Powers sworn by themselves once two passives that belong together are owned. */
+export const OATHS: readonly OathSpec[] = [
+  {
+    id: 'execution',
+    name: 'Execution',
+    text: 'Critical hits deal 25% more damage.',
+    needs: [
+      ['might', 2],
+      ['precision', 2],
+    ],
+  },
+  {
+    id: 'contagion',
+    name: 'Contagion',
+    text: 'Your hits deal 10% more to burning foes.',
+    needs: [
+      ['leech', 2],
+      ['brand', 1],
+    ],
+  },
+  {
+    id: 'bulwark',
+    name: 'Bulwark',
+    text: 'Your shield loses 40% less. Blocked blows hurt back.',
+    needs: [
+      ['vigor', 2],
+      ['guard', 2],
+    ],
+  },
+  {
+    id: 'phantom',
+    name: 'Phantom',
+    text: 'The first weapon hit within 1s of a dash deals +40%.',
+    needs: [
+      ['swift', 2],
+      ['dashing', 1],
+    ],
+  },
+  {
+    id: 'skyfall',
+    name: 'Skyfall',
+    text: 'Weapon hits in the air deal +25%.',
+    needs: [
+      ['wings', 1],
+      ['force', 2],
+    ],
+  },
+  {
+    id: 'hunger',
+    name: 'Hunger',
+    text: 'Skill hits take 0.5s off your cooldowns.',
+    needs: [
+      ['haste', 2],
+      ['fortune', 1],
+    ],
+  },
+];
+
+/** The oath a passive belongs to. */
+export const oathOf = (id: PassiveId): OathSpec =>
+  OATHS.find((o) => o.needs.some(([p]) => p === id))!;
+
 /** Small upgrades without a limit, offered once a pool of cards runs dry. */
 export type MasteryId = 'power' | 'body' | 'focus';
 

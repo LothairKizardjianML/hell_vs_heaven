@@ -1,17 +1,17 @@
 import { drawBackdrop } from '../art/backdrop';
-import { text } from '../art/font';
+import { paragraph, text } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
 import { heroFor, preloadHero, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { FACTIONS } from '../content/factions';
 import { SKILLS } from '../content/skills';
 import { STAGES } from '../content/stages';
-import { PASSIVES, type PassiveId } from '../content/upgrades';
+import { OATHS, PASSIVES, type PassiveId } from '../content/upgrades';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
 import { weaponTitle } from '../render/hud';
 import { drawIcon, panel, rect } from '../render/ui';
-import type { Build } from '../sim/build';
+import { oathsOf, type Build } from '../sim/build';
 import { ArenaScene } from './arena-scene';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import type { RunTally } from '../sim/series';
@@ -123,10 +123,13 @@ export class VersusScene implements Scene {
     const ranks = Object.entries(b.passives) as [PassiveId, number][];
     ranks.slice(0, 12).forEach(([id, n], k) => {
       const px = x + 12 + (k % 6) * 40;
-      const py = y + 72 + Math.floor(k / 6) * 21;
+      const py = y + 68 + Math.floor(k / 6) * 21;
       drawIcon(g, id, px, py);
       text(g, `${n}`, px + 20, py + 6, { color: n >= PASSIVES[id].max ? 0xffe070 : 0xd4c8ac });
     });
-    b.relics.slice(0, 12).forEach((r, k) => drawIcon(g, r, x + 12 + k * 19, y + 128));
+    const oaths = oathsOf(b).map((id) => OATHS.find((o) => o.id === id)!.name);
+    if (oaths.length)
+      paragraph(g, `Oaths: ${oaths.join(', ')}`, x + 12, y + 108, w - 24, { color: 0xd8b060 });
+    b.relics.slice(0, 12).forEach((r, k) => drawIcon(g, r, x + 12 + k * 19, y + 130));
   }
 }

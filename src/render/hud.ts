@@ -1,4 +1,4 @@
-import { MASTERIES } from '../content/upgrades';
+import { MASTERIES, OATHS } from '../content/upgrades';
 import { paragraph, text } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
 import { mix } from '../art/pixels';
@@ -62,6 +62,9 @@ export function drawRunHud(
   drawIcon(g, b.faction === 'hell' ? 'coins' : 'halocoin', x + 32, 22);
   text(g, `${b.coins}`, x + 51, 27, { color: 0xffe9a0 });
   relicRow(g, b, x - 2, 39, 8);
+  f.stats.oaths.forEach((id, i) =>
+    text(g, OATHS.find((o) => o.id === id)!.name, x, 60 + i * 10, { color: 0xd8b060 }),
+  );
 
   const low = v.x + 8;
   skills(g, f, low, v.y + v.h - 34, [input.label(player, 'Skill1'), input.label(player, 'Skill2')]);
@@ -92,7 +95,15 @@ export function drawRunHud(
     const n = s.world.enemies.length;
     text(g, `${n} left`, right, 31, { align: 'right', color: 0xff9a8a });
     drawTwist(g, s, v, time);
-    drawInvasion(g, s, v);
+    if (s.invader)
+      announce(
+        g,
+        v,
+        s.invaded,
+        'Invasion',
+        `A ${ENEMIES.invader.names[s.invader.faction]} hunts you`,
+        0xd04030,
+      );
     arrow(g, s, v, wv, time);
   } else if (!s.pick && s.fade === 0) {
     const closed = s.chest && !s.chest.open;
@@ -110,6 +121,9 @@ export function drawRunHud(
     if (sx < v.x - 20 || sx > v.x + v.w + 20) continue;
     drawShelf(g, s, item, sx, sy, time);
   }
+
+  if (s.sworn && !s.pick)
+    announce(g, v, s.sworn.t, `Oath of ${s.sworn.oath.name}`, s.sworn.oath.text, 0xe0b860);
 
   if (f.state === 'dead') {
     rect(g, v.x, v.y, v.w, v.h, 0x080404, 0.5);
@@ -166,20 +180,15 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
   }
 }
 
-/** A banner across the screen while an invader steps in. */
-function drawInvasion(g: G, s: RunSession, v: View): void {
-  const e = s.invader;
-  if (!e || s.invaded > 150) return;
-  const alpha = Math.min(1, s.invaded / 15, (150 - s.invaded) / 30);
+/** A banner across the screen for a few moments. `t` counts frames since it began. */
+function announce(g: G, v: View, t: number, title: string, line: string, color: number): void {
+  if (t > 150) return;
+  const alpha = Math.min(1, t / 15, (150 - t) / 30);
   const mid = v.x + v.w / 2;
   const y = v.y + v.h * 0.3;
   band(g, mid, y - 12, v.w, 48, 0x050303, 0.75 * alpha, false);
-  text(g, 'Invasion', mid, y - 4, { align: 'center', scale: 2, color: 0xd04030, alpha });
-  text(g, `A ${ENEMIES.invader.names[e.faction]} hunts you`, mid, y + 18, {
-    align: 'center',
-    color: 0xe0d4bc,
-    alpha,
-  });
+  text(g, title, mid, y - 4, { align: 'center', scale: 2, color, alpha });
+  text(g, line, mid, y + 18, { align: 'center', color: 0xe0d4bc, alpha });
 }
 
 /** Points at the nearest foe when none is on screen. */

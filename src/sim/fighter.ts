@@ -102,6 +102,7 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     rageLevel: 1,
     grudge: 0,
     surge: 0,
+    veil: 0,
     hitCount: 0,
     lastHitBy: 0,
     safeX: x,
@@ -153,6 +154,7 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   if (f.ledgeCd > 0) f.ledgeCd--;
   const haste = f.surge > 0 ? SOUL.haste : 1;
   if (f.surge > 0) f.surge--;
+  if (f.veil > 0) f.veil--;
   f.cd = [Math.max(0, f.cd[0] - haste), Math.max(0, f.cd[1] - haste)];
   if (f.rage > 0) f.rage--;
   if (f.grudge > 0) f.grudge--;
@@ -430,6 +432,7 @@ function tryDash(w: World, f: Fighter): boolean {
   f.dashY = dy;
   if (dx !== 0) f.facing = Math.sign(dx);
   f.dashCd = f.stats.dashCooldown + MOVE.dashFrames;
+  if (f.stats.oaths.includes('phantom')) f.veil = VEIL_TIME;
   f.invuln = Math.max(f.invuln, MOVE.dashFrames - 1);
   f.fastFall = false;
   f.struck.clear();
@@ -437,6 +440,9 @@ function tryDash(w: World, f: Fighter): boolean {
   w.emit('dash', f.x, f.y - f.h / 2, { dir: f.facing, id: f.id, tag: f.faction });
   return true;
 }
+
+/** Frames after the start of a dash in which the Oath of the Phantom holds. */
+const VEIL_TIME = 60;
 
 function stepDash(w: World, f: Fighter): void {
   f.vx = f.dashX * MOVE.dashSpeed;

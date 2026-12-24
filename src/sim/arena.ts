@@ -87,6 +87,7 @@ export class ArenaMatch {
     f.rage = 0;
     f.grudge = 0;
     f.surge = 0;
+    f.veil = 0;
     f.skill = null;
     f.hitstop = 0;
     setState(f, 'dead');

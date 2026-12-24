@@ -24,8 +24,9 @@ Then open the address it prints (http://localhost:5173).
 2. **Phase 1, five minutes, alone.** Clear rooms, level up, and choose between doors that promise
    skills, blessings, weapons, relics, a shop or a rest. Some rooms hold a surprise: an
    ambush, cursed gold, a thief to catch, or a knight of the other side who comes to duel you. Every
-   fifth room is one of two bosses. Falling costs time, and half your coins stay where you fell until
-   you go back for them.
+   fifth room is one of two bosses. Two blessings that belong together swear an **oath**, a power of
+   its own. Cards say which oath they lead to. Falling costs time, and half your coins stay where
+   you fell until you go back for them.
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
    percentage means you fly further, and leaving the screen costs a life. Three lives each. After
    four minutes, damage rises for everyone.

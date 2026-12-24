@@ -6,6 +6,18 @@ import { DEG, clamp } from '../core/math';
 /** Scale from weapon damage to arena percent. */
 export const ARENA_DAMAGE = 0.6;
 const CRIT = 1.6;
+/** What each oath is worth. */
+const OATH = {
+  execution: 1.25,
+  contagion: 1.1,
+  bulwark: 0.6,
+  /** Share of a blocked blow that goes back to whoever dealt it. */
+  spite: 0.45,
+  phantom: 1.4,
+  skyfall: 1.25,
+  /** Frames taken off cooldowns. */
+  hunger: 30,
+} as const;
 /** Martyr's Horn: how long a hit is remembered, and what the answer deals. */
 const GRUDGE_TIME = 4 * 60;
 const GRUDGE_DAMAGE = 1.5;
@@ -73,7 +85,19 @@ function block(w: World, t: Fighter, hit: Hit, dmg: number, x: number, y: number
     }
     return;
   }
-  const cost = dmg * ARENA_DAMAGE * (hit.heavy ? SHIELD.heavy : 1);
+  if (a && close && t.stats.oaths.includes('bulwark'))
+    applyHit(
+      w,
+      a,
+      { ...hit, dmg: dmg * OATH.spite, attacker: null, source: 'proc', soft: true },
+      a.x,
+      a.y - a.h / 2,
+    );
+  const cost =
+    dmg *
+    ARENA_DAMAGE *
+    (hit.heavy ? SHIELD.heavy : 1) *
+    (t.stats.oaths.includes('bulwark') ? OATH.bulwark : 1);
   t.shield -= cost;
   if (t.shield <= 0) {
     breakShield(w, t);
@@ -158,9 +182,10 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       dmg *= GRUDGE_DAMAGE;
       attacker.grudge = 0;
     }
+    if (direct) dmg *= oathDamage(attacker, t, hit);
     if (direct && w.rng.chance(attacker.stats.crit)) {
       crit = true;
-      dmg *= CRIT;
+      dmg *= CRIT * (attacker.stats.oaths.includes('execution') ? OATH.execution : 1);
       kb *= 1.08;
     }
   }
@@ -233,6 +258,16 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
 
   if (t.type === 'enemy' && t.hp <= 0) killEnemy(w, t, attacker);
   return Contact.Hit;
+}
+
+/** Extra damage from the attacker's oaths, apart from critical hits. */
+function oathDamage(a: Fighter, t: Entity, hit: Hit): number {
+  const { oaths } = a.stats;
+  let k = 1;
+  if (oaths.includes('contagion') && t.burn) k *= OATH.contagion;
+  if (a.veil > 0 && hit.source === 'melee') k *= OATH.phantom;
+  if (oaths.includes('skyfall') && hit.source === 'melee' && !a.grounded) k *= OATH.skyfall;
+  return k;
 }
 
 const isSideEffect = (hit: Hit): boolean =>
@@ -315,6 +350,10 @@ function onHitEffects(
   a.tally.hits++;
   a.hitCount++;
   const { relics } = a.build;
+  if (hit.source === 'melee') a.veil = 0;
+  // The cut of a dash is no skill.
+  if (a.stats.oaths.includes('hunger') && hit.source !== 'melee' && a.state !== 'dash')
+    a.cd = [Math.max(0, a.cd[0] - OATH.hunger), Math.max(0, a.cd[1] - OATH.hunger)];
   // Blood Pact lasts as long as the blows keep landing, up to a point.
   if (a.rage > 0 && hit.source === 'melee')
     a.rage = Math.max(a.rage, Math.min(a.rage + PACT_GAIN, PACT_MAX));

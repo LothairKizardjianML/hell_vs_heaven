@@ -3,12 +3,13 @@
  *
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
- * Topics: factions, weapons, hell, heaven, passives, relics, runs, late, stages, all.
+ * Topics: factions, weapons, hell, heaven, passives, oaths, relics, runs, late, stages,
+ * all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
 import { STAGES } from '../src/content/stages';
-import { PASSIVES, PASSIVE_IDS, RELIC_IDS } from '../src/content/upgrades';
+import { OATHS, PASSIVES, PASSIVE_IDS, RELIC_IDS } from '../src/content/upgrades';
 import { WEAPON_CLASSES } from '../src/content/weapons';
 import type { Faction } from '../src/content/factions';
 import { Rng } from '../src/core/rng';
@@ -20,6 +21,8 @@ import { RivalRun, type Difficulty } from '../src/sim/run';
 const [topic = 'all', count = '60', level = 'hard', first = '0', only = ''] = process.argv.slice(2);
 const N = Number(count);
 const difficulty = level as Difficulty;
+/** Takes the oaths from the second build of each fight. */
+let muted = false;
 const LIMIT = 60 * 60 * 8;
 
 interface Tally {
@@ -36,6 +39,10 @@ let place: number | undefined;
 function fight(a: Build, b: Build, seed: number, t: Tally, flip: boolean): void {
   const builds = structuredClone(flip ? [b, a] : [a, b]) as [Build, Build];
   const m = new ArenaMatch(STAGES[place ?? seed % STAGES.length], builds, seed);
+  if (muted) {
+    const f = m.world.fighters[flip ? 0 : 1];
+    f.stats = { ...f.stats, oaths: [] };
+  }
   const cpu = [1, 2].map((n) => new CpuBrain(difficulty, new Rng(seed * 7 + n)));
   while (m.winner === null && m.t < LIMIT)
     m.step(m.world.fighters.map((f, i) => cpu[i].think(m.world, f)));
@@ -131,6 +138,18 @@ const topics: Record<string, () => void> = {
           (i) => base(i % 4 < 2 ? 'hell' : 'heaven'),
         ),
       );
+    }
+  },
+  /** Each oath against the same passives without it. */
+  oaths() {
+    for (const o of OATHS.filter((k) => k.id.includes(only))) {
+      const make = (i: number): Build => ({
+        ...base(i % 4 < 2 ? 'hell' : 'heaven'),
+        passives: Object.fromEntries(o.needs),
+      });
+      muted = true;
+      report(`oath of ${o.id}`, duel(make, make, N * 2));
+      muted = false;
     }
   },
   relics() {

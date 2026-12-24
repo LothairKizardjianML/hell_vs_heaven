@@ -106,6 +106,8 @@ export interface Fighter extends Combatant {
   /** Frames left to answer a hit with Martyr's Horn. */
   grudge: number;
   /** Frames left of faster skills from a claimed soul. */
+  /** Frames left in which the Oath of the Phantom strengthens the next hit. */
+  veil: number;
   surge: number;
   hitCount: number;
   lastHitBy: number;
@@ -255,6 +257,7 @@ export type GameEventType =
   | 'respawn'
   | 'pickup'
   | 'levelup'
+  | 'oath'
   | 'clear'
   | 'chest'
   | 'door'

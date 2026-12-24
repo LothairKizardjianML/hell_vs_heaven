@@ -772,6 +772,10 @@ export class WorldView {
         say('soulgone');
         this.fx.play('poof', e.x, e.y + 17, { ramp: 'soul', last: 0.7 });
         return;
+      case 'oath':
+        say('claim');
+        this.burstOfLight(e.x, e.y, 'grace');
+        return;
       case 'claim':
         say('claim');
         this.kick(8);
