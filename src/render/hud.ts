@@ -12,7 +12,7 @@ import type { ArenaMatch } from '../sim/arena';
 import { describeChoice, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
 import { RESPAWN_FRAMES, ROOM_LABELS, TWISTS, type RunSession, type ShopItem } from '../sim/run';
-import { bar, drawIcon, drawSkill, panel, rect } from './ui';
+import { band, bar, drawIcon, drawSkill, panel, rect } from './ui';
 import type { View, WorldView } from './world-view';
 
 type G = CanvasRenderingContext2D;
@@ -55,10 +55,10 @@ export function drawRunHud(
   const x = v.x + (split && player === 1 ? 42 : 8);
   const k = clamp(f.hp / f.stats.maxHp, 0, 1);
   const hurt = k < 0.3 && Math.sin(time * 10) > 0;
-  bar(g, x, 9, 112, 8, k, hurt ? 0xffffff : 0xf0384a);
+  bar(g, x, 9, 112, 8, k, hurt ? 0xffffff : 0xb8302c);
   text(g, `${Math.max(0, Math.ceil(f.hp))}/${f.stats.maxHp}`, x + 56, 10, { align: 'center' });
-  bar(g, x, 20, 112, 3, b.xp / xpNeeded(b.level), 0x50c8ff);
-  text(g, `Lv ${b.level}`, x, 27, { color: 0xa8e4ff });
+  bar(g, x, 20, 112, 3, b.xp / xpNeeded(b.level), 0x7ca0b8);
+  text(g, `Lv ${b.level}`, x, 27, { color: 0xb8ccd4 });
   drawIcon(g, b.faction === 'hell' ? 'coins' : 'halocoin', x + 32, 22);
   text(g, `${b.coins}`, x + 51, 27, { color: 0xffe9a0 });
   relicRow(g, b, x - 2, 39, 8);
@@ -71,7 +71,7 @@ export function drawRunHud(
 
   const right = v.x + v.w - (split && player === 0 ? 42 : 8);
   text(g, `Room ${s.room}`, right, 9, { align: 'right', color: fac.pale });
-  text(g, ROOM_LABELS[s.type], right, 20, { align: 'right', color: 0xb8acc8 });
+  text(g, ROOM_LABELS[s.type], right, 20, { align: 'right', color: 0xb4a88c });
 
   const boss = s.world.enemies.find((e) => e.kind === 'boss');
   if (boss) {
@@ -92,6 +92,7 @@ export function drawRunHud(
     const n = s.world.enemies.length;
     text(g, `${n} left`, right, 31, { align: 'right', color: 0xff9a8a });
     drawTwist(g, s, v, time);
+    drawInvasion(g, s, v);
     arrow(g, s, v, wv, time);
   } else if (!s.pick && s.fade === 0) {
     const closed = s.chest && !s.chest.open;
@@ -111,12 +112,23 @@ export function drawRunHud(
   }
 
   if (f.state === 'dead') {
-    rect(g, v.x, v.y, v.w, v.h, 0x100008, 0.5);
-    text(g, 'You fell', v.x + v.w / 2, v.y + v.h / 2 - 24, {
+    rect(g, v.x, v.y, v.w, v.h, 0x080404, 0.5);
+    const mid = v.x + v.w / 2;
+    band(g, mid, v.y + v.h / 2 - 38, v.w, 76, 0x050303, 0.8, false);
+    text(g, 'You fell', mid, v.y + v.h / 2 - 26, {
       align: 'center',
-      scale: 3,
-      color: 0xff5050,
+      scale: 4,
+      color: 0xb8382c,
+      alpha: Math.min(1, f.t / 25),
     });
+    if (s.grave)
+      text(
+        g,
+        `${s.grave.coins} ${FACTIONS[s.faction].soul} lie where you fell. Go back for them.`,
+        mid,
+        v.y + v.h / 2 + 22,
+        { align: 'center', color: 0xffe9a0 },
+      );
     text(
       g,
       `Back in ${Math.max(1, Math.ceil((RESPAWN_FRAMES - f.t) / 60))}`,
@@ -150,8 +162,24 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
     panel(g, x - 62, y - 124, 124, 58, RARITY_COLORS[d.rarity], true);
     text(g, d.title, x, y - 118, { align: 'center' });
     text(g, d.tag, x, y - 107, { align: 'center', color: 0xffd890 });
-    paragraph(g, d.text, x, y - 96, 114, { align: 'center', color: 0xc4b8d0 });
+    paragraph(g, d.text, x, y - 96, 114, { align: 'center', color: 0xc4b8a0 });
   }
+}
+
+/** A banner across the screen while an invader steps in. */
+function drawInvasion(g: G, s: RunSession, v: View): void {
+  const e = s.invader;
+  if (!e || s.invaded > 150) return;
+  const alpha = Math.min(1, s.invaded / 15, (150 - s.invaded) / 30);
+  const mid = v.x + v.w / 2;
+  const y = v.y + v.h * 0.3;
+  band(g, mid, y - 12, v.w, 48, 0x050303, 0.75 * alpha, false);
+  text(g, 'Invasion', mid, y - 4, { align: 'center', scale: 2, color: 0xd04030, alpha });
+  text(g, `A ${ENEMIES.invader.names[e.faction]} hunts you`, mid, y + 18, {
+    align: 'center',
+    color: 0xe0d4bc,
+    alpha,
+  });
 }
 
 /** Points at the nearest foe when none is on screen. */
@@ -167,10 +195,20 @@ function drawTwist(g: G, s: RunSession, v: View, time: number): void {
     ? 'Caught!'
     : s.outcome || (thief ? `${t.text}: ${Math.ceil(thief.thief / 60)}` : t.text);
   const alpha = thief && thief.thief < 300 ? 0.6 + 0.4 * Math.sin(time * 12) : 0.85;
-  text(g, line, x, 65, { align: 'center', color: 0xe8dcf4, alpha });
+  text(g, line, x, 65, { align: 'center', color: 0xe8dcc4, alpha });
 }
 
 function arrow(g: G, s: RunSession, v: View, wv: WorldView, time: number): void {
+  const p = s.grave;
+  if (p && (p.x < wv.cam.x || p.x > wv.cam.x + v.w)) {
+    const right = p.x > s.fighter.x;
+    text(g, right ? '→' : '←', right ? v.x + v.w - 18 : v.x + 18, v.y + v.h / 2 - 20, {
+      align: 'center',
+      scale: 2,
+      color: 0xffe9a0,
+      alpha: 0.7 + 0.3 * Math.sin(time * 5),
+    });
+  }
   const { enemies } = s.world;
   if (!enemies.length || enemies.some((e) => e.x > wv.cam.x && e.x < wv.cam.x + v.w)) return;
   const near = enemies.reduce((a, b) =>
@@ -222,7 +260,7 @@ export function drawArenaHud(
     const jolt = f.flash > 0 ? (m.world.frame % 2 ? 2 : -2) : 0;
     text(g, f.stocks > 0 ? `${p}%` : 'Out', x + 46 + jolt, y + 16, { scale: 2, color });
     for (let n = 0; n < f.stocks; n++) {
-      rect(g, x + 46 + n * 11, y + 35, 8, 7, 0x120a18);
+      rect(g, x + 46 + n * 11, y + 35, 8, 7, 0x0c0908);
       rect(g, x + 47 + n * 11, y + 36, 6, 5, fac.color);
       rect(g, x + 47 + n * 11, y + 36, 6, 1, 0xffffff, 0.6);
     }

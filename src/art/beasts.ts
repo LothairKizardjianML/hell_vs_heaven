@@ -60,6 +60,7 @@ export function drawCharger(faction: Faction, anim: BeastAnim, t: number): Pix {
   p.set(hx + 8, hy, line);
   p.set(hx + 2, hy - 1, hell ? 0xffe060 : 0x2a70d0);
   p.set(hx + 3, hy - 1, hell ? 0xff6020 : 0x2a70d0);
+  p.rim(hell ? 0xff7a30 : 0xffe4a8, 0.45);
   p.outline(line);
   return p;
 }

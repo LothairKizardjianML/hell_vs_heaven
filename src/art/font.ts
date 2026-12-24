@@ -1,4 +1,5 @@
 import { Pix } from './pixels';
+import { SERIF_PAD, hasSerif, serif, serifWidth } from './serif';
 
 /**
  * A 5x7 typeface. Each character is one row of five pixels written as a base-32
@@ -183,8 +184,27 @@ export function text(
   y: number,
   style: TextStyle = {},
 ): void {
-  const { color = 0xffffff, edge = 0x120a18, align = 'left', scale = 1, alpha = 1 } = style;
+  const { color = 0xffffff, edge = 0x0c0908, align = 'left', scale = 1, alpha = 1 } = style;
   if (!str) return;
+  if (scale >= 2 && hasSerif(str)) {
+    // Large text is lettered. Odd sizes, met while a word grows, stretch the nearest whole one.
+    const size = Math.round(scale) * 7;
+    const k = scale / Math.round(scale);
+    const img = serif(str, size, color, edge);
+    const w = serifWidth(str, size) * k;
+    const left = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    const old = g.globalAlpha;
+    g.globalAlpha = old * alpha;
+    g.drawImage(
+      img,
+      Math.round(left - SERIF_PAD * k),
+      Math.round(y - SERIF_PAD * k),
+      img.width * k,
+      img.height * k,
+    );
+    g.globalAlpha = old;
+    return;
+  }
   const img = render(str, color, edge);
   const w = measure(str) * scale;
   const left = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
@@ -211,21 +231,4 @@ export function paragraph(
   const lines = wrap(str, width / (style.scale ?? 1));
   lines.forEach((l, i) => text(g, l, x, y + i * LINE * (style.scale ?? 1), style));
   return lines.length * LINE * (style.scale ?? 1);
-}
-
-/** Pixels of a word, for building the title logo. */
-export function wordPixels(str: string): {
-  w: number;
-  h: number;
-  on: (x: number, y: number) => boolean;
-} {
-  const w = measure(str);
-  const set = new Set<number>();
-  let x = 0;
-  for (const c of str) {
-    const g = glyph(c);
-    for (const [gx, gy] of g.px) set.add(gy * 1000 + x + gx);
-    x += g.w + 1;
-  }
-  return { w, h: 7, on: (px, py) => px >= 0 && py >= 0 && set.has(py * 1000 + px) };
 }

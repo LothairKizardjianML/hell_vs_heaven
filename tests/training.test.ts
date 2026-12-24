@@ -22,12 +22,21 @@ function solve(t: Training, limit = 60 * 40): number {
       const under = Math.abs(dx) < 10;
       input = under ? B.Up | (dummy.y < me.y - 14 && tap ? B.Attack : 0) : side;
     } else if (title === 'Heavy attack') input = walk | (near && i % 100 < 80 ? face | B.Heavy : 0);
+    else if (title === 'Knock it out' && me.y < dummy.y - 30)
+      // Drops off the platform that the lesson before may have ended on.
+      input = me.grounded && i % 30 < 15 ? B.Down : 0;
     else if (title === 'Knock it out') input = walk | (near && i % 60 < 40 ? face | B.Heavy : 0);
     else if (title === 'Dash') input = i % 60 < 3 ? B.Dash | side : 0;
     else if (title === 'Block') input = t.warning || dummy.state === 'attack' ? B.Block : 0;
     else if (title === 'Perfect block')
       input = dummy.state === 'attack' && dummy.moveT >= 2 ? B.Block : 0;
-    else if (title === 'Skill') input = tap ? B.Skill1 : 0;
+    else if (title === 'Claim a soul') {
+      const s = t.match.world.soul;
+      const sx = (s?.x ?? me.x) - me.x;
+      const close = Math.abs(sx) < 16;
+      const go = sx > 0 ? B.Right : B.Left;
+      input = close ? (me.grounded && i % 30 < 12 ? B.Jump : B.Up | (tap ? B.Attack : 0)) : go;
+    } else if (title === 'Skill') input = tap ? B.Skill1 : 0;
     else if (title === 'Rising uppercut')
       input = me.grounded ? (tap ? B.Jump : 0) : B.Up | (tap ? B.Heavy : 0);
     else if (title === 'Glide') input = me.vy > 0.5 || i % 14 < 8 ? B.Jump : 0;

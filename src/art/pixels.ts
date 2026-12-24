@@ -27,11 +27,78 @@ const LX = 0.42;
 const LY = -0.9;
 
 type Paint = Ramp | number;
-const tone = (p: Paint, nx: number, ny: number): number => {
+
+const fives = new WeakMap<Ramp, readonly number[]>();
+
+/** Deep, shadow, base, light, glint. The two ends are worked out from the three given. */
+export function five(r: Ramp): readonly number[] {
+  let t = fives.get(r);
+  if (!t)
+    fives.set(
+      r,
+      (t = [mix(shade(r[0], 0.78), 0x241048, 0.24), r[0], r[1], r[2], mix(r[2], 0xfff6dc, 0.5)]),
+    );
+  return t;
+}
+
+/** `r` is the radius of the shape: thin ones have no room for a glint or a deep edge. */
+const tone = (p: Paint, nx: number, ny: number, r: number): number => {
   if (typeof p === 'number') return p;
   const l = nx * LX + ny * LY;
-  return l > 0.42 ? p[2] : l < -0.28 ? p[0] : p[1];
+  const t = five(p);
+  if (r > 2.4 && l > 0.8) return t[4];
+  if (r > 1.8 && l < -0.78) return t[0];
+  return l > 0.36 ? t[3] : l < -0.3 ? t[1] : t[2];
 };
+
+/**
+ * The look of the whole game in one place: colour drains out, shadows cool and lights turn to
+ * parchment. Hot, bright colours are fire or magic and keep their strength.
+ */
+export function grade(c: number): number {
+  const r = (c >> 16) & 255;
+  const g = (c >> 8) & 255;
+  const b = c & 255;
+  const max = Math.max(r, g, b);
+  const sat = max ? (max - Math.min(r, g, b)) / max : 0;
+  const hot =
+    Math.max(0, Math.min(1, (max - 205) / 40)) * Math.max(0, Math.min(1, (sat - 0.4) / 0.3));
+  const l = r * 0.3 + g * 0.55 + b * 0.15;
+  // Gold is the one colour this world still holds on to.
+  const gold = max ? Math.max(0, Math.min(1, ((Math.min(r, g) - b) / max) * 3)) : 0;
+  const keep = lerp(lerp(0.58, 1, gold), 0.96, hot);
+  const k = lerp(0.88, 1, hot);
+  const lit = (l / 255) * (1 - hot);
+  const ch = (v: number, warm: number, cool: number): number =>
+    Math.max(
+      0,
+      Math.min(255, Math.round((l + (v - l) * keep) * k * lerp(1, warm, lit) + cool * (1 - lit))),
+    );
+  return (ch(r, 1.03, 1) << 16) | (ch(g, 1, 0) << 8) | ch(b, 0.9, 3);
+}
+
+/** Most pictures use few colours, so each is graded once. */
+const known = new Map<number, number>();
+function graded(d: Uint32Array): Uint32Array {
+  const out = new Uint32Array(d.length);
+  let last = 0;
+  let to = 0;
+  for (let i = 0; i < d.length; i++) {
+    const v = d[i];
+    if (!v) continue;
+    if (v !== last) {
+      let q = known.get(v);
+      if (q === undefined) {
+        const c = grade(((v & 255) << 16) | (v & 0xff00) | ((v >> 16) & 255));
+        known.set(v, (q = pack(c, v >>> 24)));
+      }
+      last = v;
+      to = q;
+    }
+    out[i] = to;
+  }
+  return out;
+}
 
 /** A small software canvas. All sprites are drawn with it, pixel by pixel. */
 export class Pix {
@@ -80,7 +147,7 @@ export class Pix {
         const ex = x - (x0 + dx * t);
         const ey = y - (y0 + dy * t);
         const rad = lerp(r0, r1, t);
-        if (ex * ex + ey * ey <= rad * rad) this.set(x, y, tone(p, ex / rad, ey / rad));
+        if (ex * ex + ey * ey <= rad * rad) this.set(x, y, tone(p, ex / rad, ey / rad, rad));
       }
   }
 
@@ -89,7 +156,7 @@ export class Pix {
       for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
         const nx = (x - cx) / rx;
         const ny = (y - cy) / ry;
-        if (nx * nx + ny * ny <= 1) this.set(x, y, tone(p, nx, ny));
+        if (nx * nx + ny * ny <= 1) this.set(x, y, tone(p, nx, ny, Math.min(rx, ry)));
       }
   }
 
@@ -129,21 +196,65 @@ export class Pix {
     });
   }
 
-  /** Surrounds everything drawn so far with a one-pixel line. */
+  /** The colour of a pixel, or -1 where nothing is drawn. */
+  get(x: number, y: number): number {
+    if (!this.filled(x, y)) return -1;
+    const v = this.d[y * this.w + x];
+    return ((v & 255) << 16) | (v & 0xff00) | ((v >> 16) & 255);
+  }
+
+  /**
+   * Surrounds everything drawn so far with a one-pixel line. The line takes after what it
+   * borders, and more so above, where the light falls.
+   */
   outline(c: number): void {
-    const src = this.d.slice();
-    const on = (x: number, y: number): boolean =>
-      x >= 0 && x < this.w && y >= 0 && y < this.h && src[y * this.w + x] !== 0;
+    const src = this.copy();
     for (let y = 0; y < this.h; y++)
-      for (let x = 0; x < this.w; x++)
-        if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)))
-          this.set(x, y, c);
+      for (let x = 0; x < this.w; x++) {
+        if (src.filled(x, y)) continue;
+        const under = src.get(x, y + 1);
+        const near = [src.get(x, y - 1), src.get(x - 1, y), src.get(x + 1, y)].find((v) => v >= 0);
+        if (under >= 0) this.set(x, y, mix(c, shade(under, 0.5), 0.5));
+        else if (near !== undefined) this.set(x, y, mix(c, shade(near, 0.34), 0.35));
+      }
+  }
+
+  /** Light from behind: brightens the back edge of everything drawn so far. */
+  rim(c: number, k: number): void {
+    const src = this.copy();
+    for (let y = 0; y < this.h; y++)
+      for (let x = 0; x < this.w; x++) {
+        const v = src.get(x, y);
+        if (v < 0 || src.filled(x - 1, y)) continue;
+        // Single-pixel lines would turn into light altogether.
+        if (src.filled(x + 1, y) && src.filled(x + 2, y)) this.set(x, y, mix(v, c, k));
+      }
+  }
+
+  /** Lays another picture of the same size on top. Its edge darkens what is just below and behind it. */
+  stack(top: Pix, shadow = 0.7): void {
+    for (let y = 0; y < this.h; y++)
+      for (let x = 0; x < this.w; x++) {
+        const at = y * this.w + x;
+        if (top.d[at]) this.d[at] = top.d[at];
+        else if (
+          this.d[at] &&
+          (top.filled(x + 1, y - 1) || top.filled(x, y - 1) || top.filled(x + 1, y))
+        )
+          this.set(x, y, mix(shade(this.get(x, y), shadow), 0x20103c, 0.12));
+      }
+  }
+
+  private copy(): Pix {
+    const p = new Pix(this.w, this.h);
+    p.d.set(this.d);
+    return p;
   }
 
   canvas(): HTMLCanvasElement {
     const el = makeCanvas(this.w, this.h);
     const img = new ImageData(
-      new Uint8ClampedArray(this.d.buffer.slice(0) as ArrayBuffer),
+      new Uint8ClampedArray(graded(this.d).buffer as ArrayBuffer),
       this.w,
       this.h,
     );

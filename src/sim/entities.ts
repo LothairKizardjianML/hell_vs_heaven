@@ -105,6 +105,8 @@ export interface Fighter extends Combatant {
   rageLevel: number;
   /** Frames left to answer a hit with Martyr's Horn. */
   grudge: number;
+  /** Frames left of faster skills from a claimed soul. */
+  surge: number;
   hitCount: number;
   lastHitBy: number;
   safeX: number;
@@ -114,8 +116,10 @@ export interface Fighter extends Combatant {
   tally: { dealt: number; kills: number; bestCombo: number; hits: number };
 }
 
-export type EnemyKind = 'grunt' | 'hopper' | 'flyer' | 'caster' | 'charger' | 'brute' | 'boss';
-export type EnemyState = 'spawn' | 'roam' | 'windup' | 'strike' | 'recover' | 'stun';
+export type EnemyKind =
+  'grunt' | 'hopper' | 'flyer' | 'caster' | 'charger' | 'brute' | 'invader' | 'boss';
+/** Only invaders guard. */
+export type EnemyState = 'spawn' | 'roam' | 'windup' | 'strike' | 'recover' | 'stun' | 'guard';
 
 export interface Enemy extends Combatant {
   type: 'enemy';
@@ -245,6 +249,7 @@ export type GameEventType =
   | 'bosskill'
   | 'escape'
   | 'ambush'
+  | 'invade'
   | 'ko'
   | 'down'
   | 'respawn'
@@ -258,6 +263,13 @@ export type GameEventType =
   | 'ledge'
   | 'charge'
   | 'spawn'
+  | 'crack'
+  | 'collapse'
+  | 'soul'
+  | 'soulhit'
+  | 'soulgone'
+  | 'claim'
+  | 'reclaim'
   | 'buy'
   | 'deny';
 

@@ -101,6 +101,8 @@ describe('shield', () => {
     applyHit(w, d, hook, d.x, d.y);
     expect(d.state).toBe('stun');
     expect(d.percent).toBeGreaterThan(0);
+    // The caster needs 18 more frames to finish, and must still have time to strike.
+    expect(d.stun).toBeGreaterThan(18 + 8);
   });
 
   it('gives way to a jump at once, and never works in the air', () => {

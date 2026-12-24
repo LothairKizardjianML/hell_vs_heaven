@@ -1,6 +1,7 @@
 import { ArenaMatch, COUNTDOWN, STOCKS } from './arena';
 import { newBuild } from './build';
 import { SHIELD } from './combat';
+import { spawnSoul } from './soul';
 import type { Fighter, GameEvent } from './entities';
 import type { Faction } from '../content/factions';
 import { STAGES } from '../content/stages';
@@ -26,6 +27,8 @@ export interface Lesson {
   goal: number;
   dummy: Dummy;
   only?: Faction;
+  /** Whether a lost soul drifts by. */
+  soul?: boolean;
   /** Damage the dummy already carries. */
   percent?: number;
   /** Whether it was done this frame. */
@@ -115,6 +118,14 @@ export const LESSONS: readonly Lesson[] = [
     done: (m) => by(m, 'cast', m.me),
   },
   {
+    title: 'Claim a soul',
+    text: 'In a duel, lost souls drift by. The last hit claims one, and your skills recharge fast.',
+    goal: 1,
+    dummy: 'stand',
+    soul: true,
+    done: (m) => by(m, 'claim', m.me),
+  },
+  {
     title: 'Rising uppercut',
     text: 'Only Hell can do this: in the air, hold {Up} and press {Heavy} to climb. It saves lives.',
     goal: 2,
@@ -202,6 +213,10 @@ export class Training {
     me.percent = Math.min(me.percent, MOST_PERCENT);
     dummy.percent = this.lesson?.percent ?? Math.min(dummy.percent, MOST_PERCENT);
 
+    // Souls come when a lesson is about them, not by the clock.
+    match.soulIn = Infinity;
+    if (this.lesson?.soul && !match.world.soul && this.pause === 0) spawnSoul(match.world);
+
     const pressed = input & ~this.prev;
     this.prev = input;
     if (this.behaviour === 'guard' && dummy.state === 'shield') dummy.shield += SHIELD.drain;
@@ -230,6 +245,7 @@ export class Training {
     this.pause = 0;
     this.beat = 0;
     this.memory = {};
+    this.match.world.soul = null;
   }
 
   private dummyInput(me: Fighter, dummy: Fighter): number {

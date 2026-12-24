@@ -130,7 +130,7 @@ export class SelectScene implements Scene {
 
       const cpu = this.solo && i === 1;
       text(g, cpu ? 'Computer' : `Player ${i + 1}`, 160, 34, { align: 'center', color: 0xffffff });
-      text(g, f.name, 160, 48, { align: 'center', scale: 4, color: f.color });
+      text(g, f.name, 160, 46, { align: 'center', scale: 3, color: f.color });
       if (mine) {
         const b = Math.sin(time * 6) * 3;
         text(g, '←', 52 - b, 54, { align: 'center', scale: 2 });
@@ -140,14 +140,14 @@ export class SelectScene implements Scene {
       panel(g, 30, 236, 260, 62, f.color, mine);
       text(g, f.champion, 160, 243, { align: 'center', color: f.pale });
       text(g, f.trait, 160, 256, { align: 'center', color: f.color });
-      paragraph(g, f.traitText, 160, 269, 244, { align: 'center', color: 0xe4d8ec });
+      paragraph(g, f.traitText, 160, 269, 244, { align: 'center', color: 0xe0d4bc });
 
       if (cpu) {
         text(g, `Difficulty: ${LEVEL_NAMES[LEVELS[this.level]]}`, 160, 306, {
           align: 'center',
           color: 0xffffff,
         });
-        if (mine) text(g, 'Up and down to change', 160, 318, { align: 'center', color: 0xd0c4dc });
+        if (mine) text(g, 'Up and down to change', 160, 318, { align: 'center', color: 0xd0c4a8 });
       }
       if (this.ready[i])
         text(g, 'Ready!', 160, 336, { align: 'center', scale: 2, color: 0x9cffa0 });

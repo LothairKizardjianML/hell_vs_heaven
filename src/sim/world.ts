@@ -16,6 +16,8 @@ import type {
   ZoneKind,
 } from './entities';
 import { stepFighter } from './fighter';
+import { findPlanks, stepPlanks, type Plank } from './planks';
+import { soulBox, stepSoul, strikeSoul, type Soul } from './soul';
 import { T, TILE, type TileMap } from './tilemap';
 import { overlaps, type Box } from '../core/math';
 import type { Rng } from '../core/rng';
@@ -41,6 +43,9 @@ export class World {
   zones: Zone[] = [];
   pickups: Pickup[] = [];
   ledges: Ledge[] = [];
+  readonly planks: Plank[];
+  /** Drifts through the arena now and then. */
+  soul: Soul | null = null;
   /** Set once a room is cleared: every pickup flies to the player. */
   vacuum = false;
   private nextId = 1;
@@ -51,6 +56,7 @@ export class World {
     readonly rng: Rng,
   ) {
     if (mode === 'arena') this.ledges = findLedges(map);
+    this.planks = findPlanks(map);
   }
 
   id(): number {
@@ -101,10 +107,21 @@ export class World {
   }
 
   /** Hits every foe inside a box, once per `struck` set. Returns the best contact made. */
-  strike(box: Box, team: number, hit: Hit, struck: Set<number>): Contact {
+  strike(
+    box: Box,
+    team: number,
+    hit: Hit,
+    struck: Set<number>,
+    /** A finer test than the box, for shapes that do not fill it. */
+    touches: (target: Box) => boolean = () => true,
+  ): Contact {
+    if (this.soul && !struck.has(this.soul.id)) {
+      const { id } = this.soul;
+      if (touches(soulBox(this.soul)) && strikeSoul(this, box, hit)) struck.add(id);
+    }
     let best = Contact.Miss;
     for (const e of [...this.foes(team)]) {
-      if (struck.has(e.id) || !overlaps(box, boxOf(e))) continue;
+      if (struck.has(e.id) || !overlaps(box, boxOf(e)) || !touches(boxOf(e))) continue;
       const cx = Math.max(box.x, Math.min(e.x, box.x + box.w));
       const cy = Math.max(box.y, Math.min(e.y - e.h / 2, box.y + box.h));
       const c = applyHit(this, e, hit, cx, cy);
@@ -201,6 +218,8 @@ export class World {
     this.fighters.forEach((f, i) => stepFighter(this, f, inputs[i] ?? 0));
     for (const e of this.enemies) stepEnemy(this, e);
     this.enemies = this.enemies.filter((e) => !e.dead);
+    stepSoul(this);
+    stepPlanks(this);
     this.stepShots();
     this.stepZones();
     this.stepPickups();
@@ -291,6 +310,10 @@ export class World {
       )
         this.emit('explode', z.x, z.y - 8, { n: z.w / 2, tag: z.kind });
       const box = { x: z.x - z.w / 2, y: z.y - z.h, w: z.w, h: z.h };
+      if (this.soul && !z.struck.has(this.soul.id)) {
+        const { id } = this.soul;
+        if (strikeSoul(this, box, z.hit)) z.struck.set(id, Infinity);
+      }
       for (const e of [...this.foes(z.team)]) {
         const next = z.struck.get(e.id);
         if (next !== undefined && (z.every === 0 || z.age < next)) continue;
@@ -344,12 +367,15 @@ export class World {
 /** Corners of solid ground that a falling fighter can hang from. */
 export function findLedges(map: TileMap): Ledge[] {
   const out: Ledge[] = [];
+  // Planks come and go, so the ground beside them has an edge as well.
+  const open = (tx: number, ty: number): boolean =>
+    map.get(tx, ty) === T.Empty || map.get(tx, ty) === T.Plank;
   for (let ty = 0; ty < map.h; ty++)
     for (let tx = 0; tx < map.w; tx++) {
       if (!map.solid(tx, ty) || map.get(tx, ty - 1) !== T.Empty) continue;
       for (const dir of [1, -1]) {
         const out1 = tx - dir;
-        const clear = [-1, 0, 1, 2].every((k) => map.get(out1, ty + k) === T.Empty);
+        const clear = [-1, 0, 1, 2].every((k) => open(out1, ty + k));
         if (clear) out.push({ x: (dir > 0 ? tx : tx + 1) * TILE, y: ty * TILE, dir });
       }
     }

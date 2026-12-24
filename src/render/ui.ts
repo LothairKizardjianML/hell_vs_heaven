@@ -25,11 +25,11 @@ export function panel(
   lit = false,
   alpha = 0.94,
 ): void {
-  const back = mix(shade(color, 0.16), 0x0c0812, 0.45);
+  const back = mix(shade(color, 0.13), 0x0c0a0a, 0.6);
   rect(g, x + 2, y, w - 4, h, back, alpha);
   rect(g, x, y + 2, 2, h - 4, back, alpha);
   rect(g, x + w - 2, y + 2, 2, h - 4, back, alpha);
-  const line = lit ? mix(color, 0xffffff, 0.35) : shade(color, 0.72);
+  const line = lit ? mix(color, 0xffe8b0, 0.45) : mix(shade(color, 0.6), 0x6a5836, 0.5);
   rect(g, x + 2, y, w - 4, 1, line);
   rect(g, x + 2, y + h - 1, w - 4, 1, shade(line, 0.7));
   rect(g, x, y + 2, 1, h - 4, line);
@@ -56,7 +56,7 @@ export function bar(
   k: number,
   color: number,
 ): void {
-  rect(g, x - 1, y - 1, w + 2, h + 2, 0x120a18);
+  rect(g, x - 1, y - 1, w + 2, h + 2, 0x0c0908);
   rect(g, x, y, w, h, shade(color, 0.22));
   const fill = Math.round(w * clamp(k, 0, 1));
   rect(g, x, y, fill, h, color);
@@ -101,7 +101,7 @@ export function drawChoices(
 ): void {
   const f = FACTIONS[build.faction];
   const k = easeOut(clamp(t / 16, 0, 1));
-  rect(g, view.x, view.y, view.w, view.h, 0x08040c, 0.62 * k);
+  rect(g, view.x, view.y, view.w, view.h, 0x080606, 0.62 * k);
   const wide = view.w > 400;
   const cw = wide ? 142 : 100;
   const ch = wide ? 158 : 172;
@@ -127,17 +127,17 @@ export function drawChoices(
     ty +=
       paragraph(g, d.title, x + cw / 2, ty, cw - pad * 2, {
         align: 'center',
-        color: on ? 0xffffff : 0xe4dcec,
+        color: on ? 0xffffff : 0xe4dac4,
       }) + 1;
     ty +=
       paragraph(g, d.tag, x + cw / 2, ty, cw - pad * 2, {
         align: 'center',
         color: mix(color, 0xffffff, 0.15),
       }) + 5;
-    paragraph(g, d.text, x + cw / 2, ty, cw - pad * 2, { align: 'center', color: 0xc4b8d0 });
+    paragraph(g, d.text, x + cw / 2, ty, cw - pad * 2, { align: 'center', color: 0xc4b8a0 });
     g.globalAlpha = 1;
   });
-  text(g, hint, mid, y0 + ch + 14, { align: 'center', color: 0xb0a4c0, alpha: k });
+  text(g, hint, mid, y0 + ch + 14, { align: 'center', color: 0xb0a48c, alpha: k });
 }
 
 /** A round skill slot with its cooldown sweep and key. */
@@ -155,12 +155,40 @@ export function drawSkill(
   if (id) {
     drawIcon(g, id, x + 3, y + 3);
     if (k > 0) {
-      rect(g, x + 2, y + 2, 20, Math.ceil(20 * k), 0x08040c, 0.74);
+      rect(g, x + 2, y + 2, 20, Math.ceil(20 * k), 0x080606, 0.74);
       rect(g, x + 2, y + 2 + Math.ceil(20 * k), 20, 1, 0xffffff, 0.6);
     }
     for (let i = 0; i < level; i++) rect(g, x + 3 + i * 4, y + 25, 3, 2, 0xffe070);
   }
-  if (key) text(g, key, x + 12, y - 9, { align: 'center', color: 0xd8cce4 });
+  if (key) text(g, key, x + 12, y - 9, { align: 'center', color: 0xd4c8ac });
+}
+
+/** A strip of colour that fades out to both sides, with a hairline above and below. */
+export function band(
+  g: G,
+  cx: number,
+  y: number,
+  w: number,
+  h: number,
+  color: number,
+  alpha: number,
+  lines = true,
+): void {
+  const x = Math.round(cx - w / 2);
+  const fade = (a: number, c: number): CanvasGradient => {
+    const f = g.createLinearGradient(x, 0, x + w, 0);
+    f.addColorStop(0, css(c, 0));
+    f.addColorStop(0.3, css(c, a));
+    f.addColorStop(0.7, css(c, a));
+    f.addColorStop(1, css(c, 0));
+    return f;
+  };
+  g.fillStyle = fade(alpha, color);
+  g.fillRect(x, Math.round(y), w, h);
+  if (!lines) return;
+  g.fillStyle = fade(Math.min(1, alpha * 2), mix(color, 0xfff0c0, 0.4));
+  g.fillRect(x, Math.round(y), w, 1);
+  g.fillRect(x, Math.round(y) + h - 1, w, 1);
 }
 
 export function menuList(
@@ -174,17 +202,12 @@ export function menuList(
 ): void {
   items.forEach((label, i) => {
     const on = i === sel;
-    const w = 190;
-    panel(g, cx - w / 2, y + i * step, w, step - 4, on ? 0xffb040 : 0x6a5a80, on);
-    text(g, label, cx, y + i * step + (step - 4 - 7) / 2, {
+    const top = y + i * step;
+    if (on) band(g, cx, top, 230, step - 4, 0xc89440, 0.42 + Math.sin(time * 3) * 0.08);
+    text(g, label, cx, top + (step - 4 - 7) / 2, {
       align: 'center',
-      color: on ? 0xffffff : 0xb4a8c4,
+      color: on ? 0xfff4d4 : 0xb0a48c,
     });
-    if (on) {
-      const b = Math.sin(time * 7) * 2;
-      text(g, '>', cx - w / 2 - 11 + b, y + i * step + 4, { color: 0xff6a3a });
-      text(g, '<', cx + w / 2 + 6 - b, y + i * step + 4, { color: 0xffe070 });
-    }
   });
 }
 
@@ -199,8 +222,8 @@ export function drawPips(
 ): void {
   const x0 = cx - (target * 11 - 3) / 2;
   for (let i = 0; i < target; i++) {
-    rect(g, x0 + i * 11, y, 8, 8, 0x120a18);
-    rect(g, x0 + i * 11 + 1, y + 1, 6, 6, i < won ? color : 0x3c3048);
+    rect(g, x0 + i * 11, y, 8, 8, 0x0c0908);
+    rect(g, x0 + i * 11 + 1, y + 1, 6, 6, i < won ? color : 0x3a322a);
   }
 }
 

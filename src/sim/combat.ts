@@ -93,6 +93,23 @@ function block(w: World, t: Fighter, hit: Hit, dmg: number, x: number, y: number
   }
 }
 
+/** A light blow glances off an invader, who answers at once. */
+function parryBy(w: World, t: Enemy, hit: Hit, x: number, y: number): void {
+  w.emit('guard', x, y, { id: t.id, n: 4, tag: t.faction });
+  t.vx = hit.dir * 1.4;
+  t.hitstop = 5;
+  const a = hit.attacker;
+  if (a?.type !== 'fighter' || hit.source !== 'melee') return;
+  a.hitstop = 5;
+  a.vx -= hit.dir * 1.6;
+  if (t.t < 8) return;
+  t.pattern = 'combo';
+  t.state = 'windup';
+  t.t = 0;
+  t.struck.clear();
+  w.emit('warn', t.x, t.y - t.h - 6, { id: t.id, tag: t.kind });
+}
+
 export function heal(w: World, f: Fighter, amount: number): void {
   if (f.state === 'dead' || amount <= 0) return;
   if (w.mode === 'run') {
@@ -113,6 +130,9 @@ export const launchSpeed = (
   weight: number,
 ): number => ((hit.base + hit.growth * GROWTH * percent) * kb) / weight;
 
+/** Extra frames a hooked foe stays helpless. */
+const HOOK_STUN = 12;
+
 /** Frames of helplessness for a launch speed. */
 export const stunFrames = (launch: number): number => Math.floor(7 + launch * 2.7);
 
@@ -127,6 +147,8 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   let dmg = hit.dmg;
   let crit = false;
   let kb = 1;
+  /** A guard was broken. */
+  let opened = false;
   if (attacker) {
     dmg *= attacker.stats.dmg;
     kb = attacker.stats.kb;
@@ -161,7 +183,16 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
     } else t.hp -= dmg;
     if (attacker) t.lastHitBy = attacker.id;
     if (hit.source !== 'burn' && t.build.relics.includes('horn')) t.grudge = GRUDGE_TIME;
-  } else t.hp -= dmg;
+  } else {
+    if (t.state === 'guard' && direct && (a ? Math.sign(a.x - t.x) : -hit.dir) !== -t.facing) {
+      if (!hit.heavy && !hit.pull) {
+        parryBy(w, t, hit, x, y);
+        return Contact.Block;
+      }
+      opened = true;
+    }
+    t.hp -= dmg;
+  }
 
   if (attacker) attacker.tally.dealt += dmg;
   t.flash = 5;
@@ -172,6 +203,13 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
     const stop = Math.round(clamp((hit.heavy ? 6 : 3) + dmg * 0.18 + (crit ? 3 : 0), 2, 12));
     t.hitstop = Math.max(t.hitstop, stop);
     if (a && hit.source === 'melee') a.hitstop = stop;
+  }
+  if (opened && t.type === 'enemy') {
+    t.state = 'stun';
+    t.t = 0;
+    t.stun = 60;
+    t.poise = 0;
+    w.emit('shatter', t.x, t.y - t.h / 2, { id: t.id, tag: t.faction });
   }
 
   w.emit('hit', x, y, {
@@ -226,6 +264,8 @@ function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
   t.stunHits = t.state === 'stun' ? t.stunHits + 1 : 0;
   // Long combos give less and less stun, so nothing goes on forever.
   t.stun = Math.max(5, Math.floor(stunFrames(speed) * Math.pow(0.9, t.stunHits)));
+  // Dragging a foe in is only worth it if there is time to hit them on arrival.
+  if (hit.pull) t.stun += HOOK_STUN;
   if (w.mode === 'run') {
     t.stun = Math.min(t.stun, 16);
     t.invuln = 48;
@@ -240,7 +280,11 @@ function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
 function staggerEnemy(t: Enemy, hit: Hit, kb: number, dmg: number): void {
   t.poise += dmg * (hit.heavy ? 1.6 : 1);
   const limit =
-    t.kind === 'boss' ? t.maxHp * 0.22 : t.kind === 'brute' || t.elite ? t.maxHp * 0.35 : 0;
+    t.kind === 'boss' || t.kind === 'invader'
+      ? t.maxHp * 0.22
+      : t.kind === 'brute' || t.elite
+        ? t.maxHp * 0.35
+        : 0;
   if (t.poise < limit) return;
   t.poise = 0;
   const speed = (hit.base * kb) / t.mass;
@@ -283,7 +327,7 @@ function onHitEffects(
     t.burn = {
       ticks: 5,
       // Every hit relights it, so in the arena it has to stay a small extra.
-      dmg: 1.3 * Math.max(1, a.stats.burn) * (w.mode === 'arena' ? 0.45 : 1),
+      dmg: 1.3 * Math.max(1, a.stats.burn) * (w.mode === 'arena' ? 0.36 : 1),
       t: 0,
       from: a,
     };
@@ -301,7 +345,7 @@ function onHitEffects(
     attacker: a,
   });
   if (hit.heavy && hit.source === 'melee') {
-    if (relics.includes('ember')) w.blast(t.x, t.y - t.h / 2, 30, a.team, proc(9, 2.6));
+    if (relics.includes('ember')) w.blast(t.x, t.y - t.h / 2, 30, a.team, proc(14, 2.8));
     if (relics.includes('hourglass'))
       a.cd = [Math.max(0, a.cd[0] - 150), Math.max(0, a.cd[1] - 150)];
   }
@@ -322,13 +366,15 @@ function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
     if (by.faction === 'hell') heal(w, by, 3);
   }
   const xp =
-    { grunt: 8, hopper: 7, flyer: 8, caster: 10, charger: 11, brute: 18, boss: 90 }[e.kind] *
-    (e.elite ? 2 : 1);
+    { grunt: 8, hopper: 7, flyer: 8, caster: 10, charger: 11, brute: 18, invader: 45, boss: 90 }[
+      e.kind
+    ] * (e.elite ? 2 : 1);
   const orbs = clamp(Math.round(xp / 4), 2, 14);
   for (let i = 0; i < orbs; i++) w.drop('xp', e.x, e.y - e.h / 2, xp / orbs);
   const coins = (e.kind === 'boss' ? 10 : e.elite ? 5 : w.rng.int(1, 2)) * e.loot;
   for (let i = 0; i < coins; i++) w.drop('coin', e.x, e.y - e.h / 2, 5);
-  if (w.rng.chance(e.kind === 'boss' ? 1 : 0.09)) w.drop('heart', e.x, e.y - e.h / 2, 18);
+  if (w.rng.chance(e.kind === 'boss' || e.kind === 'invader' ? 1 : 0.09))
+    w.drop('heart', e.x, e.y - e.h / 2, 18);
 }
 
 /** Runs a burn on any entity. */

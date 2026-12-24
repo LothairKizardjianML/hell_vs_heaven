@@ -23,11 +23,15 @@ Then open the address it prints (http://localhost:5173).
    players may pick the same side.
 2. **Phase 1, five minutes, alone.** Clear rooms, level up, and choose between doors that promise
    skills, blessings, weapons, relics, a shop or a rest. Some rooms hold a surprise: an
-   ambush, cursed gold or a thief to catch. Every fifth room is one of two bosses. Falling costs
-   time and coins, not the run.
+   ambush, cursed gold, a thief to catch, or a knight of the other side who comes to duel you. Every
+   fifth room is one of two bosses. Falling costs time, and half your coins stay where you fell until
+   you go back for them.
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
    percentage means you fly further, and leaving the screen costs a life. Three lives each. After
    four minutes, damage rises for everyone.
+   There are four stages. On the Broken Causeway, the bridge in the middle gives way underfoot.
+   Now and then a lost soul drifts by. Whoever lands the last blow claims it, which heals a little
+   and makes skills return three times faster for a few seconds.
 4. **Next round.** Phase 1 starts again with the characters as they are, against foes that match
    their level. The loser gets coins, and a free power-up when at least three levels behind.
 
@@ -62,8 +66,10 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 - **Physics is custom** (`src/sim/body.ts`). Coyote time, one-way platforms, ledge grabs, hit pause
   and percentage knockback are rules, not forces, and a rigid-body engine would have to be fought
   for each of them.
-- **All assets are made in code.** Sprites, terrain, skies, icons, font and logo are drawn by
-  `src/art/`. Music and sound effects are synthesized by `src/audio/`. There are no asset files.
+- **All assets are made in code.** Sprites, terrain, skies, icons and lettering are drawn by
+  `src/art/`. Music and sound effects are synthesized by `src/audio/`. Hit, magic and fire effects
+  come from [pixelfx](https://github.com/patch-gg/pixelfx) (MIT), kept in `src/vendor/pixelfx`.
+  There are no asset files. The look is described in [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
 - **The simulation never touches the screen.** `src/sim/` runs at a fixed 60 steps per second from
   seeded random numbers, so tests can play whole matches without a browser.
 

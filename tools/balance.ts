@@ -3,7 +3,7 @@
  *
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
- * Topics: factions, weapons, hell, heaven, passives, relics, runs, late, all.
+ * Topics: factions, weapons, hell, heaven, passives, relics, runs, late, stages, all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
@@ -30,9 +30,12 @@ interface Tally {
   margin: number;
 }
 
+/** Fixes the stage. Otherwise fights take turns on all of them. */
+let place: number | undefined;
+
 function fight(a: Build, b: Build, seed: number, t: Tally, flip: boolean): void {
   const builds = structuredClone(flip ? [b, a] : [a, b]) as [Build, Build];
-  const m = new ArenaMatch(STAGES[seed % STAGES.length], builds, seed);
+  const m = new ArenaMatch(STAGES[place ?? seed % STAGES.length], builds, seed);
   const cpu = [1, 2].map((n) => new CpuBrain(difficulty, new Rng(seed * 7 + n)));
   while (m.winner === null && m.t < LIMIT)
     m.step(m.world.fighters.map((f, i) => cpu[i].think(m.world, f)));
@@ -139,6 +142,20 @@ const topics: Record<string, () => void> = {
           (i) => base(i % 4 < 2 ? 'hell' : 'heaven'),
         ),
       );
+  },
+  /** Hell against Heaven on each stage, to spot one that suits a side or drags on. */
+  stages() {
+    STAGES.forEach((s, i) => {
+      place = i;
+      report(
+        s.name,
+        duel(
+          (n) => grown('hell', n),
+          (n) => grown('heaven', n + 7),
+        ),
+      );
+    });
+    place = undefined;
   },
   /** Hell against Heaven in the last round of each match length. */
   late() {

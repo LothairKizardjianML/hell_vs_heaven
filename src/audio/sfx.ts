@@ -78,6 +78,14 @@ const SOUNDS = {
       .tone({ from: 320, to: 700, time: 0.13, vol: 0.09 })
       .hiss({ time: 0.14, from: 900, to: 2600, vol: 0.1 }),
   land: (v) => v.hiss({ time: 0.09, filter: 'lowpass', from: 420, to: 120, vol: 0.28 }),
+  creak: (v) =>
+    v
+      .tone({ type: 'sawtooth', from: 95, to: 150, time: 0.22, vol: 0.09 })
+      .hiss({ time: 0.12, from: 700, to: 300, vol: 0.16, q: 3 }),
+  collapse: (v) =>
+    v
+      .hiss({ time: 0.34, filter: 'lowpass', from: 1500, to: 120, vol: 0.42 })
+      .notes([150, 110, 82], 0.05, 0.14, 'triangle', 0.2),
   dash: (v) => v.hiss({ time: 0.19, from: 2600, to: 500, vol: 0.26, q: 2 }),
   swing: (v) => v.hiss({ time: 0.1, from: 1300, to: 3400, vol: 0.12, q: 2.5 }),
   bigswing: (v) =>
@@ -194,6 +202,16 @@ const SOUNDS = {
   ledge: (v) => v.tone({ from: 340, to: 240, time: 0.05, vol: 0.09 }),
   charge: (v) => v.tone({ type: 'triangle', from: 880, to: 1760, time: 0.12, vol: 0.16 }),
   spawn: (v) => v.tone({ type: 'sawtooth', from: 90, to: 260, time: 0.3, vol: 0.1 }),
+  soul: (v) =>
+    v
+      .notes([440, 523, 659, 880, 1047], 0.13, 0.7, 'sine', 0.13)
+      .tone({ type: 'triangle', from: 220, to: 330, time: 1.1, vol: 0.1 }),
+  soulhit: (v) => v.tone({ type: 'sine', from: 1250, to: 640, time: 0.16, vol: 0.16 }),
+  soulgone: (v) => v.notes([880, 659, 440], 0.12, 0.4, 'sine', 0.09),
+  claim: (v) =>
+    v
+      .notes([523, 784, 1047, 1319, 1568], 0.05, 0.5, 'triangle', 0.17)
+      .hiss({ time: 0.5, filter: 'highpass', from: 1200, to: 6000, vol: 0.16 }),
   buy: (v) => v.notes([988, 1319, 1568], 0.05, 0.14, 'square', 0.06),
   deny: (v) =>
     v

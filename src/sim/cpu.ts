@@ -1,6 +1,8 @@
 import type { Fighter } from './entities';
 import { canRise, reachOf } from './fighter';
+import { PLANK, pitOf } from './planks';
 import type { Difficulty } from './run';
+import { soulReady } from './soul';
 import { STAGE_FLOOR } from '../content/stages';
 import { TILE } from './tilemap';
 import type { World } from './world';
@@ -20,14 +22,43 @@ interface Skill {
   /** Chance to chase a launched foe off the stage. */
   chase: number;
   heavy: number;
+  /** Chance to go after a lost soul. */
+  greed: number;
   /** Extra attack chance as Heaven, whose air moves a slow player hardly uses. */
   zeal: number;
 }
 
 const LEVELS: Record<Difficulty, Skill> = {
-  easy: { react: 22, dodge: 0.12, shield: 0.5, attack: 0.4, chase: 0, heavy: 0.2, zeal: 0.04 },
-  normal: { react: 12, dodge: 0.32, shield: 0.55, attack: 0.65, chase: 0.25, heavy: 0.3, zeal: 0 },
-  hard: { react: 6, dodge: 0.58, shield: 0.6, attack: 0.85, chase: 0.6, heavy: 0.36, zeal: 0 },
+  easy: {
+    react: 22,
+    dodge: 0.12,
+    shield: 0.5,
+    attack: 0.4,
+    chase: 0,
+    heavy: 0.2,
+    greed: 0.5,
+    zeal: 0.04,
+  },
+  normal: {
+    react: 12,
+    dodge: 0.32,
+    shield: 0.55,
+    attack: 0.65,
+    chase: 0.25,
+    heavy: 0.3,
+    greed: 0.75,
+    zeal: 0,
+  },
+  hard: {
+    react: 6,
+    dodge: 0.58,
+    shield: 0.6,
+    attack: 0.85,
+    chase: 0.6,
+    heavy: 0.36,
+    greed: 0.95,
+    zeal: 0,
+  },
 };
 
 /** Plays the arena by pressing the same buttons a person would. */
@@ -40,6 +71,8 @@ export class CpuBrain {
   private guard = 0;
   private beat = 0;
   private chasing = false;
+  /** The last soul seen, and whether it is worth going for. */
+  private soul = { id: 0, wanted: false };
 
   constructor(
     difficulty: Difficulty,
@@ -75,6 +108,22 @@ export class CpuBrain {
       if (me.t > 14 + this.rng.int(0, 20)) this.tap = this.rng.chance(0.5) ? B.Jump : B.Up;
       return this.tap;
     }
+    // A bridge that gave way leaves a hole to climb out of.
+    const pit = pitOf(w.planks);
+    const at = (x: number): (typeof w.planks)[number] | undefined =>
+      w.planks.find((p) => x >= p.tx * TILE && x < (p.tx + p.n) * TILE);
+    const over = !me.grounded && at(me.x) !== undefined;
+    if (pit && !me.grounded) {
+      const { left: a, right: b } = pit;
+      const low = me.y > floor + 6;
+      // Drifting under an island, the hole may be nearer than the way around it.
+      const near = low && Math.min(Math.abs(me.x - a), Math.abs(me.x - b)) < 70;
+      if (over ? low || (at(me.x)?.state === 'gone' && me.y > floor - 34) : near) {
+        const side = me.x - a < b - me.x ? -1 : 1;
+        this.chasing = false;
+        return this.climb(me, over ? side : -side, over ? Math.min(me.x - a, b - me.x) : 0, floor);
+      }
+    }
     // Getting back to the stage comes first, unless there is air left to chase with.
     const bold =
       me.jumpsLeft > 0 &&
@@ -96,6 +145,22 @@ export class CpuBrain {
       if (me.x > right - room && out & B.Right) out = (out & ~B.Right) | (me.grounded ? 0 : B.Left);
       if (me.x < left + room && out & B.Left) out = (out & ~B.Left) | (me.grounded ? 0 : B.Right);
     }
+    // A diving blow over the bridge would end at the bottom of the hole.
+    if (over) out &= ~B.Down;
+    if (pit && me.grounded && Math.abs(me.y - floor) < 1) {
+      const dir = out & B.Right ? 1 : out & B.Left ? -1 : 0;
+      const under = at(me.x);
+      const next = at(me.x + dir * (12 + Math.abs(me.vx) * 3));
+      if (under?.state === 'cracking' && under.t > PLANK.hold - 20)
+        out |=
+          this.pulse(B.Jump) | (dir ? 0 : me.x < (pit.left + pit.right) / 2 ? B.Left : B.Right);
+      else if (dir && next?.state === 'gone') {
+        // Leaps over a hole, unless its foe is down there.
+        const down = foe.x > pit.left && foe.x < pit.right && foe.y > floor + 10;
+        if (down) out &= ~(B.Left | B.Right);
+        else out |= this.pulse(B.Jump);
+      }
+    }
     return out;
   }
 
@@ -109,7 +174,15 @@ export class CpuBrain {
     if (me.state !== 'free' || (me.vy < 0.4 && !under)) return out;
     if (under && me.dashesLeft > 0 && me.dashCd <= 0) return out | this.pulse(B.Dash);
     if (under) return out | (me.jumpsLeft > 1 ? this.pulse(B.Jump) : 0);
-    const gap = dir > 0 ? left - me.x : me.x - right;
+    return this.climb(me, dir, dir > 0 ? left - me.x : me.x - right, floor);
+  }
+
+  /** Gets back up to an edge `gap` away, one move at a time. */
+  private climb(me: Fighter, dir: number, gap: number, floor: number): number {
+    const out = dir > 0 ? B.Right : B.Left;
+    if (me.state !== 'free' || me.vy < 0.4) return out;
+    // Too low to reach the edge by hand, a wall is still good for a leap.
+    if (me.wall === dir && me.wallJumps < 2 && me.y > floor + 40) return out | this.pulse(B.Jump);
     // Falls first and spends moves late, but not so late that the ledge is gone.
     const line = floor - Math.min(70, gap * 0.45);
     if (me.y < line) return out | (me.faction === 'heaven' ? B.Jump : 0);
@@ -140,8 +213,9 @@ export class CpuBrain {
     const reach = reachOf(me) + 12;
 
     if (foe.state === 'dead') {
+      if (this.seekSoul(w, me, left, right)) return;
       // Waits in the middle while the foe is gone.
-      const mid = (left + right) / 2;
+      const mid = pitOf(w.planks) ? left + (right - left) * 0.2 : (left + right) / 2;
       if (Math.abs(me.x - mid) > 40) this.hold = me.x < mid ? B.Right : B.Left;
       return;
     }
@@ -181,6 +255,11 @@ export class CpuBrain {
     }
 
     const foeOff = foe.x < left - 6 || foe.x > right + 6;
+    const brawl = dist < 46 && Math.abs(dy) < 40 && foe.state !== 'stun';
+    if (!brawl && this.seekSoul(w, me, left, right)) {
+      this.chasing = false;
+      return;
+    }
     this.chasing = foeOff && foe.y < STAGE_FLOOR * TILE + 20 && rng.chance(skill.chase);
     if (foeOff && !this.chasing) {
       // Guards the edge the foe has to come back to.
@@ -248,6 +327,28 @@ export class CpuBrain {
     )
       this.tap = B.Dash;
     else if (dist < 120 && rng.chance(0.14)) this.tap = B.Jump;
+  }
+
+  /** Goes for a drifting soul and swings at it. Returns false if there is none it wants. */
+  private seekSoul(w: World, me: Fighter, left: number, right: number): boolean {
+    const s = w.soul;
+    if (!s) return false;
+    if (this.soul.id !== s.id) this.soul = { id: s.id, wanted: this.rng.chance(this.skill.greed) };
+    if (!this.soul.wanted) return false;
+    const dx = s.x - me.x;
+    const dy = s.y - (me.y - 13);
+    const dist = Math.abs(dx);
+    const toward = dx > 0 ? B.Right : B.Left;
+    if (dist > 14 && this.safe(me, toward, left, right)) this.hold = toward;
+    if (!soulReady(s)) return true;
+    const reach = reachOf(me);
+    if (dist < reach + 8 && Math.abs(dy) < 20) this.tap = B.Attack | toward;
+    else if (dist < 24 && dy < 0 && dy > -reach - 22) this.tap = B.Attack | B.Up;
+    else if (dist < 80 && dy < -20 && me.vy > -1) this.tap = B.Jump;
+    else if (dist < 20 && dy > 20 && !me.grounded) this.tap = B.Attack | B.Down;
+    // Keeps rising while the button is held.
+    if (me.vy < 0 && dy < -10) this.hold |= B.Jump;
+    return true;
   }
 
   private useSkill(

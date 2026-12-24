@@ -1,4 +1,5 @@
 import { text } from '../art/font';
+import { drawAhead } from '../art/sprites';
 import type { TrackId } from '../audio/music';
 import { music } from '../audio/music';
 import type { Faction } from '../content/factions';
@@ -27,6 +28,8 @@ export interface MatchConfig {
 }
 
 const FADE = 14;
+/** Time each step may spend on drawing sprites before they are needed. */
+const AHEAD_MS = 2;
 
 /** Holds the current scene and fades between scenes. */
 export class Game {
@@ -66,6 +69,7 @@ export class Game {
     }
     if (this.fade < 0) this.fade++;
     this.scene?.update();
+    drawAhead(AHEAD_MS);
   }
 
   draw(g: CanvasRenderingContext2D): void {

@@ -82,7 +82,7 @@ export class IntermissionScene implements Scene {
     const { time, input } = this.game;
     const { series } = this.config;
     drawBackdrop(g, 'purgatory', 64, Math.sin(time * 0.12) * 60, 0, SCREEN_W, SCREEN_H, time);
-    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0610, 0.45);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0808, 0.45);
     const top = FACTIONS[this.builds[this.winner].faction];
     text(g, `Round ${series.history.length}: ${this.name(this.winner)} wins`, 320, 26, {
       align: 'center',
@@ -91,7 +91,7 @@ export class IntermissionScene implements Scene {
     });
     text(g, `Best of ${series.bestOf}, first to ${series.target}`, 320, 56, {
       align: 'center',
-      color: 0xc4b8d0,
+      color: 0xc4b8a0,
     });
 
     const same = this.builds[0].faction === this.builds[1].faction;
@@ -116,7 +116,7 @@ export class IntermissionScene implements Scene {
       text(g, this.name(i), tx, 88, { align: 'center' });
       text(g, `${series.wins[i]}`, tx, 104, { align: 'center', scale: 6, color: f.color });
       drawPips(g, tx, 160, series.wins[i], series.target, f.color);
-      text(g, `Level ${b.level}`, tx, 180, { align: 'center', color: 0xa8e4ff });
+      text(g, `Level ${b.level}`, tx, 180, { align: 'center', color: 0xb8ccd4 });
       text(g, `${b.coins} ${f.soul}`, tx, 194, { align: 'center', color: 0xffe9a0 });
     }
 
@@ -151,7 +151,7 @@ export class IntermissionScene implements Scene {
     }
     text(g, `Round ${series.round}: both characters keep everything they have`, 320, 284, {
       align: 'center',
-      color: 0xe4d8ec,
+      color: 0xe0d4bc,
     });
     text(g, `${input.okLabel()} to go on`, 320, 316, {
       align: 'center',

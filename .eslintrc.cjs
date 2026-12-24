@@ -5,7 +5,7 @@ module.exports = {
   plugins: ['@typescript-eslint'],
   extends: ['eslint:recommended', 'plugin:@typescript-eslint/recommended'],
   env: { browser: true, es2022: true, node: true },
-  ignorePatterns: ['dist', 'node_modules', '*.cjs', 'vite.config.ts'],
+  ignorePatterns: ['dist', 'node_modules', '*.cjs', 'vite.config.ts', 'src/vendor'],
   rules: {
     '@typescript-eslint/no-unused-vars': [
       'error',

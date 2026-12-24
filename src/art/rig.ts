@@ -1,9 +1,11 @@
-import { Pix, dim, mix, shade, type Ramp } from './pixels';
+import { Pix, dim, five, mix, shade, type Ramp } from './pixels';
 import type { Pose } from './poses';
 import type { Faction } from '../content/factions';
 import type { WeaponClass } from '../content/weapons';
 
 export type HeadKind =
+  | 'horned'
+  | 'winged'
   | 'demon'
   | 'angel'
   | 'imp'
@@ -33,6 +35,12 @@ export interface Look {
   halo: boolean;
   skirt: 'tunic' | 'loin' | 'robe' | null;
   pads: boolean;
+  /** What covers the chest, for those who stand out. */
+  chest?: 'bare' | 'plate';
+  /** A strip of cloth that trails from the belt. */
+  sash?: Ramp;
+  /** Folded wings hang as a ragged cloak. */
+  cape?: boolean;
   /** Upper length, lower length, thickness. */
   leg: readonly [number, number, number];
   arm: readonly [number, number, number];
@@ -47,9 +55,9 @@ export interface Look {
   rarity: number;
 }
 
-const BONE: Ramp = [0x9a8468, 0xd9c8a0, 0xfff4d2];
+const BONE: Ramp = [0x7a6a58, 0xbcac8c, 0xeee2c4];
 const STEEL: Ramp = [0x5a5f7a, 0x9aa3c0, 0xe6ecff];
-const GOLD: Ramp = [0xa8641c, 0xf0b63a, 0xfff0a0];
+const GOLD: Ramp = [0x7a5220, 0xc89a44, 0xf8e09c];
 const IRON: Ramp = [0x2a2030, 0x4c3c52, 0x7e6a84];
 const WOOD: Ramp = [0x3c2018, 0x6a3c26, 0x9a6238];
 const GEMS = [0xb8b0c8, 0x4fb0ff, 0xc070ff, 0xffb020];
@@ -63,7 +71,13 @@ const down = (from: Pt, len: number, deg: number): Pt => [
 
 export function drawRig(look: Look, pose: Pose, planted: boolean): Pix {
   const [w, h, ox, oy] = look.frame;
-  const p = new Pix(w, h);
+  let p = new Pix(w, h);
+  const whole = p;
+  /** Starts a new layer, whose edge will cast a shadow on the ones before. */
+  const layer = (): void => {
+    if (p !== whole) whole.stack(p);
+    p = new Pix(w, h);
+  };
   const [lu, ll, lr] = look.leg;
   const [au, al, ar] = look.arm;
   const [tl, tr, thr] = look.torso;
@@ -94,11 +108,15 @@ export function drawRig(look: Look, pose: Pose, planted: boolean): Pix {
   const handB = down(elbowB, al, pose.ab + pose.eb);
 
   const back: Pt = [chest[0] - tr * 0.7, chest[1] + 1.5];
-  if (look.wings) wing(p, look, [back[0] - 1, back[1] - 1], pose.wing, true);
+  const cloaked = look.cape && pose.wing < 0.3;
+  if (look.wings && !cloaked) wing(p, look, [back[0] - 1, back[1] - 1], pose.wing, true);
   if (look.tail) tail(p, look, hip, pose);
-  if (look.wings) wing(p, look, back, pose.wing, false);
+  if (look.sash) sash(p, look.sash, hip, thr, pose);
+  if (cloaked) cloak(p, look.wing, back, oy, pose);
+  else if (look.wings) wing(p, look, back, pose.wing, false);
 
   const far = 0.66;
+  layer();
   if (look.weapon === 'claws') weapon(p, look, handB, pose.wp - 14, 0.9, true);
   limb2(
     p,
@@ -110,37 +128,73 @@ export function drawRig(look: Look, pose: Pose, planted: boolean): Pix {
     dim(look.skin, far),
   );
   legs(p, hip, kneeB, footB, lr, dim(look.cloth, far), dim(look.boots, far));
+  layer();
   if (look.skirt === 'robe') robe(p, look, hip, footF, footB, thr, oy);
-  else legs(p, hip, kneeF, footF, lr, look.cloth, look.boots);
+  else {
+    legs(p, hip, kneeF, footF, lr, look.cloth, look.boots);
+    if (look.chest) {
+      p.ellipse(kneeF[0] + 0.6, kneeF[1], lr * 0.85, lr * 0.95, look.trim);
+      const cuff = lerpPt(kneeF, footF, 0.4);
+      p.line(cuff[0] - lr, cuff[1], cuff[0] + lr, cuff[1], look.trim[0]);
+    }
+  }
 
   // Torso, belt and skirt.
-  p.limb(chest[0], chest[1], hip[0], hip[1], tr, thr, look.cloth);
+  layer();
+  p.limb(
+    chest[0],
+    chest[1],
+    hip[0],
+    hip[1],
+    tr,
+    thr,
+    look.chest === 'bare' ? look.skin : look.cloth,
+  );
+  if (look.chest) armour(p, look, chest, hip, tr);
   if (look.skirt === 'tunic' || look.skirt === 'loin') skirt(p, look, hip, thr, pose);
   const bx = Math.round(hip[0]);
   const by = Math.round(hip[1] - 0.5);
-  for (let i = -Math.round(thr); i <= Math.round(thr); i++)
+  for (let i = -Math.round(thr); i <= Math.round(thr); i++) {
     p.set(bx + i, by, look.trim[i > 0 ? 2 : 1]);
-  if (tr > 3) {
-    // Chest detail: a strap or an emblem.
-    const mx = lerpPt(chest, hip, 0.35);
-    p.set(mx[0] + 1, mx[1], look.trim[2]);
-    p.set(mx[0] + 2, mx[1], look.trim[1]);
-    p.set(mx[0] + 1, mx[1] + 1, look.trim[1]);
-    p.set(mx[0] + 1, mx[1] - 1, look.trim[1]);
+    if (tr > 3) p.set(bx + i, by + 1, look.trim[0]);
   }
+  if (tr > 3) p.rect(bx + 1, by - 1, 2, 3, look.chest === 'plate' ? 0x90d4ff : look.trim[2]);
 
+  layer();
   drawHead(p, look, Math.round(head[0]), Math.round(head[1]));
-
+  layer();
   if (look.weapon !== 'none') weapon(p, look, handF, pose.wp, look.weaponScale, false);
   limb2(p, shoulder, elbowF, handF, ar, look.pads ? look.cloth : look.skin, look.skin);
   if (look.pads) {
-    p.ellipse(shoulder[0] - 0.3, shoulder[1] - 0.3, ar + 1.4, ar + 1, look.trim);
+    const [x, y] = [shoulder[0] - 0.3, shoulder[1] - 0.3];
+    if (look.chest === 'bare')
+      for (const [dx, dy, len] of [
+        [-1.5, -1, 1.3],
+        [1, -1.6, 1],
+      ])
+        p.limb(
+          x + dx * ar * 0.6,
+          y + dy,
+          x + dx * ar * 1.3,
+          y - ar * 1.7 * len,
+          ar * 0.5,
+          0.3,
+          BONE,
+        );
+    p.ellipse(x, y, ar + 1.5, ar + 1.1, look.trim);
+    if (look.chest === 'plate') {
+      p.line(x - ar - 1, y + ar * 0.5, x + ar + 1, y + ar * 0.5, look.trim[0]);
+      p.line(x - ar, y + ar * 0.5 + 1, x + ar, y + ar * 0.5 + 1, look.trim[2]);
+    }
   }
+  whole.stack(p);
+  p = whole;
+  p.rim(look.faction === 'hell' ? 0xff7a30 : 0xffe4a8, look.faction === 'hell' ? 0.42 : 0.5);
   p.outline(look.line);
   if (look.halo) {
     const hx = Math.round(head[0]) - 1;
     const hy = Math.round(head[1] - look.headR - 4.5);
-    p.ring(hx, hy, look.headR * 0.95, 1.6, 0xffc83c, 0xfff6c0);
+    p.ring(hx, hy, look.headR * 0.95, 1.6, 0xc89440, 0xffeeb4);
   }
   return p;
 }
@@ -176,6 +230,9 @@ function skirt(p: Pix, look: Look, hip: Pt, r: number, pose: Pose): void {
     ],
     main,
   );
+  if (look.chest)
+    for (const k of [-0.55, 0.05, 0.6])
+      p.line(x + r * k, y + 1, x + (r + flare) * k + sway * 1.4, y + len - 1, main[0]);
   if (look.skirt === 'tunic')
     for (let i = -r - flare; i <= r + flare; i++) p.set(x + i + sway * 1.5, y + len, look.trim[1]);
   else {
@@ -200,60 +257,132 @@ function robe(p: Pix, look: Look, hip: Pt, a: Pt, b: Pt, r: number, floor: numbe
   p.line(hip[0] + 1, hip[1] + 1, (x0 + x1) / 2 + 1, floor - 1, look.cloth[0]);
 }
 
+/** Chest detail over the torso: a breastplate, or straps over bare skin with a hot core. */
+function armour(p: Pix, look: Look, chest: Pt, hip: Pt, r: number): void {
+  const at = (k: number, side: number): Pt => {
+    const [x, y] = lerpPt(chest, hip, k);
+    return [x + side * r, y];
+  };
+  const { trim, cloth } = look;
+  if (look.chest === 'plate') {
+    // Collar, centre ridge and a line under the ribs.
+    p.line(...at(-0.45, -0.5), ...at(-0.1, 0.35), trim[1]);
+    p.line(...at(-0.1, 0.35), ...at(-0.4, 0.9), trim[2]);
+    p.line(...at(0, 0.35), ...at(0.7, 0.3), cloth[0]);
+    p.line(...at(0.55, -0.8), ...at(0.7, 0.3), trim[0]);
+    p.line(...at(0.7, 0.3), ...at(0.5, 0.95), trim[1]);
+    return;
+  }
+  // The far strap, then the near one.
+  p.limb(...at(-0.3, 0.7), ...at(0.8, -0.6), r * 0.2, r * 0.2, cloth);
+  p.limb(...at(-0.4, -0.6), ...at(0.7, 0.75), r * 0.24, r * 0.24, cloth);
+  const [x, y] = at(0.2, 0.22);
+  const s = r > 6 ? 2.4 : 1;
+  p.ellipse(x, y, s + 0.6, s + 0.6, trim[1]);
+  p.ellipse(x + 0.3, y - 0.2, s * 0.6, s * 0.6, 0xfff4c8);
+}
+
+/** Lags behind the body: it streams back when leaning into a run and hangs when still. */
+function sash(p: Pix, c: Ramp, hip: Pt, r: number, pose: Pose): void {
+  const fly = Math.max(0, Math.min(1, (pose.lean + Math.abs(pose.lf - pose.lb) * 0.3) / 34));
+  const wave = Math.sin((pose.lf * 2 + pose.wing * 160) * RAD) * r * 0.5;
+  const from: Pt = [hip[0] - r * 0.7, hip[1]];
+  const mid: Pt = [from[0] - r * (0.5 + fly * 1.3), from[1] + r * (1.9 - fly * 1.1)];
+  const end: Pt = [mid[0] - r * (0.3 + fly * 1.7), mid[1] + r * (1.7 - fly * 1.5) + wave];
+  p.limb(...from, ...mid, r * 0.42, r * 0.5, c);
+  p.limb(...mid, ...end, r * 0.5, r * 0.3, c);
+}
+
+/** Heavy cloth from the shoulders to the ankles, torn at the hem. */
+function cloak(p: Pix, c: Ramp, at: Pt, floor: number, pose: Pose): void {
+  const fly = Math.max(0, Math.min(1, (pose.lean + Math.abs(pose.lf - pose.lb) * 0.2) / 34));
+  const long = Math.max(8, Math.min(22, floor - at[1] - 3));
+  const wave = Math.sin((pose.lf * 2 + pose.wing * 160) * RAD) * 1.6;
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const k = i / (n - 1);
+    const len = long * (0.76 + 0.24 * k) * (i % 2 ? 0.86 : 1);
+    const ang = (6 + 16 * (1 - k) + fly * (62 - 14 * k)) * RAD;
+    const from: Pt = [at[0] + 2.4 * k + 0.4, at[1] - 1 + k];
+    const mid: Pt = [
+      from[0] - Math.sin(ang * 0.8) * len * 0.55,
+      from[1] + Math.cos(ang * 0.8) * len * 0.55,
+    ];
+    const end: Pt = [
+      mid[0] - Math.sin(ang * 1.2) * len * 0.5,
+      mid[1] + Math.cos(ang * 1.2) * len * 0.5 + wave * fly,
+    ];
+    const t: Ramp =
+      i % 2 ? [c[0], mix(c[0], c[1], 0.45), c[1]] : [c[0], c[1], mix(c[1], c[2], 0.6)];
+    p.limb(...from, ...mid, 1.6, 1.9, t);
+    p.limb(...mid, ...end, 1.9, 0.5, t);
+  }
+}
+
 function wing(p: Pix, look: Look, at: Pt, open: number, far: boolean): void {
-  const r = far ? dim(look.wing, 0.7) : look.wing;
+  const r = far ? dim(look.wing, 0.66) : look.wing;
   const s = look.wingSize;
   const [x, y] = at;
   // Closed wings hang down the back. Open ones sweep up and out.
-  const a = (200 + open * 62 + (far ? 10 : 0)) * RAD;
-  const tip: Pt = [x + Math.cos(a) * -1 * s * -1, y];
-  tip[0] = x - Math.sin((25 + open * 75) * RAD) * s;
-  tip[1] = y - Math.cos((160 - open * 118) * RAD) * s * 0.95 - (far ? 2 : 0);
+  const tip: Pt = [
+    x - Math.sin((25 + open * 75) * RAD) * s,
+    y - Math.cos((160 - open * 118) * RAD) * s * 0.95 - (far ? 2 : 0),
+  ];
+  const big = s > 24;
   if (look.wings === 'bat') {
-    const mid: Pt = [x - s * (0.22 + open * 0.1), y - s * (0.22 + open * 0.42)];
-    const low: Pt = [x - s * (0.32 + open * 0.42), y + s * (0.62 - open * 0.28)];
-    const low2: Pt = [x - s * 0.1, y + s * (0.62 - open * 0.14)];
-    const dip = lerpPt(tip, low, 0.5);
-    p.poly(
-      [
-        [x, y],
-        mid,
-        tip,
-        [dip[0] + s * 0.12, dip[1] - s * 0.06],
-        low,
-        [x - s * 0.16, y + s * 0.4],
-        low2,
-      ],
-      [r[0], mix(r[0], r[1], 0.6), r[1]],
-    );
-    p.limb(x, y, mid[0], mid[1], 1, 0.8, r);
-    p.limb(mid[0], mid[1], tip[0], tip[1], 0.9, 0.5, r);
-    p.line(mid[0], mid[1], low[0], low[1], r[2]);
-    p.line(mid[0], mid[1], low2[0], low2[1], r[1]);
-    p.set(mid[0], mid[1] - 1, BONE[2]);
-  } else {
-    const n = 6;
-    const elbow: Pt = [x - s * (0.2 + open * 0.08), y - s * (0.16 + open * 0.36)];
+    const wrist: Pt = [x - s * (0.24 + open * 0.1), y - s * (0.28 + open * 0.42)];
+    // Three fingers run from the wrist. Skin hangs between them in scallops.
+    const ends: Pt[] = [
+      tip,
+      [x - s * (0.62 + open * 0.32), y + s * (0.42 - open * 0.42)],
+      [x - s * (0.36 + open * 0.24), y + s * (0.66 - open * 0.3)],
+      [x - s * 0.08, y + s * (0.6 - open * 0.14)],
+    ];
+    const edge: Pt[] = [];
+    ends.forEach((e, i) => {
+      edge.push(e);
+      const next = ends[i + 1];
+      if (next) edge.push(lerpPt(lerpPt(e, next, 0.5), wrist, 0.3));
+    });
+    p.poly([[x, y], wrist, ...edge], [r[0], mix(r[0], r[1], 0.55), mix(r[0], r[1], 0.9)]);
+    // The skin glows toward its torn hem.
+    for (let i = 0; i + 1 < edge.length; i++)
+      p.line(...edge[i], ...edge[i + 1], mix(r[1], r[2], far ? 0.1 : 0.45));
+    for (const e of ends.slice(1)) {
+      p.limb(...wrist, ...e, big ? 1.3 : 0.7, 0.4, [r[0], r[1], r[2]]);
+      p.set(e[0], e[1] + 1, BONE[far ? 0 : 1]);
+    }
+    p.limb(x, y, ...wrist, big ? 2.2 : 1.3, big ? 1.7 : 1, r);
+    p.limb(...wrist, ...tip, big ? 1.7 : 1, 0.5, r);
+    p.limb(wrist[0], wrist[1], wrist[0] + 1, wrist[1] - s * 0.17, big ? 1.4 : 0.8, 0.3, BONE);
+    return;
+  }
+  const elbow: Pt = [x - s * (0.2 + open * 0.08), y - s * (0.18 + open * 0.38)];
+  const along = (k: number): Pt =>
+    lerpPt(lerpPt([x, y], elbow, Math.min(1, k * 2)), tip, Math.max(0, k * 2 - 1) * 0.55);
+  // Two rows: long flight feathers with cool tips, then short ones that cover their roots.
+  const row = (n: number, long: number, width: number, tone: (i: number) => Ramp): void => {
     for (let i = n - 1; i >= 0; i--) {
       const k = i / (n - 1);
-      const root = lerpPt(
-        lerpPt([x, y], elbow, Math.min(1, k * 2)),
-        tip,
-        Math.max(0, k * 2 - 1) * 0.55,
-      );
-      const hang = (12 + open * 34) * (0.3 + k);
-      const len = s * (0.5 + 0.3 * k);
+      const root = along(k);
+      const hang = (10 + open * 36) * (0.3 + k);
+      const len = s * long * (0.72 + 0.42 * k);
       const end: Pt = [
         root[0] - Math.sin(hang * RAD) * len,
         root[1] + Math.cos(hang * RAD) * len * (1 - open * 0.2),
       ];
-      const c: Ramp = i % 2 ? r : [r[0], mix(r[0], r[1], 0.55), r[1]];
-      p.limb(root[0], root[1], end[0], end[1], 1.5, 0.8, c);
+      p.limb(...root, ...end, width, width * 0.6, tone(i));
+      p.set(...lerpPt(root, end, 0.98), r[0]);
     }
-    p.limb(x, y, elbow[0], elbow[1], 1.7, 1.7, [r[1], r[2], r[2]]);
-    const out = lerpPt(elbow, tip, 0.6);
-    p.limb(elbow[0], elbow[1], out[0], out[1], 1.7, 1.1, [r[1], r[2], r[2]]);
-  }
+  };
+  const w = big ? 2.6 : 1.4;
+  const cool: Ramp = [r[0], mix(r[0], r[1], 0.45), r[1]];
+  const warm: Ramp = [mix(r[0], r[1], 0.6), r[1], r[2]];
+  row(big ? 9 : 7, 0.72, w, (i) => (i % 2 ? cool : warm));
+  row(big ? 7 : 5, 0.36, w, (i) => (i % 2 ? warm : [r[1], r[2], r[2]]));
+  const arm: Ramp = [r[1], r[2], r[2]];
+  p.limb(x, y, ...elbow, w, w * 1.1, arm);
+  p.limb(...elbow, ...lerpPt(elbow, tip, 0.6), w * 1.1, w * 0.7, arm);
 }
 
 function tail(p: Pix, look: Look, hip: Pt, pose: Pose): void {
@@ -276,6 +405,68 @@ function tail(p: Pix, look: Look, hip: Pt, pose: Pose): void {
   );
 }
 
+/** Faces are placed pixel by pixel: at this size every one of them matters. */
+const DEMON = [
+  '....23344....',
+  '..2233334....',
+  '.2233334dde..',
+  '.2232ccddde..',
+  '.223kkcddkk..',
+  '122bcokkdko..',
+  '12bbcooccoo..',
+  '.1bbcccbcdde.',
+  '..abbcckkkkc.',
+  '...abbcwccw..',
+  '....aabbbc...',
+];
+const ANGEL = [
+  '....33444....',
+  '..233344454..',
+  '.2233334444..',
+  '.223333344u..',
+  '.sttuuuuvvu..',
+  '12233bcdddd..',
+  '1223bcwodwo..',
+  '1223bcwOdwO..',
+  '12233bccdde..',
+  '.1223bcckkc..',
+  '.122.abcccb..',
+  '......abbb...',
+];
+
+const GREAT_HELM = [
+  '....2334...',
+  '..12233444.',
+  '.1122334445',
+  '.1122333344',
+  '.11kkkkkkkk',
+  '.11koOkkoOk',
+  '.1122233k34',
+  '.112k2k3k3.',
+  '..1122233k.',
+  '..11k2k3k..',
+  '...rstuu...',
+];
+const VISOR = [
+  '.....tu....',
+  '...233tu...',
+  '..22334tv..',
+  '.1223344tv.',
+  '.12233444u.',
+  '.1223344455',
+  '.12kkkkOokk',
+  '.1223344kv.',
+  '.112233k5v.',
+  '..112234v..',
+  '...12233...',
+  '...rstuv...',
+];
+
+/** Names the five tones of a material by letter, dark to bright. */
+function tones(r: Ramp, letters: string): Record<string, number> {
+  return Object.fromEntries(five(r).map((c, i) => [letters[i], c]));
+}
+
 function drawHead(p: Pix, look: Look, x: number, y: number): void {
   const { skin, hair, trim, eye } = look;
   const r = look.headR;
@@ -293,75 +484,76 @@ function drawHead(p: Pix, look: Look, x: number, y: number): void {
     p.limb(x + bx, y + by, x + cx, y + cy, t * 0.75, 0.4, c);
   };
   switch (look.head) {
-    case 'demon':
-      horn(-2, -3, -5, -7, -3, -11, 1.5, dim(BONE, 0.75));
-      p.poly(
-        [
-          [x - 3, y - 5],
-          [x - 9, y - 3],
-          [x - 5, y - 1],
-          [x - 9, y + 3],
-          [x - 4, y + 3],
-          [x, y],
-        ],
-        hair,
-      );
-      p.ellipse(x, y, r, r * 0.95, skin);
-      p.ellipse(x + 1.5, y + 2.6, 3.4, 2.4, skin);
-      p.poly(
-        [
-          [x - 5, y - 1],
-          [x - 4, y - 5],
-          [x, y - 6],
-          [x + 5, y - 4],
-          [x + 2, y - 3],
-          [x, y - 2],
-          [x - 2, y + 1],
-        ],
-        hair,
-      );
-      p.poly(
-        [
-          [x - 2, y],
-          [x - 7, y - 2],
-          [x - 3, y + 2],
-        ],
-        skin,
-      );
-      horn(2, -4, 4, -8, 8, -10, 1.6);
-      p.set(x + 2, y, eye);
-      p.set(x + 3, y, eye);
-      p.set(x + 3, y + 1, mix(eye, 0xff5010, 0.5));
-      p.line(x + 1, y - 1, x + 4, y - 2, look.line);
-      p.set(x + 4, y + 3, 0xfff4d2);
-      p.line(x + 1, y + 3, x + 3, y + 3, skin[0]);
+    case 'horned': {
+      // A closed helm with a burning slit. The horns are iron, one of them broken.
+      const iron = hair;
+      horn(2, -4, 6, -6, 7, -10, 1.3, dim(iron, 0.7));
+      p.stamp(x - 5, y - 5, GREAT_HELM, {
+        ...tones(iron, '12345'),
+        ...tones(trim, 'rstuv'),
+        k: 0x0a0608,
+        o: eye,
+        O: mix(eye, 0xffffff, 0.5),
+      });
+      horn(-2, -3, -6, -5, -8, -10, 1.7, iron);
+      p.limb(x - 8, y - 10, x - 6, y - 13, 0.8, 0.3, iron);
       break;
-    case 'angel':
-      p.ellipse(x - 2.4, y + 1, 4.4, 5.4, dim(hair, 0.85));
-      p.ellipse(x + 0.4, y + 0.6, r - 0.5, r - 0.3, skin);
-      p.ellipse(x - 1.2, y - 3, r, 2.9, hair);
-      p.poly(
-        [
-          [x - 5, y - 3],
-          [x + 4, y - 4],
-          [x + 5, y - 1],
-          [x + 3, y - 2],
-          [x + 1, y - 1],
-          [x - 1, y - 2],
-          [x - 3, y + 4],
-          [x - 6, y + 6],
-        ],
-        hair,
-      );
-      p.line(x - 5, y + 5, x - 7, y + 8, hair[1]);
-      p.set(x + 2, y, 0xffffff);
-      p.set(x + 3, y, eye);
-      p.set(x + 3, y + 1, eye);
-      p.set(x + 2, y + 1, shade(eye, 0.7));
-      p.line(x + 2, y + 3, x + 3, y + 3, skin[0]);
-      p.line(x - 4, y - 3, x + 4, y - 3, trim[1]);
-      p.set(x + 4, y - 3, trim[2]);
+    }
+    case 'winged': {
+      p.stamp(x - 5, y - 6, VISOR, {
+        ...tones(hair, '12345'),
+        ...tones(trim, 'rstuv'),
+        k: 0x14121c,
+        o: eye,
+        O: mix(eye, 0xffffff, 0.5),
+      });
+      // Swept metal wings on the temple.
+      p.limb(x - 2, y - 1, x - 9, y - 6, 1.3, 0.3, trim);
+      p.limb(x - 2, y, x - 8, y - 3, 1.1, 0.3, trim);
+      p.limb(x - 2, y + 1, x - 7, y, 0.9, 0.3, trim);
       break;
+    }
+    case 'demon': {
+      // Far horn, mane, face, then the near horn sweeping back.
+      horn(3, -4, 6, -7, 7, -12, 1.4, dim(BONE, 0.72));
+      for (const [bx, by, r0] of [
+        [-8, -4, 2.2],
+        [-9, 0, 2.2],
+        [-7, 4, 1.8],
+      ])
+        p.limb(x - 2, y - 1, x + bx, y + by, r0, 0.3, hair);
+      p.stamp(x - 6, y - 5, DEMON, {
+        ...tones(skin, 'abcde'),
+        ...tones(hair, '12345'),
+        k: look.line,
+        o: eye,
+        O: 0xffffff,
+        w: BONE[2],
+      });
+      p.limb(x - 3, y + 1, x - 8, y - 2, 1.5, 0.3, skin);
+      horn(-1, -4, -5, -7, -6, -11, 1.9);
+      p.limb(x - 6, y - 11, x - 3, y - 14, 0.8, 0.3, BONE);
+      break;
+    }
+    case 'angel': {
+      const sway = (x % 2) * 0.6;
+      p.limb(x - 3, y, x - 6, y + 5, 3.2, 2.2, dim(hair, 0.86));
+      p.limb(x - 6, y + 5, x - 9 - sway, y + 9, 2, 0.4, dim(hair, 0.86));
+      p.limb(x - 4, y + 2, x - 7, y + 7, 1.6, 0.4, hair);
+      p.stamp(x - 6, y - 6, ANGEL, {
+        ...tones(skin, 'abcde'),
+        ...tones(hair, '12345'),
+        ...tones(trim, 'rstuv'),
+        o: eye,
+        O: shade(eye, 0.55),
+        w: 0xffffff,
+        k: shade(skin[0], 0.7),
+      });
+      // A small wing on the circlet.
+      p.limb(x - 3, y - 3, x - 8, y - 7, 1.2, 0.3, look.wing);
+      p.limb(x - 3, y - 2, x - 8, y - 4, 1, 0.3, look.wing);
+      break;
+    }
     case 'imp':
       p.poly(
         [
@@ -416,95 +608,125 @@ function drawHead(p: Pix, look: Look, x: number, y: number): void {
       p.line(x - 5, y + 5, x + 5, y + 4, trim[1]);
       break;
     case 'archer':
-      p.ellipse(x - 1, y, r, r, hair);
-      p.ellipse(x + 1, y + 0.8, r - 1.2, r - 1, skin);
-      p.poly(
-        [
-          [x - 5, y - 2],
-          [x + 4, y - 4],
-          [x + 3, y - 1],
-          [x - 1, y - 1],
-          [x - 4, y + 5],
-        ],
-        hair,
-      );
-      p.set(x + 2, y + 1, eye);
-      p.set(x + 4, y + 1, eye);
-      p.line(x - 4, y - 2, x + 4, y - 3, trim[2]);
+      // Loose hair, a laurel, and a hood pushed back on the neck.
+      p.limb(x - 3, y + 1, x - 7, y + 5, 2.8, 1.4, dim(hair, 0.82));
+      p.limb(x - 6, y + 4, x - 10, y + 5, 1.4, 0.4, dim(hair, 0.82));
+      p.limb(x - 4, y + 5, x + 2, y + 5, 1.6, 1.2, look.cloth);
+      p.stamp(x - 6, y - 6, ANGEL, {
+        ...tones(skin, 'abcde'),
+        ...tones(hair, '12345'),
+        ...tones(trim, 'rstuv'),
+        o: eye,
+        O: shade(eye, 0.6),
+        w: 0xffffff,
+        k: shade(skin[0], 0.7),
+      });
+      for (const i of [0, 1, 2]) p.limb(x - 5 + i * 3, y - 3, x - 6 + i * 3, y - 6, 0.8, 0.3, trim);
       break;
     case 'ogre':
-      horn(-3, -4, -7, -7, -6, -12, 2);
-      p.ellipse(x, y, r, r * 0.9, skin);
-      p.ellipse(x + 2, y + 3, r * 0.8, r * 0.55, skin);
-      horn(3, -4, 7, -6, 9, -11, 2);
-      p.rect(x + 1, y - 2, 2, 2, eye);
-      p.rect(x + 5, y - 2, 2, 2, eye);
-      p.line(x, y - 3, x + 7, y - 3, skin[0]);
-      p.line(x - 1, y + 4, x + 7, y + 4, look.line);
-      p.limb(x + 1, y + 4, x + 1, y + 1, 0.8, 0.4, BONE);
-      p.limb(x + 6, y + 4, x + 6, y + 1, 0.8, 0.4, BONE);
+      horn(-3, -4, -8, -7, -7, -13, 2.2, dim(BONE, 0.8));
+      p.ellipse(x - 1, y - 1, r, r * 0.9, skin);
+      // A heavy jaw pushed forward, under a brow that hides the eyes.
+      p.ellipse(x + 2, y + 3.4, r * 0.95, r * 0.62, skin);
+      p.limb(x - 1, y - 3, x + 7, y - 3.4, 1.7, 1.4, skin);
+      p.rect(x, y - 2, 8, 1, shade(skin[0], 0.6));
+      p.rect(x + 1, y - 1, 2, 1, eye);
+      p.rect(x + 5, y - 1, 2, 1, eye);
+      p.set(x + 2, y - 1, 0xfff0a0);
+      p.set(x + 6, y - 1, 0xfff0a0);
+      p.limb(x + 4, y + 0.5, x + 4.6, y + 1.4, 1.2, 1.1, skin);
+      p.line(x - 1, y + 4, x + 8, y + 4, look.line);
+      p.limb(x + 1, y + 5, x + 0.6, y, 1.1, 0.3, BONE);
+      p.limb(x + 7, y + 5, x + 7.6, y, 1.1, 0.3, BONE);
+      p.line(x - 4, y - 4, x - 2, y + 1, skin[0]);
+      p.set(x + 4, y + 2, trim[1]);
+      horn(3, -5, 8, -7, 10, -13, 2.2);
       break;
-    case 'golem':
+    case 'golem': {
+      // A keystone for a head, with a lit slit and runes.
       p.poly(
         [
-          [x - 6, y + 5],
-          [x - 6, y - 5],
-          [x + 6, y - 5],
-          [x + 6, y + 5],
+          [x - 5, y + 6],
+          [x - 7, y - 5],
+          [x + 7, y - 5],
+          [x + 6, y + 6],
         ],
         skin,
       );
-      p.rect(x - 7, y - 7, 14, 2, trim[1]);
-      p.rect(x - 7, y - 7, 14, 1, trim[2]);
-      p.rect(x + 1, y - 1, 5, 2, eye);
-      p.rect(x + 2, y - 1, 1, 1, 0xffffff);
-      p.line(x - 5, y + 2, x - 1, y + 4, skin[0]);
-      p.line(x + 1, y + 3, x + 5, y + 3, skin[0]);
-      break;
-    case 'archfiend':
-      horn(-4, -6, -13, -10, -12, -20, 2.8, dim(BONE, 0.7));
-      p.ellipse(x, y, r, r * 0.92, skin);
-      p.ellipse(x + 3, y + 5, r * 0.72, r * 0.5, skin);
+      p.rect(x - 7, y - 5, 2, 9, skin[0]);
+      p.rect(x + 5, y - 4, 2, 7, skin[2]);
+      p.rect(x - 8, y - 8, 16, 3, trim[1]);
+      p.rect(x - 8, y - 8, 16, 1, trim[2]);
+      p.rect(x - 8, y - 5, 16, 1, trim[0]);
       p.poly(
         [
-          [x - 8, y - 3],
-          [x - 6, y - 9],
-          [x + 1, y - 10],
-          [x + 7, y - 6],
-          [x + 2, y - 5],
-          [x - 3, y - 2],
+          [x - 2, y - 8],
+          [x + 1, y - 13],
+          [x + 4, y - 8],
         ],
-        hair,
+        trim,
       );
-      horn(5, -6, 12, -10, 15, -19, 2.8);
+      p.rect(x - 1, y - 3, 8, 4, 0x24305c);
+      p.rect(x + 1, y - 2, 5, 2, eye);
+      p.rect(x + 3, y - 2, 2, 1, 0xffffff);
+      p.line(x + 2, y + 2, x + 2, y + 5, skin[0]);
+      p.line(x - 5, y, x - 3, y + 3, skin[0]);
+      p.set(x - 4, y - 2, eye);
+      p.set(x - 4, y - 1, mix(eye, skin[0], 0.4));
+      break;
+    }
+    case 'archfiend': {
+      const mane: Ramp = [0x7a1c10, 0xe05a18, 0xffc850];
+      horn(5, -7, 11, -10, 13, -20, 2.4, dim(BONE, 0.7));
+      // A burning mane, longest at the neck.
+      for (const [bx, by, t] of [
+        [-9, -9, 3],
+        [-13, -5, 3.2],
+        [-14, 1, 3.4],
+        [-12, 7, 3],
+      ])
+        p.limb(x - 3, y - 1, x + bx + (y % 2) * 0.7, y + by, t, 0.4, mane);
+      p.ellipse(x, y, r, r * 0.95, skin);
+      p.ellipse(x + 4, y + 4.6, r * 0.68, r * 0.52, skin);
+      p.limb(x - 1, y - 3.4, x + 9, y - 2.6, 1.9, 1.6, skin);
       p.poly(
         [
           [x + 1, y - 2],
           [x + 5, y],
-          [x + 1, y],
+          [x + 2, y + 1],
         ],
         eye,
       );
       p.poly(
         [
-          [x + 6, y],
-          [x + 10, y - 2],
-          [x + 9, y],
+          [x + 7, y],
+          [x + 11, y - 2],
+          [x + 9, y + 1],
         ],
         eye,
       );
-      p.line(x - 1, y + 5, x + 9, y + 5, look.line);
-      for (const i of [0, 3, 6, 9])
-        p.limb(x + i, y + 5, x + i, y + (i % 2 ? 7 : 3), 0.8, 0.4, BONE);
+      p.set(x + 3, y, 0xffffff);
+      p.set(x + 9, y, 0xffffff);
+      p.line(x, y - 2, x + 5, y - 1, skin[0]);
+      p.set(x + 6, y + 2, skin[0]);
+      p.set(x + 8, y + 2, skin[0]);
+      p.rect(x, y + 5, 11, 2, 0x2a0608);
+      for (const i of [0, 3, 6, 9]) p.limb(x + i + 0.5, y + 4, x + i + 0.5, y + 6, 0.9, 0.3, BONE);
+      p.limb(x + 2, y + 8, x + 2, y + 4, 1.1, 0.3, BONE);
+      p.limb(x + 9, y + 8, x + 9, y + 4, 1.1, 0.3, BONE);
       p.poly(
         [
-          [x, y + 9],
-          [x + 7, y + 9],
-          [x + 4, y + 16],
+          [x + 1, y + 9],
+          [x + 8, y + 9],
+          [x + 5, y + 17],
         ],
-        hair,
+        mane,
       );
+      horn(-2, -6, -10, -11, -9, -22, 3.2);
+      p.line(x - 5, y - 9, x - 3, y - 7, BONE[0]);
+      p.line(x - 9, y - 13, x - 7, y - 12, BONE[0]);
       break;
+    }
     case 'justicar':
       p.poly(
         [
@@ -631,7 +853,7 @@ function weapon(p: Pix, look: Look, hand: Pt, deg: number, scale: number, far: b
       break;
     case 'claws':
       limb(-2, 0, 2, 0, 2, 2.2, hell ? IRON : GOLD);
-      for (const n of [-2.6, 0, 2.6]) limb(2, n, hell ? 12 : 11, n * 1.5, 0.9, 0.3, m);
+      for (const n of [-2.6, 0, 2.6]) limb(2, n, hell ? 12 : 11, n * 1.5, 1, 0.35, hell ? BONE : m);
       line(3, -2.6, 11, -4, edge);
       dot(0, 0, gem);
       break;

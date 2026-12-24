@@ -1,4 +1,4 @@
-import { T, TILE, type TileMap } from './tilemap';
+import { oneWay, T, TILE, type TileMap } from './tilemap';
 import type { Box } from '../core/math';
 
 /** A moving box. `x` is its horizontal centre and `y` is its feet. */
@@ -76,7 +76,7 @@ export function groundAhead(map: TileMap, b: Body, dir: number): boolean {
   const tx = Math.floor((b.x + dir * (b.w / 2 + 3)) / TILE);
   const ty = Math.floor((b.y + 2) / TILE);
   const t = map.get(tx, ty);
-  return t === T.Solid || t === T.Platform;
+  return t === T.Solid || oneWay(t);
 }
 
 /**
@@ -139,7 +139,7 @@ function landingTop(map: TileMap, b: Body, ny: number): number | null {
   for (let tx = Math.floor((b.x - b.w / 2 + EPS) / TILE); tx <= x1; tx++) {
     const t = map.get(tx, ty);
     if (t === T.Solid) return top;
-    if (t === T.Platform && b.drop <= 0 && b.y <= top + EPS) return top;
+    if (oneWay(t) && b.drop <= 0 && b.y <= top + EPS) return top;
   }
   return null;
 }

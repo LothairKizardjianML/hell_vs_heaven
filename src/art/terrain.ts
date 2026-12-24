@@ -44,13 +44,13 @@ function texture(side: Side): Uint32Array {
       const d = dither(x, y) - 0.5;
       if (side === 'hell') {
         const c = cells(x / 12.8, y / 12.8, 20, 3);
-        const tones = [0x1a0d16, 0x26121d, 0x341926, 0x452331];
+        const tones = [0x18141a, 0x262026, 0x363036, 0x4a4244];
         const v =
           c.id * 1.8 + (1 - c.near) * 1.4 + fbm(x / 16, y / 16, 16, 5) * 1.2 + d * 0.5 - 0.7;
         let col = tones[Math.max(0, Math.min(3, Math.floor(v)))];
         if (c.gap < 0.09) {
           const hot = noise(x / 32, y / 32, 8, 23);
-          col = hot > 0.76 ? (hot > 0.84 ? 0xff9a3a : 0xb8381c) : 0x10070e;
+          col = hot > 0.8 ? (hot > 0.87 ? 0xff9a3a : 0x9c381c) : 0x0c090c;
         }
         p.set(x, y, col);
       } else {
@@ -58,13 +58,16 @@ function texture(side: Side): Uint32Array {
         const bx = (x + (row % 2) * 16) % 32;
         const by = y % 16;
         const vein = Math.abs(fbm(x / 32, y / 32, 8, 21) - 0.5);
-        const tones = [0x8c9cca, 0xa9b8de, 0xc3d0ec, 0xdbe5f8];
+        const tones = [0x5e5852, 0x746c62, 0x8c8272, 0xa69a84];
         const v =
           1.35 + fbm(x / 16, y / 16, 16, 9) * 2 + d * 0.6 + (by < 3 ? 0.5 : by > 12 ? -0.5 : 0);
         let col = tones[Math.max(0, Math.min(3, Math.floor(v)))];
-        if (vein < 0.018) col = 0x98a8d6;
-        if (by === 0 || bx === 0) col = 0x7586b8;
-        else if (by === 1 || bx === 1) col = 0xeaf1ff;
+        if (vein < 0.018) col = 0x4c463e;
+        if (by === 0 || bx === 0) col = 0x3c3632;
+        else if (by === 1 || bx === 1) col = 0xb8ac90;
+        // Blocks that fell out or were pushed in.
+        else if (noise(Math.floor((x + (row % 2) * 16) / 32), row, 16, 31) > 0.8)
+          col = mix(col, 0x2c2826, 0.5);
         p.set(x, y, col);
       }
     }
@@ -85,9 +88,27 @@ const rgb = (c: number): number =>
 /** How far, in tiles, light gets into rock. */
 const REACH = 3;
 
+/** Every tile within that reach, closest first. */
+const AROUND: [number, number][] = [];
+for (let dy = -REACH; dy <= REACH; dy++)
+  for (let dx = -REACH; dx <= REACH; dx++) if (dx || dy) AROUND.push([dx, dy]);
+AROUND.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+
+/** Whether an offset `a` lies between the centre and `b` along one axis. */
+const hides = (a: number, b: number): boolean => (b < 0 ? a <= 0 && a >= b : a >= 0 && a <= b);
+
 /** Fades a stored pixel toward a colour, for rock far from the surface. */
 const deep = (c: number, to: number, k: number): number =>
   rgb(mix(((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255), to, k));
+
+/** What rock fades to far from any light, and how much. */
+const DEPTHS: Record<Side, number> = { hell: 0x080608, heaven: 0x24201f };
+const FADE = 0.66;
+
+/** Ground textures at full depth, for the rock that no light reaches. */
+const buried: Partial<Record<Side, Uint32Array>> = {};
+const buriedTexture = (side: Side): Uint32Array =>
+  (buried[side] ??= texture(side).map((c) => deep(c, DEPTHS[side], FADE)));
 
 export function drawTerrain(map: TileMap, theme: Theme, seed: number): Terrain {
   const p = new Pix(map.pxW, map.pxH);
@@ -114,17 +135,25 @@ export function drawTerrain(map: TileMap, theme: Theme, seed: number): Terrain {
       const up2 = !up && open(0, -2);
       // Open tiles nearby. Rock darkens with its distance to the closest one.
       const near: [number, number][] = [];
-      for (let dy = -REACH; dy <= REACH; dy++)
-        for (let dx = -REACH; dx <= REACH; dx++)
-          if (open(dx, dy)) near.push([dx * TILE, dy * TILE]);
+      for (const [dx, dy] of AROUND)
+        // One that lies behind another is never the closest.
+        if (open(dx, dy) && !near.some(([ox, oy]) => hides(ox / TILE, dx) && hides(oy / TILE, dy)))
+          near.push([dx * TILE, dy * TILE]);
+      if (near.length === 0) {
+        for (let y = ty * TILE; y < (ty + 1) * TILE; y++)
+          for (let x = tx * TILE; x < (tx + 1) * TILE; x++)
+            p.d[y * p.w + x] = buriedTexture(sideAt(theme, x, y, mid))[(y % TEX) * TEX + (x % TEX)];
+        continue;
+      }
       const shade = (i: number, j: number): number => {
-        let best = REACH * TILE;
+        let best = (REACH * TILE) ** 2;
         for (const [ox, oy] of near) {
-          const gx = Math.max(ox - i, 0, i - ox - 15);
-          const gy = Math.max(oy - j, 0, j - oy - 15);
-          best = Math.min(best, Math.hypot(gx, gy));
+          const gx = ox > 0 ? ox - i : ox < 0 ? i - ox - 15 : 0;
+          const gy = oy > 0 ? oy - j : oy < 0 ? j - oy - 15 : 0;
+          const d = gx * gx + gy * gy;
+          if (d < best) best = d;
         }
-        return clamp((best - 14) / 34, 0, 1);
+        return clamp((Math.sqrt(best) - 14) / 34, 0, 1);
       };
       for (let j = 0; j < TILE; j++)
         for (let i = 0; i < TILE; i++) {
@@ -142,27 +171,27 @@ export function drawTerrain(map: TileMap, theme: Theme, seed: number): Terrain {
           if (Math.min(l, r) + Math.min(u, d) < 2) continue;
           const edge = Math.min(l, r, d);
           if (side === 'hell') {
-            const depth = 3 + Math.floor(noise(x / 5, 0, 4096, 8) * 5);
-            if (u === 0) c = rgb(0xf0a070);
-            else if (u < 2) c = rgb(0xa85a4c);
-            else if (u < depth) c = rgb((x + y) % 3 ? 0x74383a : 0x5a2a32);
-            else if (d === 0) c = rgb(0xd0481c);
-            else if (d === 1) c = rgb(0x6a2018);
-            else if (edge === 0) c = rgb(0x6c3440);
-            else if (edge === 1) c = rgb(0x4a2230);
-            else c = deep(c, 0x0a050a, 0.62 * shade(i, j));
+            const depth = u < 8 ? 3 + Math.floor(noise(x / 5, 0, 4096, 8) * 5) : 0;
+            if (u === 0) c = rgb(0xd0b8a0);
+            else if (u < 2) c = rgb(0x8c7468);
+            else if (u < depth) c = rgb((x + y) % 3 ? 0x5c4c48 : 0x443838);
+            else if (d === 0) c = rgb(0x7c3820);
+            else if (d === 1) c = rgb(0x3c2422);
+            else if (edge === 0) c = rgb(0x66544e);
+            else if (edge === 1) c = rgb(0x40363a);
+            else c = deep(c, DEPTHS.hell, FADE * shade(i, j));
           } else {
-            const puff =
-              4 + Math.round(Math.abs(Math.sin(x * 0.26 + noise(x / 20, 1, 4096, 4) * 5)) * 4);
-            if (u === 0) c = rgb(0xffffff);
-            else if (u < puff - 2) c = rgb(0xf4f8ff);
-            else if (u < puff) c = rgb(0xc4d6f8);
-            else if (u < puff + 2) c = rgb(u === puff ? 0xffe690 : 0xd89a30);
-            else if (d === 0) c = rgb(0xd89a30);
-            else if (d === 1) c = rgb(0xffe08a);
-            else if (edge === 0) c = rgb(0xf0f5ff);
-            else if (edge === 1) c = rgb(0xb4c2e4);
-            else c = deep(c, 0x6474ac, 0.55 * shade(i, j));
+            // Dry golden grass hangs over the edge of worn blocks.
+            const blade =
+              u < 12 ? 2 + Math.floor(Math.pow(noise(x / 1.6, 1, 4096, 4), 1.6) * 9) : 0;
+            if (u === 0) c = rgb(0xffeeb0);
+            else if (u < blade) c = rgb(u < 2 ? 0xe0bc64 : x % 3 ? 0xb08c40 : 0x84682e);
+            else if (u === blade) c = rgb(0x3c342a);
+            else if (d === 0) c = rgb(0xa8843c);
+            else if (d === 1) c = rgb(0x5c4c34);
+            else if (edge === 0) c = rgb(0xc8bca0);
+            else if (edge === 1) c = rgb(0x8c8270);
+            else c = deep(c, DEPTHS.heaven, FADE * shade(i, j));
           }
           p.d[at] = c;
         }
@@ -202,11 +231,11 @@ function platforms(p: Pix, map: TileMap, theme: Theme, mid: number): void {
       if (sideAt(theme, x + w / 2, y, mid) === 'hell') {
         // Riveted iron bridge with a hot rim.
         for (let i = 0; i < w; i++) {
-          p.set(x + i, y, 0xe09468);
-          p.set(x + i, y + 1, 0x8c4a48);
-          p.set(x + i, y + 2, 0x5c2c3a);
-          p.set(x + i, y + 3, 0x3c1c2a);
-          if (i % 8 === 4) p.set(x + i, y + 2, 0xffc070);
+          p.set(x + i, y, 0xd4bca0);
+          p.set(x + i, y + 1, 0x86706a);
+          p.set(x + i, y + 2, 0x54484c);
+          p.set(x + i, y + 3, 0x30282e);
+          if (i % 8 === 4) p.set(x + i, y + 2, 0xc89868);
           if (i % 16 < 2 || i === w - 1) for (let j = 4; j < 7; j++) p.set(x + i, y + j, 0x2c1420);
         }
         for (const cx of [x + 5, x + w - 6])
@@ -217,26 +246,68 @@ function platforms(p: Pix, map: TileMap, theme: Theme, mid: number): void {
             if (s === 1) p.set(cx + 1, y + j, c);
           }
       } else {
-        // A strip of cloud with a golden seam.
+        // A stone ledge with a gilded lip, broken underneath.
         for (let i = 0; i < w; i++) {
           const end = Math.min(i, w - 1 - i);
           const belly = Math.round(
-            (3 + Math.abs(Math.sin(i * 0.34)) * 4) * Math.min(1, 0.4 + end / 7),
+            (4 + noise((x + i) / 3.5, y, 4096, 14) * 5) * Math.min(1, 0.4 + end / 9),
           );
           for (let j = 0; j <= belly + 1; j++)
             p.set(
               x + i,
               y + j,
-              j === 0 ? 0xffffff : j === 1 ? 0xffe08a : j < belly ? 0xe8f0ff : 0xa4b8e6,
+              j === 0
+                ? 0xfff0bc
+                : j === 1
+                  ? 0xd0a044
+                  : j > belly
+                    ? 0x3c3632
+                    : (x + i) % 14 === 0
+                      ? 0x4c4640
+                      : j === 2
+                        ? 0xa89c84
+                        : 0x7c7264,
             );
         }
       }
     }
 }
 
-const ROCK: Ramp = [0x1c0e16, 0x33192a, 0x5a2c3a];
-const MARBLE: Ramp = [0x90a0cc, 0xccd8f2, 0xffffff];
-const GOLD: Ramp = [0xa8701c, 0xf0b83c, 0xfff0a0];
+const planks = new Map<string, HTMLCanvasElement>();
+/** Worn boards on a rope, three pixels of rope above the walking line. `seed` varies the grain. */
+export function plankArt(w: number, seed: number): HTMLCanvasElement {
+  const key = `${w}|${seed}`;
+  let el = planks.get(key);
+  if (!el) {
+    const p = new Pix(w, 14);
+    const board = 8;
+    for (let i = 0; i < w; i++) {
+      const n = Math.floor(i / board);
+      const at = i % board;
+      const worn = noise(n * 3.7 + seed, 5, 4096, 6);
+      const deep = 5 + Math.floor(worn * 4);
+      if (at === board - 1) continue;
+      for (let j = 0; j < deep; j++) {
+        const grain = noise((n * 9 + at) / 2, (j + seed) / 0.8, 4096, 12);
+        const tone = j === 0 ? 0xe0bc88 : j === 1 ? 0xa87c50 : grain > 0.6 ? 0x5e4430 : 0x7c5a3a;
+        p.set(i, 3 + j, at === 0 && j > 0 ? 0xb08858 : j === deep - 1 ? 0x2c2018 : tone);
+      }
+      if (at === 3) p.set(i, 5, 0x241a16);
+    }
+    for (let i = 0; i < w; i++) {
+      p.set(i, 7, i % 4 < 2 ? 0xc8a878 : 0x8c6c48);
+      p.set(i, 8, 0x3c2c20);
+    }
+    el = p.canvas();
+    planks.set(key, el);
+  }
+  return el;
+}
+
+const ROCK: Ramp = [0x1a1418, 0x342a2e, 0x62504e];
+const MARBLE: Ramp = [0x605a54, 0x988e7e, 0xd4c8ac];
+const GOLD: Ramp = [0x6c4c20, 0xb88c3c, 0xf4d888];
+const STEEL: Ramp = [0x3c383e, 0x747078, 0xc4c0bc];
 
 /** Scenery that stands on the ground or hangs from the roof. Nothing collides with it. */
 function decorate(
@@ -264,10 +335,7 @@ function decorate(
         if (side === 'hell') {
           if (kind <= 1) {
             // Brazier
-            p.limb(x, y, x, y - 13, 1.2, 1.2, ROCK);
-            p.limb(x - 3, y - 14, x + 3, y - 14, 1.6, 1.6, [0x3a2030, 0x6a4048, 0xa87060]);
-            p.limb(x - 3, y, x + 3, y, 1, 1, ROCK);
-            lights.push({ x, y: y - 17, r: 44, color: 0xff7a28, flame: true });
+            lights.push({ x, y: y - 30, r: 52, color: 0xff7a28, flame: true });
           } else if (kind === 2) {
             // Dead tree
             const h = rng.int(22, 36);
@@ -277,12 +345,17 @@ function decorate(
             p.limb(x + s * 3, y - h * 0.55, x + s * 13, y - h * 0.85, 1.2, 0.4, ROCK);
             p.limb(x + s, y - h * 0.35, x - s * 9, y - h * 0.6, 1.1, 0.4, ROCK);
           } else if (kind === 3) {
-            for (const [dx, h] of [
-              [-5, 9],
-              [0, 15],
-              [5, 7],
-            ])
-              p.limb(x + dx, y, x + dx * 1.3, y - h, 2.6, 0.4, ROCK);
+            // Swords left where their owners fell
+            for (const [dx, h, lean] of [
+              [-6, 15, -3],
+              [1, 21, 2],
+              [7, 13, 4],
+            ]) {
+              const tx = x + dx + lean;
+              p.limb(x + dx, y, tx, y - h, 1.1, 1, STEEL);
+              p.line(tx - 3, y - h + 1, tx + 3, y - h - 1, 0x7c5c34);
+              p.limb(tx, y - h, tx + lean * 0.25, y - h - 4, 0.8, 0.8, ROCK);
+            }
           } else {
             // Skull on a stake
             const bone: Ramp = [0x6a4c44, 0xa48a74, 0xd8c4a4];
@@ -313,8 +386,8 @@ function decorate(
           for (let i = 0; i < 5; i++) {
             const fx = x - 7 + i * 3 + rng.int(0, 1);
             const h = rng.int(3, 7);
-            p.line(fx, y - 1, fx, y - h, 0x5cb89c);
-            const c = rng.pick([0xff9ab8, 0xffe07a, 0xb4a0ff, 0xffffff]);
+            p.line(fx, y - 1, fx, y - h, 0x8c7434);
+            const c = rng.pick([0xf0d070, 0xe8c050, 0xfff0b8, 0xd8a840]);
             p.set(fx - 1, y - h, c);
             p.set(fx + 1, y - h, c);
             p.set(fx, y - h - 1, c);
@@ -334,8 +407,8 @@ function decorate(
             const vx = x - 5 + i * 5;
             for (let j = 0; j < h; j++) {
               const sx = vx + Math.round(Math.sin(j * 0.4 + i) * 1.2);
-              p.set(sx, y + j, 0x4a9c88);
-              if (j % 3 === 0) p.set(sx + (j % 2 ? 1 : -1), y + j, 0x86d4b4);
+              p.set(sx, y + j, 0x5c5434);
+              if (j % 3 === 0) p.set(sx + (j % 2 ? 1 : -1), y + j, 0xb89848);
             }
             p.set(vx, y + h, 0xffd27a);
           }
