@@ -1,0 +1,199 @@
+import { paragraph, text } from '../art/font';
+import { icon, weaponArt, type IconId } from '../art/icons';
+import { css, mix, shade } from '../art/pixels';
+import { FACTIONS, type Faction } from '../content/factions';
+import { RARITY_COLORS } from '../content/weapons';
+import { clamp, easeOut } from '../core/math';
+import { describeChoice, type Build, type Choice } from '../sim/build';
+
+type G = CanvasRenderingContext2D;
+
+export const rect = (g: G, x: number, y: number, w: number, h: number, c: number, a = 1): void => {
+  g.fillStyle = css(c, a);
+  g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+};
+
+/** A framed box with cut corners, in a faction's colours or a plain one. */
+export function panel(
+  g: G,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: number,
+  lit = false,
+  alpha = 0.94,
+): void {
+  const back = mix(shade(color, 0.16), 0x0c0812, 0.45);
+  rect(g, x + 2, y, w - 4, h, back, alpha);
+  rect(g, x, y + 2, 2, h - 4, back, alpha);
+  rect(g, x + w - 2, y + 2, 2, h - 4, back, alpha);
+  const line = lit ? mix(color, 0xffffff, 0.35) : shade(color, 0.72);
+  rect(g, x + 2, y, w - 4, 1, line);
+  rect(g, x + 2, y + h - 1, w - 4, 1, shade(line, 0.7));
+  rect(g, x, y + 2, 1, h - 4, line);
+  rect(g, x + w - 1, y + 2, 1, h - 4, shade(line, 0.7));
+  for (const [cx, cy] of [
+    [1, 1],
+    [w - 2, 1],
+    [1, h - 2],
+    [w - 2, h - 2],
+  ])
+    rect(g, x + cx, y + cy, 1, 1, line);
+  if (lit) {
+    rect(g, x + 3, y + 2, w - 6, 1, color, 0.5);
+    rect(g, x + 3, y + h - 3, w - 6, 1, color, 0.3);
+  }
+}
+
+export function bar(
+  g: G,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  k: number,
+  color: number,
+): void {
+  rect(g, x - 1, y - 1, w + 2, h + 2, 0x120a18);
+  rect(g, x, y, w, h, shade(color, 0.22));
+  const fill = Math.round(w * clamp(k, 0, 1));
+  rect(g, x, y, fill, h, color);
+  rect(g, x, y, fill, 1, mix(color, 0xffffff, 0.45));
+  if (h > 3) rect(g, x, y + h - 1, fill, 1, shade(color, 0.7));
+}
+
+export function drawIcon(g: G, id: IconId, x: number, y: number, scale = 1): void {
+  const img = icon(id);
+  g.drawImage(img, Math.round(x), Math.round(y), img.width * scale, img.height * scale);
+}
+
+/** Picks the picture that stands for a card. */
+function choiceArt(g: G, c: Choice, faction: Faction, cx: number, cy: number, scale: number): void {
+  if (c.kind === 'weapon') {
+    const img = weaponArt(c.weapon.cls, faction, c.weapon.rarity);
+    const s = scale * 0.75;
+    g.drawImage(
+      img,
+      Math.round(cx - (img.width * s) / 2),
+      Math.round(cy - (img.height * s) / 2),
+      img.width * s,
+      img.height * s,
+    );
+    return;
+  }
+  const id: IconId =
+    c.kind === 'heal'
+      ? 'heal'
+      : c.kind === 'coins'
+        ? faction === 'hell'
+          ? 'coins'
+          : 'halocoin'
+        : c.id;
+  drawIcon(g, id, cx - 9 * scale, cy - 9 * scale, scale);
+}
+
+/** The pick-one-of-three screen, drawn over a player's own half. */
+export function drawChoices(
+  g: G,
+  view: { x: number; y: number; w: number; h: number },
+  title: string,
+  cards: readonly Choice[],
+  sel: number,
+  t: number,
+  build: Build,
+  hint: string,
+): void {
+  const f = FACTIONS[build.faction];
+  const k = easeOut(clamp(t / 16, 0, 1));
+  rect(g, view.x, view.y, view.w, view.h, 0x08040c, 0.62 * k);
+  const wide = view.w > 400;
+  const cw = wide ? 142 : 100;
+  const ch = wide ? 158 : 172;
+  const gap = wide ? 14 : 4;
+  const x0 = view.x + (view.w - (cw * 3 + gap * 2)) / 2;
+  const y0 = view.y + (view.h - ch) / 2 + 8;
+  const mid = view.x + view.w / 2;
+  text(g, title, mid, y0 - 30, { align: 'center', scale: 2, color: f.pale, alpha: k });
+
+  cards.forEach((c, i) => {
+    const on = i === sel && t > 12;
+    const slide = (1 - easeOut(clamp((t - i * 4) / 16, 0, 1))) * 60;
+    const d = describeChoice(c, build);
+    const color = RARITY_COLORS[d.rarity];
+    const x = x0 + i * (cw + gap);
+    const y = y0 + slide - (on ? 5 : 0);
+    g.globalAlpha = clamp((t - i * 4) / 12, 0, 1);
+    panel(g, x, y, cw, ch, color, on);
+    rect(g, x + 4, y + 6, cw - 8, 50, color, on ? 0.2 : 0.1);
+    choiceArt(g, c, build.faction, x + cw / 2, y + 31, on ? 2.5 : 2);
+    const pad = 7;
+    let ty = y + 63;
+    ty +=
+      paragraph(g, d.title, x + cw / 2, ty, cw - pad * 2, {
+        align: 'center',
+        color: on ? 0xffffff : 0xe4dcec,
+      }) + 1;
+    ty +=
+      paragraph(g, d.tag, x + cw / 2, ty, cw - pad * 2, {
+        align: 'center',
+        color: mix(color, 0xffffff, 0.15),
+      }) + 5;
+    paragraph(g, d.text, x + cw / 2, ty, cw - pad * 2, { align: 'center', color: 0xc4b8d0 });
+    g.globalAlpha = 1;
+  });
+  text(g, hint, mid, y0 + ch + 14, { align: 'center', color: 0xb0a4c0, alpha: k });
+}
+
+/** A round skill slot with its cooldown sweep and key. */
+export function drawSkill(
+  g: G,
+  id: IconId | null,
+  level: number,
+  k: number,
+  x: number,
+  y: number,
+  key: string,
+  color: number,
+): void {
+  panel(g, x, y, 24, 24, color, id !== null && k <= 0);
+  if (id) {
+    drawIcon(g, id, x + 3, y + 3);
+    if (k > 0) {
+      rect(g, x + 2, y + 2, 20, Math.ceil(20 * k), 0x08040c, 0.74);
+      rect(g, x + 2, y + 2 + Math.ceil(20 * k), 20, 1, 0xffffff, 0.6);
+    }
+    for (let i = 0; i < level; i++) rect(g, x + 3 + i * 4, y + 25, 3, 2, 0xffe070);
+  }
+  if (key) text(g, key, x + 12, y - 9, { align: 'center', color: 0xd8cce4 });
+}
+
+export function menuList(
+  g: G,
+  items: readonly string[],
+  sel: number,
+  cx: number,
+  y: number,
+  time: number,
+  step = 20,
+): void {
+  items.forEach((label, i) => {
+    const on = i === sel;
+    const w = 190;
+    panel(g, cx - w / 2, y + i * step, w, step - 4, on ? 0xffb040 : 0x6a5a80, on);
+    text(g, label, cx, y + i * step + (step - 4 - 7) / 2, {
+      align: 'center',
+      color: on ? 0xffffff : 0xb4a8c4,
+    });
+    if (on) {
+      const b = Math.sin(time * 7) * 2;
+      text(g, '>', cx - w / 2 - 11 + b, y + i * step + 4, { color: 0xff6a3a });
+      text(g, '<', cx + w / 2 + 6 - b, y + i * step + 4, { color: 0xffe070 });
+    }
+  });
+}
+
+export const clock = (frames: number): string => {
+  const s = Math.max(0, Math.ceil(frames / 60));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};

@@ -1,0 +1,263 @@
+import { FACTIONS, type Faction } from '../content/factions';
+import { MAX_SKILL_LEVEL, SKILLS, skillsOf, type SkillId } from '../content/skills';
+import {
+  PASSIVES,
+  PASSIVE_IDS,
+  RELICS,
+  RELIC_IDS,
+  type PassiveId,
+  type RelicId,
+} from '../content/upgrades';
+import {
+  AFFIX_TEXT,
+  RARITY_NAMES,
+  WEAPON_SPECS,
+  rollWeapon,
+  weaponName,
+  type Weapon,
+} from '../content/weapons';
+import type { Rng } from '../core/rng';
+
+export interface SkillSlot {
+  id: SkillId;
+  level: number;
+}
+
+/** Everything a character gains in phase 1 and carries into phase 2. */
+export interface Build {
+  faction: Faction;
+  level: number;
+  xp: number;
+  coins: number;
+  weapon: Weapon;
+  skills: [SkillSlot | null, SkillSlot | null];
+  passives: Partial<Record<PassiveId, number>>;
+  relics: RelicId[];
+}
+
+export const newBuild = (faction: Faction): Build => ({
+  faction,
+  level: 1,
+  xp: 0,
+  coins: 0,
+  weapon: { cls: 'blade', rarity: 0, affix: 'none' },
+  skills: [null, null],
+  passives: {},
+  relics: [],
+});
+
+export interface Stats {
+  maxHp: number;
+  dmg: number;
+  taken: number;
+  speed: number;
+  crit: number;
+  leech: number;
+  /** Multiplies cooldowns. */
+  cooldown: number;
+  airJumps: number;
+  airDashes: number;
+  dashCooldown: number;
+  dashDamage: number;
+  burn: number;
+  kb: number;
+  weight: number;
+  greed: number;
+}
+
+export function computeStats(b: Build): Stats {
+  const p = (id: PassiveId): number => b.passives[id] ?? 0;
+  const has = (id: RelicId): boolean => b.relics.includes(id);
+  const hell = b.faction === 'hell';
+  const affix = b.weapon.affix;
+  return {
+    maxHp: 100 + 20 * p('vigor') + 3 * (b.level - 1),
+    dmg:
+      (1 + 0.12 * p('might') + 0.015 * (b.level - 1) + (hell ? 0.08 : 0)) *
+      (1 + b.weapon.rarity * 0.16) *
+      (has('titan') ? 1.15 : 1) *
+      (has('glass') ? 1.3 : 1),
+    taken: Math.pow(0.93, p('guard')) * (has('glass') ? 1.15 : 1),
+    speed:
+      2.45 * (1 + 0.07 * p('swift') + (affix === 'swift' ? 0.1 : 0)) * (has('titan') ? 0.94 : 1),
+    crit: 0.05 + 0.07 * p('precision') + (affix === 'keen' ? 0.12 : 0),
+    leech: 0.03 * p('leech') + (affix === 'leeching' ? 0.05 : 0),
+    cooldown: Math.pow(0.92, p('haste')),
+    airJumps: 1 + p('wings') + (hell ? 0 : 1),
+    airDashes: 1 + (has('feather') ? 1 : 0),
+    dashCooldown: 38 * Math.pow(0.82, p('dashing')),
+    dashDamage: p('dashing') * 6,
+    burn: p('brand') + (affix === 'burning' ? 1 : 0),
+    kb: 1 + 0.08 * p('force'),
+    weight: (hell ? 1.04 : 0.98) + 0.035 * p('vigor') + (has('titan') ? 0.12 : 0),
+    greed: 1 + 0.3 * p('fortune'),
+  };
+}
+
+/**
+ * Stats for the arena. Bonuses are softened so that a better run is an edge and
+ * not a certain win.
+ */
+export function arenaStats(b: Build): Stats {
+  const s = computeStats(b);
+  const soften = (v: number, k: number): number => 1 + (v - 1) * k;
+  return {
+    ...s,
+    dmg: soften(s.dmg, 0.4),
+    taken: soften(s.taken, 0.6),
+    kb: soften(s.kb, 0.6),
+    crit: s.crit * 0.7,
+    leech: s.leech * 0.6,
+  };
+}
+
+export const xpNeeded = (level: number): number => 34 + level * 17;
+
+/** One card in a pick-one-of-three screen. */
+export type Choice =
+  | { kind: 'skill'; id: SkillId; slot: 0 | 1; level: number; replaces?: SkillId }
+  | { kind: 'passive'; id: PassiveId; rank: number }
+  | { kind: 'relic'; id: RelicId }
+  | { kind: 'weapon'; weapon: Weapon }
+  | { kind: 'heal' }
+  | { kind: 'coins'; amount: number };
+
+export type ChoicePool = 'skill' | 'level' | 'relic' | 'weapon' | 'passive';
+
+export function skillChoices(b: Build, rng: Rng): Choice[] {
+  const [s0, s1] = b.skills;
+  const owned = [s0, s1].filter((s): s is SkillSlot => s !== null);
+  const fresh = rng.shuffle(skillsOf(b.faction).filter((s) => !owned.some((o) => o.id === s.id)));
+  const free = b.skills.indexOf(null);
+  const out: Choice[] = [];
+  owned.forEach((s) => {
+    if (s.level < MAX_SKILL_LEVEL)
+      out.push({ kind: 'skill', id: s.id, slot: b.skills.indexOf(s) as 0 | 1, level: s.level + 1 });
+  });
+  if (free >= 0)
+    for (const s of fresh) out.push({ kind: 'skill', id: s.id, slot: free as 0 | 1, level: 1 });
+  else {
+    // Both slots taken: offer one swap, which keeps the level already earned.
+    const slot = rng.int(0, 1) as 0 | 1;
+    const old = b.skills[slot]!;
+    out.push({ kind: 'skill', id: fresh[0].id, slot, level: old.level, replaces: old.id });
+  }
+  return out;
+}
+
+export function passiveChoices(b: Build, rng: Rng): Choice[] {
+  return rng
+    .shuffle(PASSIVE_IDS.filter((id) => (b.passives[id] ?? 0) < PASSIVES[id].max))
+    .map((id) => ({ kind: 'passive', id, rank: (b.passives[id] ?? 0) + 1 }));
+}
+
+/** Three different cards from a pool, topped up with coins if it runs dry. */
+export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number): Choice[] {
+  let out: Choice[] = [];
+  if (pool === 'skill') out = skillChoices(b, rng).slice(0, 3);
+  else if (pool === 'passive') out = passiveChoices(b, rng).slice(0, 3);
+  else if (pool === 'relic')
+    out = rng
+      .shuffle(RELIC_IDS.filter((id) => !b.relics.includes(id)))
+      .slice(0, 3)
+      .map((id) => ({ kind: 'relic', id }));
+  else if (pool === 'weapon') {
+    const first = rollWeapon(rng, depth);
+    out = [first, rollWeapon(rng, depth, first.cls)].map((weapon) => ({ kind: 'weapon', weapon }));
+    out.push(...passiveChoices(b, rng).slice(0, 1));
+  } else {
+    out = passiveChoices(b, rng).slice(0, 2);
+    const skill = rng.pick(skillChoices(b, rng));
+    out.push(skill);
+    out = rng.shuffle(out);
+  }
+  while (out.length < 3) out.push({ kind: 'coins', amount: 30 + 10 * out.length });
+  return out;
+}
+
+/** Applies a card to the build. Healing is the caller's job, since builds have no health. */
+export function applyChoice(b: Build, c: Choice): void {
+  switch (c.kind) {
+    case 'skill':
+      b.skills[c.slot] = { id: c.id, level: c.level };
+      break;
+    case 'passive':
+      b.passives[c.id] = c.rank;
+      break;
+    case 'relic':
+      if (!b.relics.includes(c.id)) b.relics.push(c.id);
+      break;
+    case 'weapon':
+      b.weapon = c.weapon;
+      break;
+    case 'coins':
+      b.coins += c.amount;
+      break;
+    case 'heal':
+      break;
+  }
+}
+
+export interface ChoiceText {
+  title: string;
+  tag: string;
+  text: string;
+  /** Index into RARITY_COLORS. */
+  rarity: number;
+}
+
+export function describeChoice(c: Choice, b: Build): ChoiceText {
+  switch (c.kind) {
+    case 'skill': {
+      const s = SKILLS[c.id];
+      if (c.replaces)
+        return {
+          title: s.name,
+          tag: `Replaces ${SKILLS[c.replaces].name}`,
+          text: `${s.text} Keeps level ${c.level}.`,
+          rarity: 2,
+        };
+      return c.level === 1
+        ? { title: s.name, tag: 'New skill', text: s.text, rarity: 2 }
+        : {
+            title: s.name,
+            tag: `Skill level ${c.level}`,
+            text: s.upgrades[c.level - 2],
+            rarity: 2,
+          };
+    }
+    case 'passive': {
+      const s = PASSIVES[c.id];
+      return {
+        title: s.name[b.faction],
+        tag: `Rank ${c.rank} of ${s.max}`,
+        text: s.text,
+        rarity: 1,
+      };
+    }
+    case 'relic': {
+      const s = RELICS[c.id];
+      return { title: s.name, tag: 'Relic', text: s.text, rarity: s.rarity };
+    }
+    case 'weapon': {
+      const w = c.weapon;
+      const spec = WEAPON_SPECS[w.cls];
+      const affix = AFFIX_TEXT[w.affix].text;
+      return {
+        title: weaponName(w, b.faction),
+        tag: `${RARITY_NAMES[w.rarity]} ${spec.label}`,
+        text: `${spec.blurb}. +${w.rarity * 16}% damage${affix ? `. ${affix}` : ''}.`,
+        rarity: w.rarity,
+      };
+    }
+    case 'heal':
+      return { title: 'Restoration', tag: 'Heal', text: 'Restore all health.', rarity: 0 };
+    case 'coins':
+      return {
+        title: `${c.amount} ${FACTIONS[b.faction].soul}`,
+        tag: 'Treasure',
+        text: 'Spend them in a shop.',
+        rarity: 0,
+      };
+  }
+}

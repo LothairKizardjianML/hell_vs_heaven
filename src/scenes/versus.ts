@@ -1,0 +1,119 @@
+import { drawBackdrop } from '../art/backdrop';
+import { text } from '../art/font';
+import { weaponArt, type IconId } from '../art/icons';
+import { heroFor, preloadHero, rigFrame } from '../art/sprites';
+import { play } from '../audio/sfx';
+import { FACTIONS } from '../content/factions';
+import { SKILLS } from '../content/skills';
+import { STAGES } from '../content/stages';
+import { PASSIVES, type PassiveId } from '../content/upgrades';
+import { RARITY_COLORS } from '../content/weapons';
+import { clamp, easeOut } from '../core/math';
+import { weaponTitle } from '../render/hud';
+import { drawIcon, panel, rect } from '../render/ui';
+import type { Build } from '../sim/build';
+import { ArenaScene } from './arena-scene';
+import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
+import type { RunTally } from './run-scene';
+
+/** Shows both finished builds and lets the players choose where to fight. */
+export class VersusScene implements Scene {
+  private stage: number;
+  private t = 0;
+
+  constructor(
+    private readonly game: Game,
+    private readonly config: MatchConfig,
+    private readonly builds: [Build, Build],
+    private readonly tally: [RunTally, RunTally],
+  ) {
+    this.stage = config.seed % STAGES.length;
+    game.input.solo = config.solo;
+    game.track('menu');
+    builds.forEach((b, i) => preloadHero(heroFor(b.faction, this.alt(i), b.weapon)));
+  }
+
+  private alt(i: number): boolean {
+    return i === 1 && this.builds[0].faction === this.builds[1].faction;
+  }
+
+  update(): void {
+    this.t++;
+    const { nav } = this.game.input;
+    if (nav.left || nav.right) {
+      this.stage = (this.stage + (nav.right ? 1 : STAGES.length - 1)) % STAGES.length;
+      play('move');
+    }
+    if (nav.ok && this.t > 50) {
+      play('gong');
+      const { game, config, builds, tally } = this;
+      const stage = STAGES[this.stage];
+      game.go(() => new ArenaScene(game, config, builds, tally, stage));
+    }
+  }
+
+  draw(g: CanvasRenderingContext2D): void {
+    const { time } = this.game;
+    const stage = STAGES[this.stage];
+    drawBackdrop(g, stage.theme, 64, 0, 0, SCREEN_W, SCREEN_H, time);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0610, 0.45);
+    for (const i of [0, 1] as const) this.side(g, i, time);
+    const pop = 1 + Math.max(0, 1 - this.t / 14) * 3;
+    text(g, 'VS', 320, 128 - 14 * pop, {
+      align: 'center',
+      scale: 5 * pop,
+      color: 0xffffff,
+      edge: 0x5a1030,
+    });
+
+    panel(g, 210, 288, 220, 34, 0xb8a8d0, true);
+    text(g, 'Stage', 320, 293, { align: 'center', color: 0xb8acc8 });
+    text(g, `←  ${stage.name}  →`, 320, 306, { align: 'center', color: 0xffe9a0 });
+    const key = this.config.solo ? 'Enter' : this.game.input.label(0, 'Attack');
+    if (this.t > 50)
+      text(g, `${key} to fight`, 320, 334, {
+        align: 'center',
+        color: 0xffffff,
+        alpha: 0.6 + 0.4 * Math.sin(time * 6),
+      });
+  }
+
+  private side(g: CanvasRenderingContext2D, i: 0 | 1, time: number): void {
+    const b = this.builds[i];
+    const f = FACTIONS[b.faction];
+    const slide = (1 - easeOut(clamp(this.t / 24, 0, 1))) * 320 * (i ? 1 : -1);
+    const x = (i ? 368 : 16) + slide;
+    const w = 256;
+    panel(g, x, 16, w, 262, f.color, false, 0.86);
+    const s = rigFrame(heroFor(b.faction, this.alt(i), b.weapon), 'idle', time * 0.8, true);
+    g.save();
+    g.translate(x + (i ? w - 46 : 46), 108);
+    g.scale(i ? -2.5 : 2.5, 2.5);
+    g.drawImage(s.img, -s.ox, -s.oy);
+    g.restore();
+    const tx = x + (i ? 12 : 98);
+    const name = i === 0 ? 'Player 1' : this.config.solo ? 'Computer' : 'Player 2';
+    text(g, name, tx, 26);
+    text(g, f.name, tx, 38, { scale: 2, color: f.color });
+    text(g, `Level ${b.level}`, tx, 60, { color: 0xa8e4ff });
+    text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { color: 0xc4b8d0 });
+
+    const y = 122;
+    g.drawImage(weaponArt(b.weapon.cls, b.faction, b.weapon.rarity), x + 12, y - 5, 24, 24);
+    text(g, weaponTitle(b), x + 42, y + 3, { color: RARITY_COLORS[b.weapon.rarity] });
+    b.skills.forEach((k, n) => {
+      if (!k) return;
+      drawIcon(g, k.id as IconId, x + 14, y + 24 + n * 22);
+      text(g, SKILLS[k.id].name, x + 42, y + 29 + n * 22, { color: 0xe0c8ff });
+      text(g, `Lv ${k.level}`, x + w - 12, y + 29 + n * 22, { align: 'right', color: 0xffe070 });
+    });
+    const ranks = Object.entries(b.passives) as [PassiveId, number][];
+    ranks.slice(0, 12).forEach(([id, n], k) => {
+      const px = x + 12 + (k % 6) * 40;
+      const py = y + 72 + Math.floor(k / 6) * 21;
+      drawIcon(g, id, px, py);
+      text(g, `${n}`, px + 20, py + 6, { color: n >= PASSIVES[id].max ? 0xffe070 : 0xd8cce4 });
+    });
+    b.relics.slice(0, 12).forEach((r, k) => drawIcon(g, r, x + 12 + k * 19, y + 128));
+  }
+}

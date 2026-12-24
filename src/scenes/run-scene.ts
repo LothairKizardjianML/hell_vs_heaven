@@ -1,0 +1,177 @@
+import { text } from '../art/font';
+import { heroFor, preloadHero } from '../art/sprites';
+import { play } from '../audio/sfx';
+import { drawRunHud } from '../render/hud';
+import { clock, drawChoices, panel, rect } from '../render/ui';
+import { WorldView, type View } from '../render/world-view';
+import { FACTIONS } from '../content/factions';
+import type { Build, ChoicePool } from '../sim/build';
+import { RivalRun, RunSession } from '../sim/run';
+import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
+import { PauseMenu } from './menus';
+import { TitleScene } from './title';
+import { VersusScene } from './versus';
+
+const TITLES: Record<ChoicePool, string> = {
+  skill: 'Choose a skill',
+  level: 'Level up!',
+  relic: 'Choose a relic',
+  weapon: 'Choose your reward',
+  passive: 'Choose a blessing',
+};
+
+const TIME_UP = 150;
+
+/** What each player did in phase 1, for the results screen. */
+export interface RunTally {
+  rooms: number;
+  kills: number;
+  deaths: number;
+}
+
+/** Phase 1. Every player has a world of their own, side by side, under one clock. */
+export class RunScene implements Scene {
+  private readonly sessions: RunSession[];
+  private readonly views: View[];
+  private readonly worlds: WorldView[];
+  private readonly rival: RivalRun | null;
+  private readonly pause: PauseMenu;
+  private readonly total: number;
+  private left: number;
+  private over = 0;
+
+  constructor(
+    private readonly game: Game,
+    private readonly config: MatchConfig,
+  ) {
+    const { solo, factions, seed } = config;
+    game.input.solo = solo;
+    this.total = this.left = config.seconds * 60;
+    this.sessions = (solo ? [0] : [0, 1]).map((i) => new RunSession(factions[i], seed, i));
+    this.rival = solo ? new RivalRun(factions[1], seed, config.difficulty) : null;
+    const w = SCREEN_W / this.sessions.length;
+    this.views = this.sessions.map((_, i) => ({ x: i * w, y: 0, w, h: SCREEN_H }));
+    this.worlds = this.sessions.map((_, i) => this.makeView(i));
+    this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
+    this.sessions.forEach((s, i) => preloadHero(heroFor(s.faction, this.isAlt(i), s.build.weapon)));
+    this.setTrack();
+  }
+
+  private isAlt(i: number): boolean {
+    return i === 1 && this.config.factions[0] === this.config.factions[1];
+  }
+
+  private makeView(i: number): WorldView {
+    const s = this.sessions[i];
+    const alt = [this.isAlt(i), this.isAlt(i)];
+    const v = new WorldView(
+      s.world,
+      s.faction,
+      this.config.seed + s.room * 101,
+      alt,
+      this.sessions.length > 1 ? 0.75 : 1,
+    );
+    v.snap(this.views[i]);
+    return v;
+  }
+
+  private setTrack(): void {
+    const boss = this.sessions.some((s) => s.type === 'boss' && !s.cleared);
+    // With one player on each side the two themes take turns.
+    const turn = Math.floor((this.total - this.left) / (60 * 45)) % this.sessions.length;
+    this.game.track(boss ? 'boss' : this.sessions[turn].faction);
+  }
+
+  update(): void {
+    if (this.pause.update()) return;
+    const { input } = this.game;
+    if (this.over > 0) {
+      this.worlds.forEach((w, i) => w.step(this.views[i]));
+      if (++this.over === TIME_UP) this.finish();
+      return;
+    }
+    this.left--;
+    this.sessions.forEach((s, i) => {
+      s.update(input.held[i as 0 | 1]);
+      if (this.worlds[i].world !== s.world) {
+        this.worlds[i] = this.makeView(i);
+        this.setTrack();
+      }
+      if (!s.pick) this.worlds[i].step(this.views[i]);
+    });
+    this.rival?.update(1 - this.left / this.total);
+    if (this.left % 60 === 0) {
+      if (this.left <= 600 && this.left > 0) play('tick');
+      this.setTrack();
+    }
+    if (this.left <= 0) {
+      this.over = 1;
+      play('gong');
+      for (const s of this.sessions) s.finish();
+    }
+  }
+
+  private finish(): void {
+    const builds = [0, 1].map((i) => this.sessions[i]?.build ?? this.rival!.build) as [
+      Build,
+      Build,
+    ];
+    const tally = [0, 1].map((i): RunTally => {
+      const s = this.sessions[i];
+      return s
+        ? { rooms: s.room, kills: s.kills, deaths: s.deaths }
+        : { rooms: this.rival!.room, kills: this.rival!.room * 6, deaths: 0 };
+    }) as [RunTally, RunTally];
+    this.game.go(() => new VersusScene(this.game, this.config, builds, tally));
+  }
+
+  draw(g: CanvasRenderingContext2D): void {
+    const { input, time } = this.game;
+    this.sessions.forEach((s, i) => {
+      const v = this.views[i];
+      const player = i as 0 | 1;
+      this.worlds[i].draw(g, v, {
+        chest: s.chest,
+        portals: s.portals,
+        shop: s.shop,
+        prompt: s.prompt,
+        key: input.label(player, 'Up'),
+      });
+      drawRunHud(g, s, v, input, player, this.worlds[i], time);
+      if (s.pick) {
+        const keys = `${input.label(player, 'Left')} ${input.label(player, 'Right')} to move, ${input.label(player, 'Attack')} to take`;
+        drawChoices(g, v, TITLES[s.pick.pool], s.pick.cards, s.pick.sel, s.pick.t, s.build, keys);
+      }
+    });
+    if (this.sessions.length > 1) {
+      rect(g, 318, 0, 4, SCREEN_H, 0x0a060e);
+      rect(g, 319, 0, 1, SCREEN_H, FACTIONS[this.sessions[0].faction].color);
+      rect(g, 320, 0, 1, SCREEN_H, FACTIONS[this.sessions[1].faction].color);
+    }
+
+    const last = this.left <= 600;
+    panel(g, 287, 3, 66, 22, last ? 0xff4030 : 0xc8b8dc, last);
+    const beat = last && this.left % 60 > 40 ? 0xffffff : last ? 0xff6050 : 0xffffff;
+    text(g, clock(this.left), 320, 7, { align: 'center', scale: 2, color: beat });
+    if (this.rival) {
+      const f = FACTIONS[this.config.factions[1]];
+      text(g, `Rival: Lv ${this.rival.build.level}, room ${this.rival.room}`, 320, 30, {
+        align: 'center',
+        color: f.pale,
+      });
+    }
+
+    if (this.over > 0) {
+      const k = Math.min(1, this.over / 20);
+      rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x08040c, 0.66 * k);
+      text(g, "Time's up!", 320, 140, { align: 'center', scale: 6, color: 0xffe0a0, alpha: k });
+      text(g, 'The gates of Purgatory open', 320, 200, {
+        align: 'center',
+        scale: 2,
+        color: 0xffffff,
+        alpha: Math.max(0, (this.over - 40) / 20),
+      });
+    }
+    this.pause.draw(g);
+  }
+}

@@ -4,31 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Hell vs Heaven</title>
+    <link rel="icon" href="data:," />
     <style>
       html,
       body {
         margin: 0;
-        padding: 0;
         height: 100%;
-        background: #000;
+        background: #07040a;
         overflow: hidden;
-        font-family: system-ui, sans-serif;
-        color: #ddd;
       }
-      #game {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+      body {
+        display: grid;
+        place-items: center;
       }
       canvas {
         display: block;
+        outline: none;
       }
     </style>
   </head>
   <body>
-    <div id="game"></div>
+    <canvas id="game" tabindex="0" aria-label="Hell vs Heaven game"></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

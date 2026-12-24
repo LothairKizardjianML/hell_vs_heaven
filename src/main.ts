@@ -1,26 +1,63 @@
-import Phaser from 'phaser';
-import { BootScene } from '@scenes/BootScene';
-import { TestScene } from '@scenes/TestScene';
+import { backdrop } from './art/backdrop';
+import { setVolume, unlockAudio } from './audio/engine';
+import { settings } from './core/settings';
+import { Input } from './input/input';
+import { showGallery } from './render/gallery';
+import { Game, SCREEN_H, SCREEN_W } from './scenes/game';
+import { TitleScene } from './scenes/title';
 
-const config: Phaser.Types.Core.GameConfig = {
-  type: Phaser.AUTO,
-  parent: 'game',
-  width: 1280,
-  height: 720,
-  backgroundColor: '#101018',
-  pixelArt: false,
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-  },
-  physics: {
-    default: 'arcade',
-    arcade: {
-      gravity: { x: 0, y: 1200 },
-      debug: false,
-    },
-  },
-  scene: [BootScene, TestScene],
-};
+const STEP = 1000 / 60;
+const RUN_SECONDS = 5 * 60;
 
-new Phaser.Game(config);
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const params = new URLSearchParams(location.search);
+
+function start(): void {
+  const g = canvas.getContext('2d', { alpha: false })!;
+  let scale = 1;
+
+  // The picture is drawn at a whole multiple of its size, then fitted to the window.
+  const resize = (): void => {
+    const dpr = window.devicePixelRatio || 1;
+    const fit = Math.min(window.innerWidth / SCREEN_W, window.innerHeight / SCREEN_H);
+    scale = Math.max(1, Math.min(4, Math.ceil(fit * dpr - 0.15)));
+    canvas.width = SCREEN_W * scale;
+    canvas.height = SCREEN_H * scale;
+    canvas.style.width = `${Math.floor(SCREEN_W * fit)}px`;
+    canvas.style.height = `${Math.floor(SCREEN_H * fit)}px`;
+  };
+  window.addEventListener('resize', resize);
+  resize();
+
+  const input = new Input(window);
+  setVolume('music', settings.music);
+  setVolume('sfx', settings.sfx);
+  input.onGesture = () => void unlockAudio();
+
+  // `?time=30` shortens phase 1, which helps when testing phase 2.
+  const asked = Number(params.get('time'));
+  const game = new Game(input, asked > 0 ? asked : RUN_SECONDS);
+  for (const t of ['purgatory', 'hell', 'heaven'] as const) backdrop(t);
+  game.scene = new TitleScene(game);
+
+  let last = performance.now();
+  let behind = 0;
+  const frame = (now: number): void => {
+    behind = Math.min(behind + now - last, 100);
+    last = now;
+    while (behind >= STEP) {
+      game.update();
+      behind -= STEP;
+    }
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.imageSmoothingEnabled = false;
+    game.draw(g);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  canvas.focus();
+  if (import.meta.env.DEV) Object.assign(window, { game });
+}
+
+if (params.has('gallery')) showGallery(canvas);
+else start();
