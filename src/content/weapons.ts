@@ -3,8 +3,17 @@ import { sweepBounds } from '../sim/swing';
 import type { Faction } from './factions';
 import type { Rng } from '../core/rng';
 
-export type WeaponClass = 'blade' | 'spear' | 'hammer' | 'claws';
-export const WEAPON_CLASSES: readonly WeaponClass[] = ['blade', 'spear', 'hammer', 'claws'];
+/** The first four belong to Hell, the others to Heaven. No side can wield the other's. */
+export type WeaponClass =
+  'fang' | 'scythe' | 'maul' | 'claws' | 'blade' | 'lance' | 'censer' | 'bow';
+export const ARSENAL: Record<Faction, readonly WeaponClass[]> = {
+  hell: ['fang', 'scythe', 'maul', 'claws'],
+  heaven: ['blade', 'lance', 'censer', 'bow'],
+};
+export const WEAPON_CLASSES: readonly WeaponClass[] = [...ARSENAL.hell, ...ARSENAL.heaven];
+
+/** What everyone starts with. */
+export const starter = (f: Faction): Weapon => ({ cls: ARSENAL[f][0], rarity: 0, affix: 'none' });
 
 export type Affix = 'none' | 'burning' | 'leeching' | 'swift' | 'keen';
 
@@ -84,64 +93,125 @@ interface ClassSpec {
   open: number;
   finish: number;
   stab: boolean;
-  names: Record<Faction, string>;
-  blurb: string;
+  /** Angles of sweeps that differ from the usual ones. */
+  sweeps?: Partial<Record<MoveId, readonly [number, number]>>;
+  name: string;
+  /** What it does that no other weapon does. */
+  power: string;
 }
 
 export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
-  blade: {
-    label: 'Blade',
-    reach: 30,
-    pace: 1,
-    dmg: 0.97,
+  fang: {
+    label: 'Greatsword',
+    reach: 31,
+    pace: 1.02,
+    dmg: 1.02,
     kb: 1,
     thick: 24,
     open: 1.05,
-    finish: 0.85,
+    finish: 0.9,
     stab: false,
-    names: { hell: 'Hellfang', heaven: 'Dawnblade' },
-    blurb: 'Balanced reach and speed',
+    name: 'Hellfang',
+    power: 'Third combo hits and heavy hits set foes on fire',
   },
-  spear: {
-    label: 'Spear',
-    reach: 42,
-    pace: 1.02,
-    dmg: 1.02,
-    kb: 1.05,
-    thick: 20,
-    open: 0.95,
-    finish: 1.25,
-    stab: true,
-    names: { hell: 'Trident of Dis', heaven: 'Seraph Lance' },
-    blurb: 'Longest reach, narrow hits',
-  },
-  hammer: {
-    label: 'Hammer',
-    reach: 35,
+  scythe: {
+    label: 'Scythe',
+    reach: 40,
     pace: 1.14,
-    dmg: 1.04,
-    kb: 1.04,
-    thick: 30,
-    open: 0.7,
-    finish: 1.45,
+    dmg: 0.91,
+    kb: 1,
+    thick: 26,
+    open: 0.9,
+    finish: 1.2,
     stab: false,
-    names: { hell: 'Skullmaul', heaven: 'Gavel of Dawn' },
-    blurb: 'Slow, crushing launches',
+    sweeps: { light1: [130, -45], light3: [140, -75], heavy: [155, -80], low: [-85, 5] },
+    name: 'Harvester',
+    power: 'Cuts deeper the more a foe is hurt, up to +30%',
+  },
+  maul: {
+    label: 'Maul',
+    reach: 34,
+    pace: 1.16,
+    dmg: 1.03,
+    kb: 1.05,
+    thick: 30,
+    open: 0.75,
+    finish: 1.4,
+    stab: false,
+    name: 'Skullmaul',
+    power: 'Third combo hits and heavy hits send fire along the ground',
   },
   claws: {
     label: 'Claws',
     reach: 25,
     pace: 0.89,
-    dmg: 0.98,
+    dmg: 1.0,
     kb: 1,
     thick: 24,
-    open: 1.5,
-    finish: 0.72,
+    open: 1.4,
+    finish: 0.75,
     stab: false,
-    names: { hell: 'Ripper Claws', heaven: 'Twin Rays' },
-    blurb: 'Short reach, relentless speed',
+    name: 'Ripper Claws',
+    power: 'Each hit in a row deals 4% more, up to +24%',
+  },
+  blade: {
+    label: 'Sword',
+    reach: 30,
+    pace: 0.98,
+    dmg: 1.03,
+    kb: 1,
+    thick: 24,
+    open: 1.05,
+    finish: 0.85,
+    stab: false,
+    name: 'Dawnblade',
+    power: 'Third combo hits and heavy hits that land veil you',
+  },
+  lance: {
+    label: 'Lance',
+    reach: 42,
+    pace: 1.03,
+    dmg: 0.98,
+    kb: 1.03,
+    thick: 20,
+    open: 0.95,
+    finish: 1.2,
+    stab: true,
+    name: 'Seraph Lance',
+    power: 'Hits with the tip deal 25% more and mark',
+  },
+  censer: {
+    label: 'Censer',
+    reach: 34,
+    pace: 1.12,
+    dmg: 0.86,
+    kb: 0.98,
+    thick: 26,
+    open: 0.9,
+    finish: 1.15,
+    stab: false,
+    sweeps: { light3: [180, -180], air: [180, -180], heavy: [200, -160], low: [-110, 20] },
+    name: 'Vigil Censer',
+    power: 'Swings all around. Heavy swings leave searing smoke that marks',
+  },
+  bow: {
+    label: 'Bow',
+    reach: 13,
+    pace: 1.1,
+    dmg: 0.62,
+    kb: 0.8,
+    thick: 20,
+    open: 1,
+    finish: 0.8,
+    stab: true,
+    name: 'Choir Bow',
+    power: 'Looses arrows that mark. Heavy arrows go through foes',
   },
 };
+
+/** Fire for Hell and light for Heaven, by the same affix. */
+export const affixText = (w: Weapon): string =>
+  w.affix === 'burning' && ARSENAL.heaven.includes(w.cls) ? 'Hits mark' : AFFIX_TEXT[w.affix].text;
 
 export const AFFIX_TEXT: Record<Affix, { name: string; text: string }> = {
   none: { name: '', text: '' },
@@ -161,9 +231,11 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
     /** Centre and size of the hit area. Sweeps ignore it and hit where their arc is drawn. */
     area: Box,
     hit: { dmg: number; angle: number; base: number; growth: number },
-    trail: Trail,
+    usual: Trail,
     extra: Partial<Move> = {},
   ): Move => {
+    const [from, to] = c.sweeps?.[id] ?? [usual.from, usual.to];
+    const trail = { ...usual, from, to };
     const s = f(startup);
     const a = Math.max(3, f(active));
     return {
@@ -333,15 +405,15 @@ export const MOVES = Object.fromEntries(
   WEAPON_CLASSES.map((k) => [k, buildMoves(WEAPON_SPECS[k])]),
 ) as Record<WeaponClass, Record<MoveId, Move>>;
 
-export function weaponName(w: Weapon, faction: Faction): string {
-  const base = WEAPON_SPECS[w.cls].names[faction];
+export function weaponName(w: Weapon): string {
+  const base = WEAPON_SPECS[w.cls].name;
   return w.affix === 'none' ? base : `${AFFIX_TEXT[w.affix].name} ${base}`;
 }
 
-export function rollWeapon(rng: Rng, depth: number, avoid?: WeaponClass): Weapon {
+export function rollWeapon(rng: Rng, depth: number, side: Faction, avoid?: WeaponClass): Weapon {
   const roll = rng.next() + depth * 0.035;
   const rarity = roll > 1.12 ? 3 : roll > 0.82 ? 2 : roll > 0.4 ? 1 : 0;
-  const cls = rng.pick(WEAPON_CLASSES.filter((c) => c !== avoid));
+  const cls = rng.pick(ARSENAL[side].filter((c) => c !== avoid));
   const affix = rarity === 0 ? 'none' : rng.pick(['burning', 'leeching', 'swift', 'keen'] as const);
   return { cls, rarity, affix };
 }

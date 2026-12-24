@@ -10,11 +10,11 @@ import {
   prepare,
   rigFrame,
 } from '../art/sprites';
-import type { Faction } from '../content/factions';
+import { otherFaction, type Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
 import { SKILLS } from '../content/skills';
 import type { MoveId, Weapon } from '../content/weapons';
-import { MOVES } from '../content/weapons';
+import { MOVES, starter } from '../content/weapons';
 import { INVADER_WINDUP } from '../sim/enemies';
 import type { Enemy, Fighter } from '../sim/entities';
 
@@ -63,10 +63,10 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
       const m = MOVES[f.moveCls][f.move];
       let id = MOVE_ANIM[f.move];
       if (
-        f.moveCls === 'spear' &&
+        (f.moveCls === 'lance' || f.moveCls === 'bow') &&
         (id === 'light1' || id === 'light2' || id === 'light3' || id === 'heavy')
       )
-        id = 'stab';
+        id = f.moveCls === 'bow' ? 'cast' : 'stab';
       const t =
         f.move === 'slam'
           ? Math.min(1, f.moveT / (m.startup * 2))
@@ -113,7 +113,7 @@ const BOSS_ANIM: Record<string, AnimId> = {
   spiral: 'cast',
 };
 
-const INVADER_BLADE: Weapon = { cls: 'blade', rarity: 2, affix: 'none' };
+const invaderArm = (f: Faction): Weapon => ({ ...starter(f), rarity: 2 });
 
 /** Gets the foes of one side ready while the first room is still calm. The boss comes later on. */
 export function prepareFoes(faction: Faction): void {
@@ -124,7 +124,7 @@ export function prepareFoes(faction: Faction): void {
   const boss = [...new Set(Object.values(BOSS_ANIM))];
   prepare(FOE_LOOKS.boss[faction], [...common, ...boss]);
   prepare(FOE_LOOKS.boss2[faction], [...common, ...boss]);
-  prepare(heroFor(faction === 'hell' ? 'heaven' : 'hell', true, INVADER_BLADE), [
+  prepare(heroFor(otherFaction(faction), true, invaderArm(otherFaction(faction))), [
     ...common,
     'light1',
     'light2',
@@ -161,7 +161,7 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
       return hopperFrame(e.faction, squash, time);
     }
     case 'invader': {
-      const look = heroFor(e.faction, true, INVADER_BLADE);
+      const look = heroFor(e.faction, true, invaderArm(e.faction));
       const thrust = e.pattern === 'thrust';
       const swing: AnimId = thrust ? 'stab' : e.pattern === 'crush' ? 'heavy' : 'light1';
       if (e.state === 'windup')

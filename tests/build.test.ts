@@ -63,7 +63,7 @@ describe('builds', () => {
   it('softens bonuses in the arena', () => {
     const b = newBuild('hell');
     b.passives.might = 5;
-    b.weapon = { cls: 'hammer', rarity: 3, affix: 'none' };
+    b.weapon = { cls: 'maul', rarity: 3, affix: 'none' };
     expect(arenaStats(b).dmg).toBeLessThan(computeStats(b).dmg);
     expect(arenaStats(b).dmg).toBeGreaterThan(1.2);
   });

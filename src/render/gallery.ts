@@ -2,7 +2,7 @@ import { FOE_LOOKS } from '../art/looks';
 import { paste, type Sprite } from '../art/pixels';
 import { ANIMS, type AnimId } from '../art/poses';
 import { chargerFrame, flyerFrame, heroFor, hopperFrame, LOOPING, rigFrame } from '../art/sprites';
-import { WEAPON_CLASSES } from '../content/weapons';
+import { ARSENAL } from '../content/weapons';
 
 /** Every sprite on one page, for checking the art. Open the game with ?gallery. */
 export function showGallery(canvas: HTMLCanvasElement): void {
@@ -23,10 +23,10 @@ export function showGallery(canvas: HTMLCanvasElement): void {
     const t = freeze !== null ? Number(freeze) : (now * 0.9) % 1;
     let y = 130;
     for (const [faction, alt, cls] of [
-      ['hell', false, 'blade'],
-      ['heaven', false, 'blade'],
-      ['hell', true, 'hammer'],
-      ['heaven', true, 'spear'],
+      ['hell', false, 'scythe'],
+      ['heaven', false, 'censer'],
+      ['hell', true, 'maul'],
+      ['heaven', true, 'bow'],
     ] as const) {
       const look = heroFor(faction, alt, { cls, rarity: alt ? 2 : 0, affix: 'none' });
       (Object.keys(ANIMS) as AnimId[]).forEach((id, i) => {
@@ -36,7 +36,7 @@ export function showGallery(canvas: HTMLCanvasElement): void {
       y += 270;
     }
     (['hell', 'heaven'] as const).forEach((f) => {
-      WEAPON_CLASSES.forEach((cls, i) =>
+      ARSENAL[f].forEach((cls, i) =>
         put(
           rigFrame(heroFor(f, false, { cls, rarity: 3, affix: 'none' }), 'idle', t, true),
           80 + i * 150 + (f === 'hell' ? 0 : 640),

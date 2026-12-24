@@ -1,6 +1,7 @@
 import { SOUL } from './soul';
 import { swingBox, swingTouches } from './swing';
 import { T, TILE } from './tilemap';
+import { ARMS } from './arms';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
 import { Contact, SHIELD, breakShield, stepStatus } from './combat';
@@ -103,6 +104,8 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     rageLevel: 1,
     grudge: 0,
     surge: 0,
+    frenzy: 0,
+    frenzyT: 0,
     veil: 0,
     ward: 0,
     wardT: 0,
@@ -158,6 +161,7 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   const haste = f.surge > 0 ? SOUL.haste : 1;
   if (f.surge > 0) f.surge--;
   if (f.veil > 0) f.veil--;
+  if (f.frenzyT > 0 && --f.frenzyT === 0) f.frenzy = 0;
   f.cd = [Math.max(0, f.cd[0] - haste), Math.max(0, f.cd[1] - haste)];
   if (f.rage > 0) f.rage--;
   if (f.grudge > 0) f.grudge--;
@@ -560,6 +564,7 @@ function stepAttack(w: World, f: Fighter): void {
     if (!f.grounded) f.vy = Math.min(f.vy, m.heavy ? 3.4 : 4.8);
   }
 
+  if (f.moveT === m.startup) ARMS[f.moveCls].swing?.(w, f, m);
   if (active) {
     const power = f.charge / MOVE.chargeFrames;
     for (const h of m.windows) {
@@ -768,6 +773,11 @@ function stepLedge(w: World, f: Fighter, pressed: number): void {
   }
 }
 
+/** How near a foe has to be for a bow to be worth drawing. */
+const BOW_REACH = 105;
+
 /** Rough reach of the fighter's basic attack, for computer players. */
 export const reachOf = (f: Fighter): number =>
-  clamp(MOVES[f.build.weapon.cls].light1.trail.r, 20, 60);
+  f.build.weapon.cls === 'bow'
+    ? BOW_REACH
+    : clamp(MOVES[f.build.weapon.cls].light1.trail.r, 20, 60);

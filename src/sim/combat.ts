@@ -1,3 +1,4 @@
+import { ARMS } from './arms';
 import type { Enemy, Entity, Fighter, Hit } from './entities';
 import type { World } from './world';
 import { B } from '../core/buttons';
@@ -192,6 +193,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       attacker.grudge = 0;
     }
     if (direct) dmg *= oathDamage(attacker, t, hit);
+    if (hit.source === 'melee') dmg *= ARMS[attacker.moveCls].power?.(w, attacker, t) ?? 1;
     if (direct && w.rng.chance(attacker.stats.crit)) {
       crit = true;
       dmg *= CRIT * (attacker.stats.oaths.includes('execution') ? OATH.execution : 1);
@@ -378,7 +380,8 @@ function onHitEffects(
     heal(w, a, Math.min(dmg * leech, most));
   }
   if (a.faction === 'hell') sear(w, a, t, hit);
-  else if (a.stats.burn > 0 || hit.source !== 'melee') mark(w, a, t);
+  else if (a.stats.burn > 0 || hit.source !== 'melee') addMark(w, a, t);
+  if (hit.source === 'melee') ARMS[a.moveCls].land?.(w, a, t, hit);
 
   const element = a.faction === 'hell' ? 'fire' : 'holy';
   const proc = (d: number, base: number): Hit => ({
@@ -421,7 +424,8 @@ function sear(w: World, a: Fighter, t: Entity, hit: Hit): void {
     });
     return;
   }
-  if (a.stats.burn <= 0 && !hit.burns) return;
+  const lit = hit.source === 'melee' && ARMS[a.moveCls].burns?.(a, hit);
+  if (a.stats.burn <= 0 && !hit.burns && !lit) return;
   const stacks = Math.min(CINDERS, (t.burn?.stacks ?? 0) + 1);
   t.burn = {
     stacks,
@@ -434,7 +438,7 @@ function sear(w: World, a: Fighter, t: Entity, hit: Hit): void {
 }
 
 /** Heaven's light: marks gather on a foe, and the last one is the verdict. */
-function mark(w: World, a: Fighter, t: Entity): void {
+export function addMark(w: World, a: Fighter, t: Entity): void {
   if (t.marks && t.marks.t < MARK_GAP) return;
   const n = (t.marks?.n ?? 0) + 1;
   if (n < MARKS) {
@@ -463,9 +467,15 @@ function mark(w: World, a: Fighter, t: Entity): void {
     },
     { delay: 9, life: 6 },
   );
-  a.ward = w.mode === 'run' ? VERDICT.wardRun : VERDICT.ward;
-  a.wardT = VERDICT.wardTime;
-  w.emit('ward', a.x, a.y - a.h / 2, { id: a.id });
+  addVeil(w, a);
+}
+
+/** Veils a fighter in light, unless a stronger veil is still up. */
+export function addVeil(w: World, f: Fighter, share = 1): void {
+  const ward = (w.mode === 'run' ? VERDICT.wardRun : VERDICT.ward) * share;
+  if (f.ward <= 0) w.emit('ward', f.x, f.y - f.h / 2, { id: f.id });
+  f.ward = Math.max(f.ward, ward);
+  f.wardT = VERDICT.wardTime;
 }
 
 function killEnemy(w: World, e: Enemy, by: Fighter | null): void {

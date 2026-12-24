@@ -1,5 +1,5 @@
 import type { Ramp } from './pixels';
-import type { Look } from './rig';
+import { ARM_OF, type Look } from './rig';
 import type { Faction } from '../content/factions';
 import type { Weapon } from '../content/weapons';
 
@@ -86,7 +86,7 @@ export function heroLook(faction: Faction, alt: boolean, weapon: Weapon): Look {
     pads: true,
     chest: 'plate',
     cape: hell,
-    weapon: weapon.cls,
+    weapon: ARM_OF[weapon.cls],
     faction,
     rarity: weapon.rarity,
   };

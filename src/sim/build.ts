@@ -16,11 +16,12 @@ import {
   type OathId,
 } from '../content/upgrades';
 import {
-  AFFIX_TEXT,
   RARITY_NAMES,
   WEAPON_SPECS,
   rollWeapon,
   weaponName,
+  affixText,
+  starter,
   type Weapon,
 } from '../content/weapons';
 import type { Rng } from '../core/rng';
@@ -48,7 +49,7 @@ export const newBuild = (faction: Faction): Build => ({
   level: 1,
   xp: 0,
   coins: 0,
-  weapon: { cls: 'blade', rarity: 0, affix: 'none' },
+  weapon: starter(faction),
   skills: [null, null],
   passives: {},
   relics: [],
@@ -81,7 +82,7 @@ export const oathsOf = (b: Build): OathId[] =>
 
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.08;
-const HELL_ARENA_DAMAGE = 1.085;
+const HELL_ARENA_DAMAGE = 1.1;
 /** Gives the Glass Idol back some of what the arena takes, so the risk stays worth it. */
 const GLASS_ARENA_DAMAGE = 1.06;
 
@@ -201,8 +202,11 @@ export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number)
       .slice(0, 3)
       .map((id) => ({ kind: 'relic', id }));
   else if (pool === 'weapon') {
-    const first = rollWeapon(rng, depth);
-    out = [first, rollWeapon(rng, depth, first.cls)].map((weapon) => ({ kind: 'weapon', weapon }));
+    const first = rollWeapon(rng, depth, b.faction);
+    out = [first, rollWeapon(rng, depth, b.faction, first.cls)].map((weapon) => ({
+      kind: 'weapon',
+      weapon,
+    }));
     out.push(...passiveChoices(b, rng).slice(0, 1));
   } else {
     out = passiveChoices(b, rng).slice(0, 2);
@@ -304,11 +308,11 @@ export function describeChoice(c: Choice, b: Build): ChoiceText {
     case 'weapon': {
       const w = c.weapon;
       const spec = WEAPON_SPECS[w.cls];
-      const affix = AFFIX_TEXT[w.affix].text;
+      const affix = affixText(w);
       return {
-        title: weaponName(w, b.faction),
+        title: weaponName(w),
         tag: `${RARITY_NAMES[w.rarity]} ${spec.label}`,
-        text: `${spec.blurb}. +${w.rarity * 16}% damage${affix ? `. ${affix}` : ''}.`,
+        text: `${spec.power}.${w.rarity ? ` +${w.rarity * 16}% damage` : ''}${affix ? `, ${affix.toLowerCase()}` : ''}${w.rarity ? '.' : ''}`,
         rarity: w.rarity,
       };
     }

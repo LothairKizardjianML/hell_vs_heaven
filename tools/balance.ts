@@ -3,14 +3,14 @@
  *
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
- * Topics: factions, weapons, hell, heaven, passives, oaths, relics, runs, late, stages,
+ * Topics: factions, weapons, arms, hell, heaven, passives, oaths, relics, runs, late, stages,
  * all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
 import { STAGES } from '../src/content/stages';
 import { OATHS, PASSIVES, PASSIVE_IDS, RELIC_IDS } from '../src/content/upgrades';
-import { WEAPON_CLASSES } from '../src/content/weapons';
+import { ARSENAL, WEAPON_CLASSES, starter } from '../src/content/weapons';
 import type { Faction } from '../src/content/factions';
 import { Rng } from '../src/core/rng';
 import { ArenaMatch } from '../src/sim/arena';
@@ -78,7 +78,7 @@ function report(name: string, t: Tally): void {
 function base(faction: Faction, skills?: [SkillId, SkillId]): Build {
   const b = newBuild(faction);
   b.level = 10;
-  b.weapon = { cls: 'blade', rarity: 1, affix: 'none' };
+  b.weapon = { ...starter(faction), rarity: 1 };
   const [s0, s1] = skills ?? (faction === 'hell' ? ['firebolt', 'rush'] : ['lance', 'ascend']);
   b.skills = [
     { id: s0, level: 3 },
@@ -110,21 +110,40 @@ const topics: Record<string, () => void> = {
   },
   weapons() {
     for (const cls of WEAPON_CLASSES.filter((c) => c.includes(only))) {
-      const others = WEAPON_CLASSES.filter((c) => c !== cls);
-      const make = (c: typeof cls, i: number): Build => {
-        const b = base(i % 4 < 2 ? 'hell' : 'heaven');
+      const side = ARSENAL.hell.includes(cls) ? 'hell' : 'heaven';
+      const others = ARSENAL[side].filter((c) => c !== cls);
+      const make = (c: typeof cls): Build => {
+        const b = base(side);
         b.weapon.cls = c;
         return b;
       };
       report(
         `weapon ${cls}`,
         duel(
-          (i) => make(cls, i),
-          (i) => make(others[(i >> 1) % 3], i),
+          () => make(cls),
+          (i) => make(others[(i >> 1) % 3]),
           N * 2,
         ),
       );
     }
+  },
+  /** Every weapon of one side against every weapon of the other. */
+  arms() {
+    for (const h of ARSENAL.hell)
+      for (const a of ARSENAL.heaven) {
+        const make = (f: Faction, cls: typeof h): Build => {
+          const b = base(f);
+          b.weapon.cls = cls;
+          return b;
+        };
+        report(
+          `${h} vs ${a}`,
+          duel(
+            () => make('hell', h),
+            () => make('heaven', a),
+          ),
+        );
+      }
   },
   hell: () => skills('hell'),
   heaven: () => skills('heaven'),

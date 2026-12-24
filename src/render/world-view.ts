@@ -261,6 +261,14 @@ export class WorldView {
         life: [16, 34],
         size: [2, 4],
       });
+    if (f.frenzy > 1 && this.world.frame % Math.max(2, 8 - f.frenzy) === 0)
+      this.parts.burst(f.x + f.facing * 7, f.y - 13, {
+        n: 1,
+        colors: BLOOD,
+        speed: [0.4, 1.4],
+        area: 6,
+        life: [8, 18],
+      });
     if (f.grudge > 0 && this.world.frame % 3 === 0)
       this.parts.burst(f.x + f.facing * 8, f.y - 18, {
         n: 1,
@@ -586,6 +594,7 @@ export class WorldView {
           e.tag === 'column' ||
           e.tag === 'ray' ||
           e.tag === 'verdict' ||
+          e.tag === 'incense' ||
           e.tag === 'aegis' ||
           e.tag === 'sanctuary';
         const tint = holy ? HOLY : FIRE;
@@ -595,6 +604,7 @@ export class WorldView {
         else if (e.tag === 'ray') say('holy');
         else if (holy) say('holyburst');
         else say('explode');
+        if (e.tag === 'incense') return;
         this.kick(
           e.tag === 'sanctuary' || e.tag === 'rage' || e.tag === 'aegis' ? 2 : 3 + e.n * 0.12,
         );
@@ -1230,7 +1240,9 @@ export class WorldView {
         ? f.faction === 'hell'
           ? 'fire'
           : 'holy'
-        : 'plain';
+        : f.faction === 'hell'
+          ? 'ash'
+          : 'steel';
     if (f.move === 'slam') {
       if (t < 1) return;
       g.save();
@@ -1437,6 +1449,25 @@ export class WorldView {
         for (let x = left + 9, i = 0; x <= left + z.w - 8; x += 13, i++)
           this.put(g, flame('hell', this.time * 12 + x, i % 2 ? 0.6 : 0.8), x, z.y + 1);
         g.globalAlpha = 1;
+        return;
+      case 'incense':
+        // Smoke lit from within. It clings to where the bowl passed.
+        if (this.world.frame % 2 === 0)
+          this.parts.burst(z.x, z.y - 14, {
+            n: 1,
+            colors: [0xfff0c0, 0xd8c8a0, 0xa89878],
+            speed: [0.1, 0.5],
+            dir: -Math.PI / 2,
+            spread: 2,
+            area: z.w * 0.42,
+            life: [26, 60],
+            size: [3, 7],
+          });
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = 0.4 * Math.min(1, (1 - k) * 4);
+        g.drawImage(glow(0xe8d090), left - 8, z.y - z.h, z.w + 16, z.h + 8);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
         return;
       case 'ray': {
         // A steady beam. It flickers on each tick and gathers width before its burst.

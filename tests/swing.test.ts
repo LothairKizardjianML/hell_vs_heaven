@@ -25,7 +25,7 @@ describe('swings', () => {
 
   it('reach the tip of a drawn stab', () => {
     for (const id of ['light1', 'light3', 'heavy'] as const) {
-      const m = MOVES.spear[id];
+      const m = MOVES.lance[id];
       expect(swingTouches(m, 0, 0, 1, dot(m.trail.r - 2, PIVOT.y)), id).toBe(true);
       expect(swingTouches(m, 0, 0, 1, dot(m.trail.r + 3, PIVOT.y)), id).toBe(false);
     }

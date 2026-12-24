@@ -17,7 +17,20 @@ export type HeadKind =
   | 'golem'
   | 'archfiend'
   | 'justicar';
-export type ArmKind = WeaponClass | 'bow' | 'staff' | 'club' | 'none';
+export type ArmKind =
+  'blade' | 'spear' | 'hammer' | 'claws' | 'scythe' | 'censer' | 'bow' | 'staff' | 'club' | 'none';
+
+/** How each weapon is drawn. Foes carry plainer arms of the same kinds. */
+export const ARM_OF: Record<WeaponClass, ArmKind> = {
+  fang: 'blade',
+  scythe: 'scythe',
+  maul: 'hammer',
+  claws: 'claws',
+  blade: 'blade',
+  lance: 'spear',
+  censer: 'censer',
+  bow: 'bow',
+};
 
 /** Everything that tells one two-legged character from another. */
 export interface Look {
@@ -652,13 +665,68 @@ function weapon(p: Pix, look: Look, hand: Pt, deg: number, scale: number, far: b
       line(3, -2.6, 11, -4, edge);
       dot(0, 0, gem);
       break;
+    case 'scythe': {
+      // A long crooked haft, and a blade that hangs forward like a beak.
+      limb(-15, 0.6, 4, 0, 1, 1.1, WOOD);
+      limb(4, 0, 24, -1, 1.1, 1, WOOD);
+      for (const d of [-9, -3, 5, 11]) line(d, -1, d + 0.8, 1, BONE[0]);
+      limb(-1, 0, -1, 2.6, 0.8, 0.8, IRON);
+      limb(23, -3, 25, 1, 1.5, 1.7, BONE);
+      const curve: Pt[] = [
+        [25, 0],
+        [26.5, 5],
+        [25.5, 10],
+        [22.5, 14.5],
+        [18, 17.5],
+      ];
+      for (let i = 0; i < 4; i++)
+        limb(...curve[i], ...curve[i + 1], 2.6 - i * 0.5, 2.1 - i * 0.55, m);
+      for (let i = 0; i < 4; i++)
+        line(
+          curve[i][0] - 1.8 + i * 0.3,
+          curve[i][1],
+          curve[i + 1][0] - 1.4 + i * 0.35,
+          curve[i + 1][1],
+          edge,
+        );
+      line(27, 1.5, 27.6, 7, five(m)[0]);
+      dot(24, -1, gem);
+      break;
+    }
+    case 'censer': {
+      // A pierced bowl of gold on a chain, with light burning inside.
+      limb(-3, 0, 4, 0, 1.2, 1.2, WOOD);
+      limb(4, 0, 5, 0, 1.4, 1.4, GOLD);
+      for (let d = 6; d < 15; d += 1.5)
+        dot(d, Math.floor(d) % 2 ? 0.4 : -0.4, GOLD[d % 3 < 1.5 ? 2 : 1]);
+      limb(15, 0, 16.5, 0, 1.6, 3, GOLD);
+      limb(20, 0, 21, 0, 4.6, 4.2, look.rarity >= 2 ? m : GOLD);
+      limb(25, 0, 27.5, 0, 1.6, 0.4, GOLD);
+      line(20.5, -4.4, 20.5, 4.4, five(GOLD)[0]);
+      for (const [d, n] of [
+        [18.6, -2],
+        [18.6, 1.6],
+        [22.4, -2.2],
+        [22.4, 1.8],
+      ] as const)
+        limb(d, n, d + 0.4, n, 0.7, 0.7, 0xfff0a0);
+      dot(16, 0, gem);
+      break;
+    }
     case 'bow': {
+      const wood = look.rarity >= 2 ? m : GOLD;
       const pts: Pt[] = [];
-      for (let i = -4; i <= 4; i++) pts.push(at(6 - (i * i) / 3.2, i * 2.4));
-      for (let i = 0; i < pts.length - 1; i++) p.limb(...pts[i], ...pts[i + 1], 0.9, 0.9, GOLD);
-      p.line(...pts[0], ...at(-3, 0), 0xffffff);
-      p.line(...pts[pts.length - 1], ...at(-3, 0), 0xffffff);
-      line(-3, 0, 10, 0, 0xfff6c0);
+      for (let i = -5; i <= 5; i++) pts.push(at((6 - (i * i) / 4) * scale, i * 2.4 * scale));
+      for (let i = 0; i < pts.length - 1; i++) {
+        const thin = Math.abs(i - 4.5) / 8;
+        p.limb(...pts[i], ...pts[i + 1], (1.3 - thin) * scale, (1.3 - thin) * scale, wood);
+      }
+      p.line(...pts[0], ...at(-3, 0), 0xf4ecd8);
+      p.line(...pts[pts.length - 1], ...at(-3, 0), 0xf4ecd8);
+      line(-3, 0, 11, 0, 0xfff6c0);
+      line(9.5, -1, 11, 0, 0xffffff);
+      line(9.5, 1, 11, 0, 0xffffff);
+      dot(5, 0, gem);
       break;
     }
     case 'staff':
@@ -689,9 +757,17 @@ function weapon(p: Pix, look: Look, hand: Pt, deg: number, scale: number, far: b
 /** A weapon on its own, held diagonally, for cards and the HUD. */
 export function weaponIcon(cls: WeaponClass, faction: Faction, rarity: number): Pix {
   const p = new Pix(28, 28);
-  const scale = { blade: 0.88, spear: 0.6, hammer: 0.78, claws: 1.3 }[cls];
-  const grip: Pt = cls === 'spear' ? [9.5, 18.5] : cls === 'claws' ? [7, 20] : [6, 22];
-  const bare = { weapon: cls, faction, rarity } as Look;
+  const [scale, ...grip]: [number, number, number] = {
+    fang: [0.88, 6, 22],
+    scythe: [0.68, 6.5, 17.5],
+    maul: [0.78, 6, 22],
+    claws: [1.3, 7, 20],
+    blade: [0.88, 6, 22],
+    lance: [0.6, 9.5, 18.5],
+    censer: [0.8, 5, 23],
+    bow: [1, 12, 16],
+  }[cls] as [number, number, number];
+  const bare = { weapon: ARM_OF[cls], faction, rarity } as Look;
   weapon(p, bare, grip, 45, scale, false);
   p.outline(faction === 'hell' ? 0x16060e : 0x2a2448);
   return p;

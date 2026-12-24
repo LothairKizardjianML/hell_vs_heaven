@@ -278,4 +278,4 @@ export function drawArenaHud(
   });
 }
 
-export const weaponTitle = (b: Build): string => weaponName(b.weapon, b.faction);
+export const weaponTitle = (b: Build): string => weaponName(b.weapon);

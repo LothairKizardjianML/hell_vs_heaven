@@ -123,6 +123,9 @@ export interface Fighter extends Combatant {
   /** Frames left in which the Oath of the Phantom strengthens the next hit. */
   veil: number;
   surge: number;
+  /** Ripper Claws: hits landed in a row, and the frames left to add another. */
+  frenzy: number;
+  frenzyT: number;
   hitCount: number;
   lastHitBy: number;
   safeX: number;
@@ -225,7 +228,8 @@ export type ZoneKind =
   | 'quake'
   | 'bolt'
   | 'ray'
-  | 'verdict';
+  | 'verdict'
+  | 'incense';
 
 export interface Zone {
   id: number;

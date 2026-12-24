@@ -13,9 +13,10 @@ function once(key: string, make: () => Sprite): Sprite {
 const FIRE: Ramp = [0xc02a10, 0xff7a20, 0xffe070];
 const HOLY: Ramp = [0xe8a830, 0xffe890, 0xffffff];
 
-export type SlashTint = 'plain' | 'fire' | 'holy';
+export type SlashTint = 'ash' | 'steel' | 'fire' | 'holy';
 const SLASH: Record<SlashTint, [number, number, number]> = {
-  plain: [0xffffff, 0xd8dcf4, 0x8c90b8],
+  ash: [0xf4d8b8, 0xb06448, 0x542430],
+  steel: [0xffffff, 0xd8dcf4, 0x8c90b8],
   fire: [0xfff0b0, 0xff8a30, 0xb8281c],
   holy: [0xffffff, 0xfff0a0, 0xe0a030],
 };
@@ -32,6 +33,8 @@ export function slash(from: number, to: number, r: number, k: number, tint: Slas
     const head = Math.min(1, 0.45 + step * 0.22);
     const tail = Math.max(0, step * 0.2 - 0.25);
     const [hot, mid, low] = SLASH[tint];
+    // Hell's cuts are torn, Heaven's are clean.
+    const torn = tint === 'ash' || tint === 'fire' ? 1.1 : 0.3;
     for (let py = 0; py < p.h; py++)
       for (let px = 0; px < p.w; px++) {
         const dx = (px + 0.5) / DENSITY - size - 0.5;
@@ -51,8 +54,12 @@ export function slash(from: number, to: number, r: number, k: number, tint: Slas
         if (inside > width) continue;
         const q = inside / Math.max(1, width);
         // Streaks run along the sweep, and it breaks up as it fades.
-        const streak = (noise(d * 1.1, along * 5, 4096, 51) - 0.5) * 0.5;
-        if (dither(px, py) < (step > 3 ? (step - 3) * 0.3 : 0) + Math.max(0, q - 0.75) * 2)
+        const streak = (noise(d * 1.1, along * 5, 4096, 51) - 0.5) * torn;
+        if (
+          dither(px, py) <
+          (step > 3 ? (step - 3) * 0.3 : 0) +
+            Math.max(0, q - 0.75 + (torn > 1 ? streak * 0.7 : 0)) * 2
+        )
           continue;
         const v = q + streak;
         p.dot(dx + size, size - dy, v < 0.28 ? hot : v < 0.62 ? mid : low);

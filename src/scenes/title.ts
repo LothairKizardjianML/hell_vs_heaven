@@ -159,9 +159,9 @@ export class TitleScene implements Scene {
       rigFrame(heroFor(side, false, { cls, rarity: 1, affix: 'none' }), 'idle', time * 0.6, true);
     const foot = SCREEN_H - BRIDGE_H + 22;
     drawLoop(g, 'brazier', time, 52, foot, 0.7);
-    const demon = pose('hell', 'hammer');
+    const demon = pose('hell', 'scythe');
     paste(g, demon, 150, foot);
-    const angel = pose('heaven', 'spear');
+    const angel = pose('heaven', 'lance');
     g.save();
     g.translate(490, foot);
     g.scale(-1, 1);

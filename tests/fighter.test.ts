@@ -113,7 +113,9 @@ describe('fighter attacks', () => {
     const [plain] = heavy(0);
     const [angry, left] = heavy(200);
     expect(plain).toBeGreaterThan(0);
-    expect(angry).toBeCloseTo(plain * 1.5, 1);
+    // Hellfang's fire burns the same either way.
+    expect(angry / plain).toBeGreaterThan(1.45);
+    expect(angry / plain).toBeLessThanOrEqual(1.5);
     expect(left).toBe(0);
   });
 
