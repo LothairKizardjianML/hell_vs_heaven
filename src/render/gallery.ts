@@ -1,5 +1,5 @@
 import { FOE_LOOKS } from '../art/looks';
-import type { Sprite } from '../art/pixels';
+import { paste, type Sprite } from '../art/pixels';
 import { ANIMS, type AnimId } from '../art/poses';
 import { chargerFrame, flyerFrame, heroFor, hopperFrame, LOOPING, rigFrame } from '../art/sprites';
 import { WEAPON_CLASSES } from '../content/weapons';
@@ -17,8 +17,7 @@ export function showGallery(canvas: HTMLCanvasElement): void {
     const now = performance.now() / 1000;
     g.fillStyle = '#4b4a5e';
     g.fillRect(0, 0, canvas.width, canvas.height);
-    const put = (s: Sprite, x: number, y: number): void =>
-      g.drawImage(s.img, x - s.ox * S, y - s.oy * S, s.img.width * S, s.img.height * S);
+    const put = (s: Sprite, x: number, y: number): void => paste(g, s, x, y, S);
     const params = new URLSearchParams(location.search);
     const freeze = params.get('t');
     const t = freeze !== null ? Number(freeze) : (now * 0.9) % 1;

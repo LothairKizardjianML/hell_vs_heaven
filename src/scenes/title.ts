@@ -2,7 +2,7 @@ import { drawBackdrop } from '../art/backdrop';
 import { text } from '../art/font';
 import { logo } from '../art/logo';
 import { fbm } from '../art/noise';
-import { Pix, mix, type Sprite } from '../art/pixels';
+import { Pix, mix, paste, type Sprite } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { band, menuList } from '../render/ui';
@@ -160,12 +160,12 @@ export class TitleScene implements Scene {
     const foot = SCREEN_H - BRIDGE_H + 22;
     drawLoop(g, 'brazier', time, 52, foot, 0.7);
     const demon = pose('hell', 'hammer');
-    g.drawImage(demon.img, 150 - demon.ox, foot - demon.oy);
+    paste(g, demon, 150, foot);
     const angel = pose('heaven', 'spear');
     g.save();
     g.translate(490, foot);
     g.scale(-1, 1);
-    g.drawImage(angel.img, -angel.ox, -angel.oy);
+    paste(g, angel);
     g.restore();
   }
 

@@ -1,4 +1,5 @@
 import { drawBackdrop } from '../art/backdrop';
+import { paste } from '../art/pixels';
 import { text } from '../art/font';
 import { logo } from '../art/logo';
 import { glow } from '../art/terrain';
@@ -90,7 +91,7 @@ export class ResultsScene implements Scene {
     g.globalCompositeOperation = 'source-over';
     const alt = this.winner === 1 && this.builds[0].faction === this.builds[1].faction;
     const s = rigFrame(heroFor(b.faction, alt, b.weapon), 'win', time * 0.8, true);
-    g.drawImage(s.img, 130 - s.ox * 6, 340 - s.oy * 6, s.img.width * 6, s.img.height * 6);
+    paste(g, s, 130, 340, 6);
 
     const word = logo(f.name.toUpperCase(), b.faction);
     g.drawImage(word, 430 - word.width / 2, 4);

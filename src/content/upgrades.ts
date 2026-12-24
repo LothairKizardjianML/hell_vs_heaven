@@ -147,7 +147,7 @@ export const OATHS: readonly OathSpec[] = [
   {
     id: 'hunger',
     name: 'Hunger',
-    text: 'Skill hits take 0.5s off your cooldowns.',
+    text: 'Skill hits take 0.4s off your cooldowns.',
     needs: [
       ['haste', 2],
       ['fortune', 1],

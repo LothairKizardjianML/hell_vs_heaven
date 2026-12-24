@@ -1,4 +1,5 @@
 import { drawBackdrop } from '../art/backdrop';
+import { paste } from '../art/pixels';
 import { paragraph, text } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
 import { heroFor, preloadHero, rigFrame } from '../art/sprites';
@@ -99,7 +100,7 @@ export class VersusScene implements Scene {
     g.save();
     g.translate(x + (i ? w - 46 : 46), 108);
     g.scale(i ? -2.5 : 2.5, 2.5);
-    g.drawImage(s.img, -s.ox, -s.oy);
+    paste(g, s);
     g.restore();
     const tx = x + (i ? 12 : 98);
     const name = i === 0 ? 'Player 1' : this.config.solo ? 'Computer' : 'Player 2';

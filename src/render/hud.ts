@@ -1,7 +1,7 @@
 import { MASTERIES, OATHS } from '../content/upgrades';
 import { paragraph, text } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
-import { mix } from '../art/pixels';
+import { mix, paste } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
 import { ENEMIES, SECOND_BOSS } from '../content/enemies';
 import { FACTIONS } from '../content/factions';
@@ -253,13 +253,7 @@ export function drawArenaHud(
     g.beginPath();
     g.rect(x + 2, y + 2, 40, 42);
     g.clip();
-    g.drawImage(
-      s.img,
-      x + 20 - s.ox * 1.6,
-      y + 62 - s.oy * 1.6,
-      s.img.width * 1.6,
-      s.img.height * 1.6,
-    );
+    paste(g, s, x + 20, y + 62, 1.6);
     g.restore();
     text(g, names[i], x + 46, y + 5, { color: fac.pale });
     const p = Math.round(f.percent);

@@ -1,65 +1,132 @@
-import { Pix, dim, type Ramp } from './pixels';
+import { DENSITY, Pix, dim, five, mix, type Ramp } from './pixels';
 import type { Faction } from '../content/factions';
 
 export type BeastAnim = 'move' | 'windup' | 'strike' | 'hurt';
 
+const BONE: Ramp = [0x6c5a48, 0xb09c7c, 0xe8d8b4];
+const EMBER: Ramp = [0x8c2410, 0xe86018, 0xffc860];
+const GILT: Ramp = [0x6c4818, 0xb88838, 0xf4d480];
+
 /** Hellhound and Sun Lion. Feet at (32, 38). */
 export function drawCharger(faction: Faction, anim: BeastAnim, t: number): Pix {
-  const p = new Pix(64, 48);
+  const p = new Pix(64, 48, DENSITY);
   const hell = faction === 'hell';
-  const fur: Ramp = hell ? [0x20121c, 0x40222e, 0x6c3c44] : [0xb89a78, 0xf4e6cc, 0xffffff];
-  const mane: Ramp = hell ? [0xc02a10, 0xff7a20, 0xffe070] : [0xb06a14, 0xf4b030, 0xfff0a0];
-  const line = hell ? 0x12060c : 0x40304c;
+  // A starved hound of ash with fire between its ribs, or a lion of weathered marble.
+  const fur: Ramp = hell ? [0x1a1216, 0x382a2e, 0x6c5652] : [0x645c50, 0xa89c86, 0xe8dcc0];
+  const line = hell ? 0x0c0608 : 0x2a2630;
+  const body = hell ? 'hair' : 'stone';
   const a = t * Math.PI * 2;
   const run = anim === 'strike';
   const crouch = anim === 'windup' ? 3 : 0;
   const amp = run ? 9 : anim === 'move' ? 4 : 1;
   const y = 24 + crouch - (run ? Math.abs(Math.sin(a)) * 2 : 0);
-  const legsAt = (x: number, ph: number, c: Ramp): void => {
+  const legsAt = (x: number, ph: number, c: Ramp, hind: boolean): void => {
     const s = Math.sin(a + ph) * amp;
     const lift = Math.max(0, Math.cos(a + ph)) * amp * 0.45;
-    p.limb(x, y + 3, x + s * 0.4 - 1, y + 8, 2.4, 1.6, c);
-    p.limb(x + s * 0.4 - 1, y + 8, x + s, 37 - lift, 1.6, 1.4, c);
-    p.limb(x + s, 37 - lift, x + s + 2, 37 - lift, 1.2, 1, c);
+    const knee = [x + s * 0.4 + (hind ? 1.6 : -1), y + 7] as const;
+    const hock = [x + s * 0.8 - (hind ? 1.8 : -0.4), 33 - lift] as const;
+    const foot = [x + s, 37 - lift] as const;
+    p.grain = body;
+    p.limb(x, y + 2, ...knee, hind ? 3 : 2.5, 1.5, c);
+    p.limb(...knee, ...hock, 1.4, 0.9, c);
+    p.limb(...hock, ...foot, 0.9, 1, c);
+    p.limb(...foot, foot[0] + 2, foot[1] + 0.2, 1.1, 0.8, c);
+    p.grain = 'smooth';
+    for (const d of [0.8, 1.8, 2.8])
+      p.line(foot[0] + d, foot[1] + 0.4, foot[0] + d + 0.6, foot[1] + 1, BONE[hell ? 2 : 0]);
   };
-  legsAt(24, 2.6, dim(fur));
-  legsAt(41, 0.6, dim(fur));
+  legsAt(24, 2.6, dim(fur), true);
+  legsAt(41, 0.6, dim(fur), false);
   // Tail
   const wag = Math.sin(a) * 2;
-  p.limb(21, y - 1, 14, y - 5 + wag, 1.4, 1, fur);
-  p.limb(14, y - 5 + wag, 11, y - 10 + wag, 1.6, hell ? 0.6 : 2.2, mane);
-  // Body
-  p.limb(24, y, 40, y - 1, 5, 6, fur);
-  legsAt(26, 0, fur);
-  legsAt(43, 3.6, fur);
+  p.grain = hell ? 'bone' : body;
+  p.limb(21, y - 1, 15, y - 4 + wag * 0.5, 1.4, 0.9, fur);
+  p.limb(15, y - 4 + wag * 0.5, 11, y - 10 + wag, 0.9, 0.5, fur);
+  p.grain = 'hair';
+  p.limb(12, y - 8 + wag, 10, y - 13 + wag, 1.6, 0.1, hell ? EMBER : GILT);
+  // Body: deep chest, thin waist.
+  p.grain = body;
+  p.limb(24, y, 32, y - 0.6, 4.4, 3.8, fur);
+  p.limb(32, y - 0.6, 41, y - 0.8, 4, 6, fur);
+  if (hell)
+    for (const i of [0, 1, 2, 3, 4]) {
+      const x = 30 + i * 2.5;
+      p.line(x, y - 3.4, x + 1.4, y + 2.6 + i * 0.3, fur[2]);
+      p.line(x + 0.8, y - 2.4, x + 2.1, y + 2.4 + i * 0.3, i % 2 ? EMBER[1] : EMBER[0]);
+    }
+  else {
+    // Kintsugi: old cracks filled with gold.
+    p.line(27, y - 3, 30, y + 0.6, GILT[2]);
+    p.line(30, y + 0.6, 28.6, y + 3, GILT[1]);
+    p.line(34, y - 3.4, 36, y - 0.4, GILT[2]);
+    p.line(36, y - 0.4, 40, y + 1, GILT[1]);
+    p.line(36, y - 0.4, 35, y + 2.6, GILT[1]);
+  }
+  legsAt(26, 0, fur, true);
+  legsAt(43, 3.6, fur, false);
   // Mane and head
   const hx = 47;
   const hy = y - 5 + (anim === 'windup' ? 2 : anim === 'hurt' ? -3 : 0);
+  p.grain = 'hair';
   if (hell) {
-    for (let i = 0; i < 6; i++) {
-      const f = Math.sin(a * 2 + i * 1.7) * 1.6;
-      p.limb(42 - i * 3, y - 4 + i * 0.3, 39 - i * 3.6 + f, y - 11 + i * 0.9 - f, 2.6, 0.5, mane);
+    for (let i = 0; i < 9; i++) {
+      const f = Math.sin(a * 2 + i * 1.7) * 1.4;
+      p.limb(
+        44 - i * 2.2,
+        y - 4 + i * 0.3,
+        41 - i * 2.6 + f,
+        y - 11.5 + i * 0.8 - f,
+        1.8,
+        0.1,
+        EMBER,
+      );
     }
+    p.grain = body;
+    for (const [dx, h] of [
+      [-3.6, 7.4],
+      [-0.8, 7.8],
+    ])
+      p.limb(hx + dx, hy - 2, hx + dx - 2.4, hy - h, 1.5, 0.1, fur);
+  } else {
+    for (let i = 0; i < 15; i++) {
+      const q = -2.9 + i * 0.4;
+      const l = 8.6 + (i % 3) * 1.2 + Math.sin(a + i) * 0.4;
+      p.limb(
+        hx - 2,
+        hy + 1,
+        hx - 3 + Math.cos(q) * l,
+        hy + 1.6 + Math.sin(q) * l,
+        2.2,
+        0.2,
+        i % 2 ? GILT : dim(GILT, 0.8),
+      );
+    }
+  }
+  p.grain = body;
+  p.ellipse(hx, hy, 4.4, 4.1, fur);
+  p.limb(hx + 1.6, hy + 0.6, hx + 7.4, hy + 1.2, 2.5, 1.5, fur);
+  p.limb(hx + 0.6, hy - 2.2, hx + 5, hy - 1, 0.9, 0.6, fur);
+  const bite = anim === 'strike' || anim === 'windup';
+  const jaw = bite ? 3 : 0.8;
+  p.limb(hx + 1.4, hy + 2.2, hx + 6.6, hy + 2 + jaw, 1.3, 0.8, dim(fur, 0.85));
+  if (bite) {
     p.poly(
       [
-        [hx - 2, hy - 3],
-        [hx - 4, hy - 9],
-        [hx + 2, hy - 4],
+        [hx + 2.6, hy + 2.4],
+        [hx + 8, hy + 2.4],
+        [hx + 6.6, hy + 4.2],
       ],
-      fur,
+      hell ? 0xb03010 : 0x3a1818,
     );
-  } else p.ellipse(hx - 3, hy + 1, 8, 8.4, mane);
-  p.ellipse(hx, hy, 4.8, 4.4, fur);
-  p.limb(hx + 2, hy + 1, hx + 7, hy + 1.4, 2.8, 2, fur);
-  if (anim === 'strike' || anim === 'windup') {
-    p.limb(hx + 2, hy + 4, hx + 6, hy + 5, 1.4, 1, fur);
-    p.line(hx + 3, hy + 3, hx + 8, hy + 3, 0x7a1018);
-    p.set(hx + 4, hy + 3, 0xffffff);
-    p.set(hx + 7, hy + 3, 0xffffff);
-  }
-  p.set(hx + 8, hy, line);
-  p.set(hx + 2, hy - 1, hell ? 0xffe060 : 0x2a70d0);
-  p.set(hx + 3, hy - 1, hell ? 0xff6020 : 0x2a70d0);
+    for (const i of [0, 1, 2, 3]) {
+      p.limb(hx + 4 + i * 1.3, hy + 2.2, hx + 4 + i * 1.3, hy + 3.2, 0.3, 0, BONE);
+      if (i < 3) p.limb(hx + 4 + i * 1.2, hy + 4.6, hx + 4 + i * 1.2, hy + 3.8, 0.3, 0, BONE);
+    }
+  } else p.line(hx + 3, hy + 2.4, hx + 8, hy + 2.4, line);
+  p.ellipse(hx + 8.4, hy + 0.4, 0.8, 0.6, line);
+  p.ellipse(hx + 2.8, hy - 0.8, 0.9, 0.6, line);
+  p.dot(hx + 3, hy - 0.8, hell ? 0xffd060 : 0x9ce0ff);
+  p.dot(hx + 2.5, hy - 0.8, hell ? 0xff7a20 : 0x60b0e0);
   p.rim(hell ? 0xff7a30 : 0xffe4a8, 0.45);
   p.outline(line);
   return p;
@@ -67,79 +134,127 @@ export function drawCharger(faction: Faction, anim: BeastAnim, t: number): Pix {
 
 /** Cinder Skull and Ophan. Centre at (32, 28). */
 export function drawFlyer(faction: Faction, anim: BeastAnim, t: number): Pix {
-  const p = new Pix(64, 56);
+  const p = new Pix(64, 56, DENSITY);
   const a = t * Math.PI * 2;
   const x = 32;
   const y = 28;
   if (faction === 'hell') {
-    const fire: Ramp = [0xc02a10, 0xff7a20, 0xffe070];
     const len = anim === 'strike' ? 1.5 : 1;
-    for (let i = 0; i < 7; i++) {
-      const ang = -2.6 + i * 0.42;
+    p.grain = 'hair';
+    for (let i = 0; i < 11; i++) {
+      const ang = -2.8 + i * 0.27;
       const f = Math.sin(a * 2 + i * 2.1) * 2;
-      const l = (10 + f) * len;
+      const l = (10.5 + f) * len;
       p.limb(
         x + Math.cos(ang) * 4 - 1,
         y + Math.sin(ang) * 4,
         x + Math.cos(ang) * l - (len > 1 ? 7 : 2),
         y + Math.sin(ang) * l - 2,
-        2.8,
-        0.5,
-        fire,
+        2.3,
+        0.1,
+        i % 2 ? EMBER : dim(EMBER, 0.8),
       );
     }
-    const bone: Ramp = [0x9a8468, 0xe4d4ac, 0xfffae0];
-    p.ellipse(x, y, 7, 6.4, bone);
-    const jaw = anim === 'windup' || anim === 'strike' ? 3 : 0;
+    p.grain = 'skin';
+    p.ellipse(x, y - 0.6, 7, 6, BONE);
+    p.limb(x + 2, y + 2.4, x + 5.6, y + 3, 3, 2, BONE);
+    const jaw = anim === 'windup' || anim === 'strike' ? 3.4 : 0.6;
+    p.limb(x - 1, y + 5 + jaw, x + 6, y + 5.6 + jaw, 1.4, 1.1, dim(BONE, 0.85));
+    p.ellipse(x + 1.4, y + 0.2, 2, 1.8, 0x140608);
+    p.ellipse(x + 6, y + 0.4, 1.2, 1.6, 0x140608);
     p.poly(
       [
-        [x - 2, y + 5 + jaw],
-        [x + 6, y + 5 + jaw],
-        [x + 5, y + 8 + jaw],
-        [x, y + 8 + jaw],
+        [x + 4, y + 1.8],
+        [x + 5, y + 3.4],
+        [x + 3.4, y + 3.4],
       ],
-      bone,
+      0x140608,
     );
-    p.rect(x, y - 1, 3, 3, 0x240a10);
-    p.rect(x + 5, y - 1, 2, 3, 0x240a10);
-    p.set(x + 1, y, 0xff5020);
-    p.set(x + 6, y, 0xff5020);
-    p.set(x + 4, y + 3, 0x240a10);
-    for (const i of [0, 2, 4]) p.set(x + i, y + 5, 0x240a10);
-    p.outline(0x200810);
-  } else {
-    const flap = Math.sin(a) * 6;
-    const white: Ramp = [0x90a0d0, 0xdce6fa, 0xffffff];
-    for (const s of [-1, 1])
-      for (let i = 0; i < 4; i++)
-        p.limb(
-          x + s * 6,
-          y - 1 + i,
-          x + s * (19 - i * 3),
-          y - 6 + flap * (1 - i * 0.2) + i * 4,
-          2,
-          0.9,
-          i % 2 ? white : dim(white, 0.9),
-        );
-    p.ellipse(x, y, 7.4, 7.4, [0xb0701c, 0xf2b83c, 0xfff0a0]);
-    p.ellipse(x, y, 5.8, 5.4, [0xc8d0e8, 0xffffff, 0xffffff]);
-    const look = anim === 'strike' ? 2 : 1;
-    p.ellipse(x + look, y, 3, 3.2, [0x1a50b0, 0x3c90f0, 0x90d0ff]);
-    p.rect(x + look, y - 1, 2, 3, 0x101840);
-    p.set(x + look - 1, y - 2, 0xffffff);
-    if (anim === 'windup') p.rect(x - 5, y - 5, 11, 3, 0xf2b83c);
-    p.outline(0x2a2850);
-    for (let i = 0; i < 8; i++) {
-      const q = a * 0.5 + (i / 8) * Math.PI * 2;
-      p.set(x + Math.cos(q) * 13, y + Math.sin(q) * 13, 0xffe680);
+    for (const ex of [x + 1.8, x + 6]) {
+      p.ellipse(ex, y + 0.3, 0.8, 0.7, 0xff5a18);
+      p.dot(ex + 0.2, y + 0.2, 0xfff0b0);
     }
+    for (let i = 0; i < 6; i++) {
+      p.line(x + 0.6 + i * 1.1, y + 4.8, x + 0.6 + i * 1.1, y + 6, BONE[2]);
+      p.line(x + 1.1 + i * 1.1, y + 4.8, x + 1.1 + i * 1.1, y + 5.6, 0x241410);
+      if (i < 5)
+        p.line(x + 0.4 + i * 1.2, y + 4.4 + jaw, x + 0.4 + i * 1.2, y + 5.4 + jaw, BONE[2]);
+    }
+    // A crack with fire behind it.
+    p.line(x - 4, y - 5, x - 2, y - 2.6, 0x281410);
+    p.line(x - 2, y - 2.6, x - 3.4, y - 0.6, EMBER[1]);
+    p.line(x - 2, y - 2.6, x - 0.4, y - 3, 0x281410);
+    p.outline(0x140608);
+  } else {
+    // Rings within rings, wings worn to the quill, one great tired eye.
+    const flap = Math.sin(a) * 6;
+    const wing: Ramp = [0x74706c, 0xb0a898, 0xece2cc];
+    p.grain = 'smooth';
+    for (const s of [-1, 1])
+      for (let i = 6; i >= 0; i--) {
+        const tipX = x + s * (21 - i * 2.4);
+        const tipY = y - 7 + flap * (1 - i * 0.13) + i * 2.6;
+        const c = i % 2 ? wing : dim(wing, 0.84);
+        p.limb(x + s * 6, y - 1 + i * 0.5, tipX, tipY, 1.4, 0.2, c);
+        p.line(x + s * 7, y - 1 + i * 0.5, tipX, tipY, c[2]);
+      }
+    p.grain = 'steel';
+    p.ellipse(x, y, 7.6, 7.6, GILT);
+    for (let i = 0; i < 16; i++) {
+      const q = (i / 16) * Math.PI * 2 + a * 0.25;
+      p.line(
+        x + Math.cos(q) * 6.4,
+        y + Math.sin(q) * 6.4,
+        x + Math.cos(q) * 7.6,
+        y + Math.sin(q) * 7.6,
+        GILT[0],
+      );
+    }
+    p.grain = 'smooth';
+    p.ellipse(x, y, 5.7, 5.3, [0xa09484, 0xdcd0b8, 0xf8f0dc]);
+    const look = anim === 'strike' ? 2 : 1;
+    for (const [dx, dy] of [
+      [-5, -1],
+      [-4.6, 1.4],
+      [-3.6, -2.6],
+    ])
+      p.line(x + dx, y + dy, x + dx + 2, y + dy * 0.6, 0xa84a38);
+    p.ellipse(x + look, y, 3, 3.1, [0x7a5010, 0xd09c30, 0xffe490]);
+    p.ellipse(x + look + 0.2, y, 0.9, 2.3, 0x140e08);
+    p.dot(x + look - 1, y - 1.4, 0xffffff);
+    const lid = anim === 'windup' ? 3.4 : 1.4;
+    p.grain = 'steel';
+    p.poly(
+      [
+        [x - 6.2, y - 2],
+        [x - 4, y - 5.4],
+        [x + 4, y - 5.4],
+        [x + 6.2, y - 2],
+        [x + look, y - 5 + lid],
+      ],
+      dim(GILT, 0.9),
+    );
+    p.outline(0x221c1c);
+    for (const [rx, ry, turn] of [
+      [13, 4.4, a],
+      [12, 11, -a * 0.5],
+    ])
+      for (let i = 0; i < 48; i++) {
+        const q = (i / 48) * Math.PI * 2;
+        const ex = Math.cos(q) * rx;
+        const ey = Math.sin(q) * ry;
+        const px = x + ex * Math.cos(turn * 0.3) - ey * Math.sin(turn * 0.3);
+        const py = y + ex * Math.sin(turn * 0.3) + ey * Math.cos(turn * 0.3);
+        if (!p.filled(Math.round(px * DENSITY), Math.round(py * DENSITY)) || Math.sin(q) > 0.3)
+          p.dot(px, py, i % 6 === 0 ? 0xffffff : i % 2 ? GILT[2] : GILT[1]);
+      }
   }
   return p;
 }
 
 /** Magma Slime and Cloudling. Feet at (24, 34). `squash` is -1 flat to 1 tall. */
 export function drawHopper(faction: Faction, squash: number, t: number): Pix {
-  const p = new Pix(48, 40);
+  const p = new Pix(48, 40, DENSITY);
   const hell = faction === 'hell';
   const rx = 10 - squash * 2.4;
   const ry = 8 + squash * 3;
@@ -147,44 +262,100 @@ export function drawHopper(faction: Faction, squash: number, t: number): Pix {
   const y = 34 - ry;
   const a = t * Math.PI * 2;
   if (hell) {
-    const rock: Ramp = [0x2a1218, 0x4c2024, 0x7a3830];
-    p.ellipse(x, y, rx, ry, [0xc02a10, 0xff7a20, 0xffe070]);
-    for (let i = 0; i < 5; i++) {
-      const q = -2.8 + i * 0.6;
-      p.ellipse(x + Math.cos(q) * rx * 0.66, y + Math.sin(q) * ry * 0.7, 3.2, 2.4, rock);
+    // Molten rock under a crust that keeps breaking.
+    const rock: Ramp = [0x181014, 0x3a2a2c, 0x745a50];
+    p.grain = 'stone';
+    p.ellipse(x, y, rx, ry, EMBER);
+    for (const [q, d, w] of [
+      [-2.9, 0.74, 3],
+      [-2.3, 0.7, 3.2],
+      [-1.7, 0.68, 3.4],
+      [-1.05, 0.7, 3],
+      [-0.4, 0.76, 2.4],
+      [2.7, 0.7, 3],
+      [2.1, 0.74, 2.8],
+      [-2, 0.2, 2.6],
+    ])
+      p.ellipse(x + Math.cos(q) * rx * d, y + Math.sin(q) * ry * d, w, w * 0.8, rock);
+    p.grain = 'bone';
+    for (const [dx, h] of [
+      [-4, 4],
+      [-1, 5.4],
+      [2.4, 3.6],
+    ])
+      p.limb(
+        x + dx,
+        y - ry * 0.8,
+        x + dx - 1.4 + Math.sin(a + dx) * 0.4,
+        y - ry - h,
+        1.3,
+        0.1,
+        rock,
+      );
+    p.grain = 'smooth';
+    for (const [ex, w] of [
+      [x + 3, 1.5],
+      [x + 7, 1.1],
+    ]) {
+      p.ellipse(ex, y + 0.6, w, 1.2, 0x180608);
+      p.ellipse(ex + 0.2, y + 0.6, w * 0.5, 0.5, 0xffe890);
     }
-    p.ellipse(x - rx * 0.6, y + ry * 0.5, 2.6, 2, rock);
-    p.limb(
-      x - 3,
-      y - ry,
-      x - 4 + Math.sin(a) * 1.5,
-      y - ry - 4,
-      1.4,
-      0.4,
-      [0xff7a20, 0xffb040, 0xffe070],
-    );
-    p.rect(x + 2, y, 2, 3, 0x240a10);
-    p.rect(x + 6, y, 2, 3, 0x240a10);
-    p.line(x + 3, y + 4, x + 6, y + 4, 0x240a10);
-    p.outline(0x1c080c);
+    p.limb(x + 2, y + 4, x + 7.4, y + 3.6, 0.9, 0.6, 0x3a0a08);
+    for (const i of [0, 1, 2, 3])
+      p.line(x + 2.6 + i * 1.3, y + 3.4, x + 2.6 + i * 1.3, y + 4.2, rock[2]);
+    p.rim(0xff7a30, 0.4);
+    p.outline(0x0e0608);
   } else {
-    const c: Ramp = [0x90a8dc, 0xe0ecff, 0xffffff];
-    p.ellipse(x - rx * 0.55, y + ry * 0.3, rx * 0.55, ry * 0.62, c);
-    p.ellipse(x + rx * 0.55, y + ry * 0.3, rx * 0.55, ry * 0.62, c);
-    p.ellipse(x, y, rx * 0.8, ry, c);
-    p.rect(x + 1, y, 2, 3, 0x304080);
-    p.rect(x + 5, y, 2, 3, 0x304080);
-    p.set(x, y + 4, 0xffa0b0);
-    p.set(x + 7, y + 4, 0xffa0b0);
-    p.poly(
-      [
-        [x - 2, y - ry - 1],
-        [x + 1, y - ry - 5 + Math.sin(a)],
-        [x + 3, y - ry + 1],
-      ],
-      0xffe070,
+    // Candle wax that wept until it stood up. It wears a broken halo.
+    const wax: Ramp = [0x807460, 0xc4b698, 0xf2e8cc];
+    p.grain = 'cloth';
+    p.ellipse(x, y + ry * 0.25, rx, ry * 0.75, wax);
+    p.ellipse(x + 0.6, y - ry * 0.2, rx * 0.68, ry * 0.8, wax);
+    for (let i = 0; i < 8; i++) {
+      const dx = -rx * 0.8 + (i / 7) * rx * 1.6;
+      const len = ry * (0.5 + ((i * 37) % 10) / 22);
+      p.limb(
+        x + dx * 0.8,
+        y - ry * 0.1,
+        x + dx,
+        y - ry * 0.1 + len,
+        1,
+        1.2,
+        i % 2 ? wax : dim(wax, 0.9),
+      );
+    }
+    p.grain = 'smooth';
+    for (const [ex, w] of [
+      [x + 2.4, 1.4],
+      [x + 6, 1],
+    ]) {
+      p.ellipse(ex, y - 0.6, w, 1.9, 0x1c1614);
+      p.dot(ex + 0.2, y, 0xffd070);
+      p.line(ex, y + 1.4, ex - 0.2, y + 5, GILT[1]);
+    }
+    p.ellipse(x + 4.4, y + 3.6, 0.9, 1.3, 0x1c1614);
+    p.limb(x, y - ry * 0.95, x + 0.4, y - ry - 1.4, 0.4, 0.3, 0x30241c);
+    const f = Math.sin(a * 2) * 0.6;
+    p.limb(
+      x + 0.4,
+      y - ry - 1.6,
+      x + 0.4 + f,
+      y - ry - 4.6,
+      1.1,
+      0.1,
+      [0xe09830, 0xffe080, 0xfffbe0],
     );
-    p.outline(0x40508c);
+    p.rim(0xffe4a8, 0.45);
+    p.outline(mix(five(GILT)[0], 0x140e10, 0.6));
+    for (let i = 0; i < 40; i++) {
+      const q = (i / 40) * Math.PI * 2;
+      if (q > 5.2 && q < 5.9) continue;
+      p.dot(
+        x + Math.cos(q) * 7,
+        y - ry - 2.4 + Math.sin(q) * 1.8,
+        Math.sin(q) > 0 ? GILT[1] : GILT[2],
+      );
+    }
   }
   return p;
 }

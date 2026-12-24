@@ -18,7 +18,7 @@ import {
 } from '../art/fx';
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
-import { Pix, css, mix, silhouette, type Sprite } from '../art/pixels';
+import { DENSITY, Pix, css, mix, paste, silhouette, type Sprite } from '../art/pixels';
 import { drawTerrain, glow, plankArt, type Terrain, type Theme } from '../art/terrain';
 import { FACTIONS } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
@@ -162,6 +162,7 @@ export class WorldView {
   step(view: View): void {
     const { world } = this;
     this.time += 1 / 60;
+    this.terrain.more();
     this.follow(view, 0.11);
     this.shake *= 0.86;
     if (this.shake < 0.2) this.shake = 0;
@@ -875,7 +876,8 @@ export class WorldView {
     g.translate(-cam.x + sx, -cam.y + sy);
 
     this.lights(g, 0.55);
-    g.drawImage(terrain.img, 0, 0);
+    terrain.reach(cam.x - 4, cam.x + view.w / cam.zoom + 4);
+    g.drawImage(terrain.img, 0, 0, world.map.pxW, world.map.pxH);
     for (const l of terrain.lights)
       if (l.flame) drawLoop(g, 'brazier', this.time + l.x * 0.13, l.x, l.y + 30, 0.7);
     for (const p of world.planks) this.plank(g, p);
@@ -951,7 +953,7 @@ export class WorldView {
         g.globalAlpha = (1 - left / PLANK.hint) * (p.t % 8 < 4 ? 0.95 : 0.55);
       else return;
     }
-    g.drawImage(s, Math.round(x), Math.round(y) - 3);
+    g.drawImage(s, Math.round(x), Math.round(y) - 3, s.width / DENSITY, s.height / DENSITY);
     g.globalAlpha = 1;
   }
 
@@ -988,14 +990,14 @@ export class WorldView {
     tint?: string,
   ): void {
     g.save();
-    g.translate(Math.round(x), Math.round(y));
+    g.translate(Math.round(x * DENSITY) / DENSITY, Math.round(y * DENSITY) / DENSITY);
     if (rot) {
       g.translate(0, -13);
       g.rotate(rot);
       g.translate(0, 13);
     }
     g.scale(facing * sx, sy);
-    g.drawImage(tint ? tinted(s.img, tint) : s.img, -s.ox, -s.oy);
+    paste(g, tint ? { ...s, img: tinted(s.img, tint) } : s);
     g.restore();
   }
 
@@ -1305,7 +1307,7 @@ export class WorldView {
     g.translate(Math.round(s.x), Math.round(s.y));
     g.scale(s.vx < 0 ? -1 : 1, 1);
     g.rotate(rot);
-    g.drawImage(art.img, -art.ox, -art.oy);
+    paste(g, art);
     g.restore();
   }
 

@@ -132,6 +132,8 @@ export const FOE_LOOKS: Record<
     heaven: {
       ...PLAIN,
       head: 'zealot',
+      weave: 'mail',
+      hide: 'cloth',
       skin: [0x6c5a4c, 0xac9478, 0xdcc8a4],
       cloth: [0x5c5850, 0x9c9484, 0xdcd0b4],
       trim: [0xa8701c, 0xe8b040, 0xffeca0],
@@ -226,6 +228,8 @@ export const FOE_LOOKS: Record<
     heaven: {
       ...PLAIN,
       head: 'golem',
+      hide: 'stone',
+      weave: 'stone',
       chest: 'plate',
       skin: [0x5c5850, 0xa09884, 0xe4d8b8],
       cloth: [0x545048, 0x948c7a, 0xd4c8a8],

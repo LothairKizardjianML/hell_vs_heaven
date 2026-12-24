@@ -16,7 +16,7 @@ const OATH = {
   phantom: 1.4,
   skyfall: 1.25,
   /** Frames taken off cooldowns. */
-  hunger: 30,
+  hunger: 24,
 } as const;
 /** Martyr's Horn: how long a hit is remembered, and what the answer deals. */
 const GRUDGE_TIME = 4 * 60;

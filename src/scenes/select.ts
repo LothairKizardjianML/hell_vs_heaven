@@ -1,4 +1,5 @@
 import { drawBackdrop } from '../art/backdrop';
+import { paste } from '../art/pixels';
 import { paragraph, text } from '../art/font';
 import { glow } from '../art/terrain';
 import { heroFor, rigFrame } from '../art/sprites';
@@ -125,7 +126,7 @@ export class SelectScene implements Scene {
       g.save();
       g.translate(160, 224);
       g.scale(i === 0 ? 4 : -4, 4);
-      g.drawImage(s.img, -s.ox, -s.oy);
+      paste(g, s);
       g.restore();
 
       const cpu = this.solo && i === 1;

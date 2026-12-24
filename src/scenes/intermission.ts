@@ -1,4 +1,5 @@
 import { drawBackdrop } from '../art/backdrop';
+import { paste } from '../art/pixels';
 import { text } from '../art/font';
 import { heroFor, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
@@ -110,7 +111,7 @@ export class IntermissionScene implements Scene {
       g.save();
       g.translate(x + (i ? 186 : 54), 212);
       g.scale(i ? -3 : 3, 3);
-      g.drawImage(s.img, -s.ox, -s.oy);
+      paste(g, s);
       g.restore();
       const tx = x + (i ? 76 : 164);
       text(g, this.name(i), tx, 88, { align: 'center' });

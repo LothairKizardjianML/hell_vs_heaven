@@ -80,7 +80,7 @@ describe('oaths', () => {
     deal(w, a, d);
     expect(a.cd).toEqual([100, 10]);
     deal(w, a, d, { source: 'skill' });
-    expect(a.cd).toEqual([70, 0]);
+    expect(a.cd).toEqual([76, 0]);
   });
 
   it('Bulwark sends part of a blocked blow back', () => {

@@ -21,9 +21,12 @@ Hell is a burnt keep under a black sun. Heaven is a golden city at dusk, just as
 6. **Shape says the side.** Hell: horns, hooks, ragged cloth. Heaven: wings, points, thin rings. A
    silhouette in one colour must still name its side.
 7. **Scale tells the story.** Backdrops hold buildings far too large for the people in them.
-8. **One pixel size** in play. Only the arena camera zooms, and portraits in menus are enlarged by
-   whole steps.
-9. **White is for contact**, for one to three frames.
+8. **One pixel size** in play: two pixels to each unit of the world (`DENSITY` in
+   `src/art/pixels.ts`), for characters, foes, terrain and skies alike. Only the arena camera zooms,
+   and portraits in menus are enlarged by whole steps.
+9. **Surfaces have a grain.** Plate, mail, cloth, hair, skin, stone, bone and wood each have their
+   own pattern, which follows the limb it is on. Flat areas of one colour are for menus.
+10. **White is for contact**, for one to three frames.
 
 ## Palettes
 
