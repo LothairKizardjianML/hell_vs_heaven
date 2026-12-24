@@ -139,6 +139,7 @@ export class RunScene implements Scene {
         chest: s.chest,
         portals: s.portals,
         shop: s.shop,
+        grave: s.grave,
         prompt: s.prompt,
         key: input.label(player, 'Up'),
       });

@@ -12,7 +12,7 @@ import type { ArenaMatch } from '../sim/arena';
 import { describeChoice, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
 import { RESPAWN_FRAMES, ROOM_LABELS, TWISTS, type RunSession, type ShopItem } from '../sim/run';
-import { bar, drawIcon, drawSkill, panel, rect } from './ui';
+import { band, bar, drawIcon, drawSkill, panel, rect } from './ui';
 import type { View, WorldView } from './world-view';
 
 type G = CanvasRenderingContext2D;
@@ -111,12 +111,23 @@ export function drawRunHud(
   }
 
   if (f.state === 'dead') {
-    rect(g, v.x, v.y, v.w, v.h, 0x100008, 0.5);
-    text(g, 'You fell', v.x + v.w / 2, v.y + v.h / 2 - 24, {
+    rect(g, v.x, v.y, v.w, v.h, 0x080404, 0.5);
+    const mid = v.x + v.w / 2;
+    band(g, mid, v.y + v.h / 2 - 38, v.w, 76, 0x050303, 0.8, false);
+    text(g, 'You fell', mid, v.y + v.h / 2 - 26, {
       align: 'center',
-      scale: 3,
-      color: 0xff5050,
+      scale: 4,
+      color: 0xb8382c,
+      alpha: Math.min(1, f.t / 25),
     });
+    if (s.grave)
+      text(
+        g,
+        `${s.grave.coins} ${FACTIONS[s.faction].soul} lie where you fell. Go back for them.`,
+        mid,
+        v.y + v.h / 2 + 22,
+        { align: 'center', color: 0xffe9a0 },
+      );
     text(
       g,
       `Back in ${Math.max(1, Math.ceil((RESPAWN_FRAMES - f.t) / 60))}`,
@@ -171,6 +182,16 @@ function drawTwist(g: G, s: RunSession, v: View, time: number): void {
 }
 
 function arrow(g: G, s: RunSession, v: View, wv: WorldView, time: number): void {
+  const p = s.grave;
+  if (p && (p.x < wv.cam.x || p.x > wv.cam.x + v.w)) {
+    const right = p.x > s.fighter.x;
+    text(g, right ? '→' : '←', right ? v.x + v.w - 18 : v.x + 18, v.y + v.h / 2 - 20, {
+      align: 'center',
+      scale: 2,
+      color: 0xffe9a0,
+      alpha: 0.7 + 0.3 * Math.sin(time * 5),
+    });
+  }
   const { enemies } = s.world;
   if (!enemies.length || enemies.some((e) => e.x > wv.cam.x && e.x < wv.cam.x + v.w)) return;
   const near = enemies.reduce((a, b) =>

@@ -88,6 +88,14 @@ const CEILING = 3;
 const START_W = 8;
 const END_W = 18;
 const PICK_LOCK = 24;
+/** Coins left where a player fell, until they come back for them, fall again or leave the room. */
+export interface Grave {
+  x: number;
+  y: number;
+  coins: number;
+}
+const GRAVE_SHARE = 0.5;
+
 export const RESPAWN_FRAMES = 120;
 
 /** Chains random chunks between a start and an exit area. */
@@ -171,6 +179,7 @@ export class RunSession {
   chest: Chest | null = null;
   portals: Portal[] = [];
   shop: ShopItem[] = [];
+  grave: Grave | null = null;
   pick: Pick | null = null;
   /** Counts down through a door: the room changes halfway. */
   fade = 0;
@@ -229,6 +238,7 @@ export class RunSession {
     this.chest = null;
     this.portals = [];
     this.shop = [];
+    this.grave = null;
     const rng = this.rooms.fork();
     const depth = this.room;
     const quiet = type === 'rest' || type === 'shop';
@@ -447,7 +457,17 @@ export class RunSession {
       this.queue.push(...this.chest.pools);
       world.emit('chest', this.chest.x, this.chest.y);
     }
+    this.reclaim();
     if (pressed & B.Up && fighter.grounded && fighter.state === 'free') this.interact();
+  }
+
+  /** Walking over a lost purse picks it up. */
+  private reclaim(): void {
+    const { grave: p, fighter: f, world } = this;
+    if (!p || Math.abs(p.x - f.x) > 14 || Math.abs(p.y - f.y) > 24) return;
+    this.build.coins += p.coins;
+    this.grave = null;
+    world.emit('reclaim', p.x, p.y - 12, { id: f.id, n: p.coins, tag: f.faction });
   }
 
   private interact(): void {
@@ -552,7 +572,10 @@ export class RunSession {
     f.aegis = 0;
     f.skill = null;
     setState(f, 'dead');
-    this.build.coins = Math.floor(this.build.coins * 0.6);
+    // Half the purse stays behind, somewhere it can be reached. An older one is gone for good.
+    const lost = Math.ceil(this.build.coins * GRAVE_SHARE);
+    this.build.coins -= lost;
+    this.grave = lost > 0 ? { x: f.safeX, y: f.safeY, coins: lost } : null;
     world.shots = world.shots.filter((s) => s.team !== ENEMY_TEAM);
     world.emit('down', f.x, f.y - 12, { id: f.id, tag: f.faction });
   }

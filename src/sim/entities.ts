@@ -264,6 +264,7 @@ export type GameEventType =
   | 'soulhit'
   | 'soulgone'
   | 'claim'
+  | 'reclaim'
   | 'buy'
   | 'deny';
 

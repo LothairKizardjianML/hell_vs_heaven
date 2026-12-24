@@ -42,6 +42,7 @@ class Bot {
     if (f.state === 'dead' || s.fade > 0) return 0;
     if (f.state === 'dizzy') return beat ? B.Attack : 0;
 
+    if (s.grave) return this.walk(s, s.grave.x, s.grave.y, beat);
     // The last foe can fall a frame before the room counts as cleared.
     if (!s.cleared) return s.world.enemies.length > 0 ? this.hunt(s, beat) : 0;
     if (s.chest && !s.chest.open) return this.walk(s, s.chest.x, s.chest.y, beat);
@@ -130,6 +131,8 @@ class Bot {
     const climb = y < f.y - 24 && Math.abs(x - f.x) < 90;
     if (f.grounded && y > f.y + 24 && Math.abs(x - f.x) < 60 && this.t % 60 < 20)
       return B.Down | move;
+    // A closed alcove can only be left through its thin floor.
+    if (f.grounded && this.detour > 0 && this.t % 40 < 8) return B.Down;
     // Holds jump to rise, lets go near the top, then uses the air jump.
     const jump = f.grounded
       ? wall || gap || climb

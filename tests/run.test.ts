@@ -203,18 +203,50 @@ describe('RunSession', () => {
     expect([...a.world.map.data]).toEqual([...b.world.map.data]);
   });
 
-  it('brings a fallen player back, at the cost of coins', () => {
+  it('brings a fallen player back, and leaves half the purse where they fell', () => {
+    const s = new RunSession('hell', 3);
+    s.pick = null;
+    s.build.coins = 101;
+    for (let i = 0; i < 40; i++) s.update(i === 30 ? B.Attack : 0);
+    const have = s.build.coins;
+    s.world.enemies.length = 0;
+    s.fighter.hp = 0;
+    s.update(0);
+    expect(s.fighter.state).toBe('dead');
+    const grave = s.grave!;
+    expect(grave.coins).toBe(Math.ceil(have / 2));
+    expect(s.build.coins).toBe(have - grave.coins);
+    // Far from the start of the room, or coming back would pick it up at once.
+    grave.x = 400;
+    for (let i = 0; i < 130; i++) s.update(0);
+    expect(s.fighter.state).not.toBe('dead');
+    expect(s.fighter.hp).toBeGreaterThan(50);
+    expect(s.build.coins).toBe(have - grave.coins);
+    grave.x = s.fighter.x;
+    s.update(0);
+    expect(s.grave).toBeNull();
+    expect(s.build.coins).toBe(have);
+  });
+
+  it('loses an older purse for good when the player falls again', () => {
     const s = new RunSession('hell', 3);
     s.pick = null;
     s.build.coins = 100;
     for (let i = 0; i < 40; i++) s.update(i === 30 ? B.Attack : 0);
-    s.fighter.hp = 0;
-    s.update(0);
-    expect(s.fighter.state).toBe('dead');
+    s.world.enemies.length = 0;
+    const fall = (): void => {
+      s.fighter.hp = 0;
+      s.update(0);
+      s.grave!.x = 400;
+    };
+    fall();
     for (let i = 0; i < 130; i++) s.update(0);
-    expect(s.fighter.state).not.toBe('dead');
-    expect(s.fighter.hp).toBeGreaterThan(50);
-    expect(s.build.coins).toBeLessThan(100);
+    const first = s.grave;
+    const have = s.build.coins;
+    fall();
+    expect(s.grave).not.toBe(first);
+    expect(s.grave!.coins).toBe(Math.ceil(have / 2));
+    expect(s.build.coins + s.grave!.coins).toBe(have);
   });
 });
 

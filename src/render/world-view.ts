@@ -28,7 +28,7 @@ import { PIVOT } from '../sim/swing';
 import { settings } from '../core/settings';
 import { clamp, lerp } from '../core/math';
 import type { Enemy, Fighter, GameEvent, Zone } from '../sim/entities';
-import type { Chest, Portal, ShopItem } from '../sim/run';
+import type { Chest, Grave, Portal, ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
 import { enemySprite, fighterSprite } from './anim';
 import { FxLayer, drawLoop, type RampId } from './fx-layer';
@@ -72,6 +72,7 @@ export interface Props {
   chest: Chest | null;
   portals: Portal[];
   shop: ShopItem[];
+  grave: Grave | null;
   prompt: { x: number; y: number; text: string } | null;
   key: string;
 }
@@ -755,6 +756,19 @@ export class WorldView {
           scale: 1,
         });
         return;
+      case 'reclaim':
+        say('claim');
+        this.fx.play('collectBurst', e.x, e.y + 12, { ramp });
+        this.popups.push({
+          x: e.x,
+          y: e.y - 18,
+          vy: -1.2,
+          age: -20,
+          text: `+${e.n}`,
+          color: 0xffe9a0,
+          scale: 1,
+        });
+        return;
       case 'buy':
         say('buy');
         return;
@@ -1292,6 +1306,17 @@ export class WorldView {
   }
 
   private props(g: CanvasRenderingContext2D, p: Props): void {
+    if (p.grave) {
+      // A small flame over what was lost, bright enough to find from across the room.
+      const { x, y } = p.grave;
+      const own = this.side === 'hell' ? 0xff8a30 : 0xffe08a;
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.6 + 0.2 * Math.sin(this.time * 4);
+      g.drawImage(glow(own), x - 36, y - 48, 72, 72);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+      this.put(g, flame(this.side, this.time * 10, 1), x, y);
+    }
     for (const d of p.portals) {
       this.put(g, portal(this.side, this.time * 9), d.x, d.y);
       const bob = Math.sin(this.time * 3 + d.x) * 1.5;
