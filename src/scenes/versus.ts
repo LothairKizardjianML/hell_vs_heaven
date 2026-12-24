@@ -75,12 +75,13 @@ export class VersusScene implements Scene {
       color: 0xffe9a0,
     });
 
-    panel(g, 210, 288, 220, 34, 0xb8a8d0, true);
+    panel(g, 210, 288, 220, stage.note ? 46 : 34, 0xb8a8d0, true);
     text(g, 'Stage', 320, 293, { align: 'center', color: 0xb4a88c });
     text(g, `←  ${stage.name}  →`, 320, 306, { align: 'center', color: 0xffe9a0 });
+    if (stage.note) text(g, stage.note, 320, 319, { align: 'center', color: 0xb4a88c });
     const key = this.config.solo ? this.game.input.okLabel() : this.game.input.label(0, 'Attack');
     if (this.t > 50)
-      text(g, `${key} to fight`, 320, 334, {
+      text(g, `${key} to fight`, 320, stage.note ? 342 : 334, {
         align: 'center',
         color: 0xffffff,
         alpha: 0.6 + 0.4 * Math.sin(time * 6),

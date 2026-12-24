@@ -1,5 +1,6 @@
 import { SOUL } from './soul';
 import { swingBox, swingTouches } from './swing';
+import { T, TILE } from './tilemap';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
 import { Contact, SHIELD, breakShield, stepBurn } from './combat';
@@ -690,6 +691,8 @@ function grabLedge(w: World, f: Fighter): void {
     const out = (l.x - f.x) * l.dir;
     const top = f.y - f.h - l.y;
     if (out < 2 || out > 17 || top < -14 || top > 12) continue;
+    // No room to hang while a plank fills the gap.
+    if (w.map.get(Math.floor((l.x - l.dir) / TILE), Math.floor(l.y / TILE)) !== T.Empty) continue;
     // Only one fighter can hold a ledge. The newcomer takes it.
     for (const o of w.fighters)
       if (o !== f && o.state === 'ledge' && o.ledge === i) {

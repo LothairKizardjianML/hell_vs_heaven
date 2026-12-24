@@ -78,6 +78,14 @@ const SOUNDS = {
       .tone({ from: 320, to: 700, time: 0.13, vol: 0.09 })
       .hiss({ time: 0.14, from: 900, to: 2600, vol: 0.1 }),
   land: (v) => v.hiss({ time: 0.09, filter: 'lowpass', from: 420, to: 120, vol: 0.28 }),
+  creak: (v) =>
+    v
+      .tone({ type: 'sawtooth', from: 95, to: 150, time: 0.22, vol: 0.09 })
+      .hiss({ time: 0.12, from: 700, to: 300, vol: 0.16, q: 3 }),
+  collapse: (v) =>
+    v
+      .hiss({ time: 0.34, filter: 'lowpass', from: 1500, to: 120, vol: 0.42 })
+      .notes([150, 110, 82], 0.05, 0.14, 'triangle', 0.2),
   dash: (v) => v.hiss({ time: 0.19, from: 2600, to: 500, vol: 0.26, q: 2 }),
   swing: (v) => v.hiss({ time: 0.1, from: 1300, to: 3400, vol: 0.12, q: 2.5 }),
   bigswing: (v) =>

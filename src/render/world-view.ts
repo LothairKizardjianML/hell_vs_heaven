@@ -19,12 +19,14 @@ import {
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
 import { Pix, css, mix, silhouette, type Sprite } from '../art/pixels';
-import { drawTerrain, glow, type Terrain, type Theme } from '../art/terrain';
+import { drawTerrain, glow, plankArt, type Terrain, type Theme } from '../art/terrain';
 import { FACTIONS } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
 import { MOVES } from '../content/weapons';
 import { SHIELD, isPerfect } from '../sim/combat';
+import { PLANK, type Plank } from '../sim/planks';
 import { PIVOT } from '../sim/swing';
+import { TILE } from '../sim/tilemap';
 import { settings } from '../core/settings';
 import { clamp, lerp } from '../core/math';
 import type { Enemy, Fighter, GameEvent, Zone } from '../sim/entities';
@@ -39,6 +41,7 @@ const SOUL_DUST = [0xffffff, 0xc8e4ff, 0x70a8ff];
 export const HOLY = [0xfffdf0, 0xfbeab0, 0xf0cc70, 0xc8983c];
 const GOLD_DUST = [0xffffff, 0xffe070, 0xf0b030];
 const GRUDGE = [0xffffff, 0xffd050, 0xff5030];
+const WOOD = [0xb08858, 0x7c5a3a, 0x4a3626];
 const BLOOD = [0xff5060, 0xc01830, 0xffb0a0];
 
 interface Ghost {
@@ -715,6 +718,28 @@ export class WorldView {
           });
         }
         return;
+      case 'crack':
+        say('creak');
+        parts.burst(e.x, e.y + 6, {
+          n: 6,
+          colors: WOOD,
+          speed: [0.3, 1.4],
+          area: 14,
+          gravity: 0.12,
+        });
+        return;
+      case 'collapse':
+        say('collapse');
+        parts.burst(e.x, e.y + 6, {
+          n: 16,
+          colors: WOOD,
+          speed: [0.5, 2.6],
+          life: [18, 44],
+          size: [1, 3],
+          area: 16,
+          gravity: 0.16,
+        });
+        return;
       case 'lava':
         say('lava');
         this.kick(4);
@@ -849,6 +874,7 @@ export class WorldView {
     g.drawImage(terrain.img, 0, 0);
     for (const l of terrain.lights)
       if (l.flame) drawLoop(g, 'brazier', this.time + l.x * 0.13, l.x, l.y + 30, 0.7);
+    for (const p of world.planks) this.plank(g, p);
     if (props) this.props(g, props);
     const seen = [cam.x - 8, cam.y - 8, view.w / cam.zoom + 16, view.h / cam.zoom + 16] as const;
     this.fx.draw(g, 'back', ...seen);
@@ -901,6 +927,28 @@ export class WorldView {
       g.fillRect(view.x, view.y, view.w, view.h);
       g.globalAlpha = 1;
     }
+  }
+
+  /** A length of the bridge: whole, shaking, falling away, or about to return. */
+  private plank(g: CanvasRenderingContext2D, p: Plank): void {
+    const s = plankArt(p.n * TILE, p.tx);
+    let x = p.tx * TILE;
+    let y = p.ty * TILE;
+    if (p.state === 'cracking') {
+      const k = p.t / PLANK.hold;
+      x += Math.sin(p.t * 1.9) * (0.5 + k * 1.3);
+      y += k * 2.5;
+    } else if (p.state === 'gone') {
+      const left = PLANK.gone - p.t;
+      if (p.t < 40) {
+        y += 3 + p.t * p.t * 0.09;
+        g.globalAlpha = 1 - p.t / 40;
+      } else if (left < PLANK.hint)
+        g.globalAlpha = (1 - left / PLANK.hint) * (p.t % 8 < 4 ? 0.95 : 0.55);
+      else return;
+    }
+    g.drawImage(s, Math.round(x), Math.round(y) - 3);
+    g.globalAlpha = 1;
   }
 
   private lights(g: CanvasRenderingContext2D, strength: number): void {

@@ -246,6 +246,37 @@ function platforms(p: Pix, map: TileMap, theme: Theme, mid: number): void {
     }
 }
 
+const planks = new Map<string, HTMLCanvasElement>();
+/** Worn boards on a rope, three pixels of rope above the walking line. `seed` varies the grain. */
+export function plankArt(w: number, seed: number): HTMLCanvasElement {
+  const key = `${w}|${seed}`;
+  let el = planks.get(key);
+  if (!el) {
+    const p = new Pix(w, 14);
+    const board = 8;
+    for (let i = 0; i < w; i++) {
+      const n = Math.floor(i / board);
+      const at = i % board;
+      const worn = noise(n * 3.7 + seed, 5, 4096, 6);
+      const deep = 5 + Math.floor(worn * 4);
+      if (at === board - 1) continue;
+      for (let j = 0; j < deep; j++) {
+        const grain = noise((n * 9 + at) / 2, (j + seed) / 0.8, 4096, 12);
+        const tone = j === 0 ? 0xe0bc88 : j === 1 ? 0xa87c50 : grain > 0.6 ? 0x5e4430 : 0x7c5a3a;
+        p.set(i, 3 + j, at === 0 && j > 0 ? 0xb08858 : j === deep - 1 ? 0x2c2018 : tone);
+      }
+      if (at === 3) p.set(i, 5, 0x241a16);
+    }
+    for (let i = 0; i < w; i++) {
+      p.set(i, 7, i % 4 < 2 ? 0xc8a878 : 0x8c6c48);
+      p.set(i, 8, 0x3c2c20);
+    }
+    el = p.canvas();
+    planks.set(key, el);
+  }
+  return el;
+}
+
 const ROCK: Ramp = [0x1a1418, 0x342a2e, 0x62504e];
 const MARBLE: Ramp = [0x605a54, 0x988e7e, 0xd4c8ac];
 const GOLD: Ramp = [0x6c4c20, 0xb88c3c, 0xf4d888];

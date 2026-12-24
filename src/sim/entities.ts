@@ -263,6 +263,8 @@ export type GameEventType =
   | 'ledge'
   | 'charge'
   | 'spawn'
+  | 'crack'
+  | 'collapse'
   | 'soul'
   | 'soulhit'
   | 'soulgone'

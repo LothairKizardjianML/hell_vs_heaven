@@ -1,6 +1,9 @@
 export const TILE = 16;
 
-export const T = { Empty: 0, Solid: 1, Platform: 2, Hazard: 3 } as const;
+export const T = { Empty: 0, Solid: 1, Platform: 2, Hazard: 3, Plank: 4 } as const;
+
+/** Whether a tile holds up whatever falls on it from above, but nothing else. */
+export const oneWay = (t: number): boolean => t === T.Platform || t === T.Plank;
 
 /**
  * Grid of tiles. A `closed` map (phase 1 rooms) is solid past its left and right
@@ -50,7 +53,7 @@ export class TileMap {
     for (let i = 0; i < maxTiles; i++, ty++) {
       const t = this.get(tx, ty);
       const above = this.get(tx, ty - 1);
-      if ((t === T.Solid && above !== T.Solid) || t === T.Platform) {
+      if ((t === T.Solid && above !== T.Solid) || oneWay(t)) {
         if (ty * TILE >= y - 2) return ty * TILE;
       }
     }
@@ -59,7 +62,12 @@ export class TileMap {
 
   static parse(rows: readonly string[], closed: boolean): TileMap {
     const map = new TileMap(rows[0].length, rows.length, closed);
-    const kinds: Record<string, number> = { '#': T.Solid, '-': T.Platform, '^': T.Hazard };
+    const kinds: Record<string, number> = {
+      '#': T.Solid,
+      '-': T.Platform,
+      '^': T.Hazard,
+      '=': T.Plank,
+    };
     rows.forEach((row, y) => {
       for (let x = 0; x < row.length; x++) map.set(x, y, kinds[row[x]] ?? T.Empty);
     });

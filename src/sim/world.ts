@@ -16,6 +16,7 @@ import type {
   ZoneKind,
 } from './entities';
 import { stepFighter } from './fighter';
+import { findPlanks, stepPlanks, type Plank } from './planks';
 import { soulBox, stepSoul, strikeSoul, type Soul } from './soul';
 import { T, TILE, type TileMap } from './tilemap';
 import { overlaps, type Box } from '../core/math';
@@ -42,6 +43,7 @@ export class World {
   zones: Zone[] = [];
   pickups: Pickup[] = [];
   ledges: Ledge[] = [];
+  readonly planks: Plank[];
   /** Drifts through the arena now and then. */
   soul: Soul | null = null;
   /** Set once a room is cleared: every pickup flies to the player. */
@@ -54,6 +56,7 @@ export class World {
     readonly rng: Rng,
   ) {
     if (mode === 'arena') this.ledges = findLedges(map);
+    this.planks = findPlanks(map);
   }
 
   id(): number {
@@ -216,6 +219,7 @@ export class World {
     for (const e of this.enemies) stepEnemy(this, e);
     this.enemies = this.enemies.filter((e) => !e.dead);
     stepSoul(this);
+    stepPlanks(this);
     this.stepShots();
     this.stepZones();
     this.stepPickups();
@@ -363,12 +367,15 @@ export class World {
 /** Corners of solid ground that a falling fighter can hang from. */
 export function findLedges(map: TileMap): Ledge[] {
   const out: Ledge[] = [];
+  // Planks come and go, so the ground beside them has an edge as well.
+  const open = (tx: number, ty: number): boolean =>
+    map.get(tx, ty) === T.Empty || map.get(tx, ty) === T.Plank;
   for (let ty = 0; ty < map.h; ty++)
     for (let tx = 0; tx < map.w; tx++) {
       if (!map.solid(tx, ty) || map.get(tx, ty - 1) !== T.Empty) continue;
       for (const dir of [1, -1]) {
         const out1 = tx - dir;
-        const clear = [-1, 0, 1, 2].every((k) => map.get(out1, ty + k) === T.Empty);
+        const clear = [-1, 0, 1, 2].every((k) => open(out1, ty + k));
         if (clear) out.push({ x: (dir > 0 ? tx : tx + 1) * TILE, y: ty * TILE, dir });
       }
     }
