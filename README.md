@@ -55,7 +55,9 @@ nothing until you put them on. When there is no room left, something has to be s
 
 **Fusion.** Some things belong together. Put a certain relic into a weapon, or two relics into each
 other, and they become an **ultimate** item, which cannot be found any other way. It does what both
-parts did, in one slot. There are fourteen, and cards say what each find could become.
+parts did, in one slot. A forged weapon also awakens to a power of its own: the scythe throws its
+ghost, the lance calls lightning, the bow looses three arrows at once. There are fourteen fusions, and
+cards say what each find could become.
 The first one costs 60 souls or halos, and each ultimate item you own adds 50 to the price.
 
 **The shop.** Rarer things cost more. If nothing suits you, pay at the last stall for a fresh set of

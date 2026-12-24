@@ -1386,6 +1386,30 @@ export class WorldView {
       return;
     }
     const side = s.hit.element === 'holy' ? 'heaven' : 'hell';
+    if (s.kind === 'reaper') {
+      // A ghost of the scythe itself, spinning in its own afterimages.
+      const art = shotArt('reaper', side, 0);
+      const turn = (s.vx < 0 || (s.vx === 0 && s.hit.dir < 0) ? -1 : 1) * this.time * 22;
+      g.save();
+      g.translate(Math.round(s.x), Math.round(s.y));
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.5;
+      g.drawImage(glow(0xff6a30), -20, -20, 40, 40);
+      g.globalCompositeOperation = 'source-over';
+      for (const [back, alpha] of [
+        [0.9, 0.2],
+        [0.45, 0.4],
+        [0, 0.9],
+      ]) {
+        g.save();
+        g.rotate(turn - back * Math.sign(turn));
+        g.globalAlpha = alpha;
+        paste(g, art);
+        g.restore();
+      }
+      g.restore();
+      return;
+    }
     if (s.kind === 'chain' && s.hit.attacker) {
       // Links back to whoever threw it.
       const a = s.hit.attacker;

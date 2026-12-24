@@ -191,7 +191,17 @@ export interface Hit {
 }
 
 export type ShotKind =
-  'bolt' | 'lance' | 'chain' | 'halo' | 'wave' | 'shock' | 'feather' | 'ember' | 'arrow' | 'orb';
+  | 'bolt'
+  | 'lance'
+  | 'chain'
+  | 'halo'
+  | 'wave'
+  | 'shock'
+  | 'feather'
+  | 'ember'
+  | 'arrow'
+  | 'orb'
+  | 'reaper';
 
 export interface Shot {
   id: number;

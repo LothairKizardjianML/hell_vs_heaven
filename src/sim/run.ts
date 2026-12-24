@@ -20,7 +20,8 @@ import { T, TILE, TileMap } from './tilemap';
 import { World } from './world';
 import { ENEMIES } from '../content/enemies';
 import type { Faction } from '../content/factions';
-import { oathOf } from '../content/upgrades';
+import { FORGED_ARMS } from '../content/forge';
+import { RELICS, oathOf } from '../content/upgrades';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../content/rooms';
 import { B } from '../core/buttons';
 import { clamp } from '../core/math';
@@ -648,7 +649,10 @@ export class RunSession {
     else if (done) {
       const { x, y } = this.fighter;
       if (typeof done === 'object') {
-        const { title, text } = describeItem(done.made);
+        const { title } = describeItem(done.made);
+        const { made } = done;
+        const text =
+          made.kind === 'weapon' ? `${FORGED_ARMS[made.weapon.cls].text}.` : RELICS[made.id].text;
         this.closeBag();
         this.boast(`Forged: ${title}`, text);
       } else this.world.emit(done === 'deny' ? 'deny' : 'buy', x, y - 30);

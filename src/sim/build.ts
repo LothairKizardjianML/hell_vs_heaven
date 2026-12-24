@@ -101,7 +101,7 @@ export const oathsOf = (b: Build): OathId[] =>
 
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.08;
-const HELL_ARENA_DAMAGE = 1.125;
+const HELL_ARENA_DAMAGE = 1.115;
 
 export function computeStats(b: Build): Stats {
   const p = (id: PassiveId): number => b.passives[id] ?? 0;

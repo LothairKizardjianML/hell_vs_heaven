@@ -232,9 +232,10 @@ function announce(g: G, v: View, t: number, title: string, line: string, color: 
   const alpha = Math.min(1, t / 15, (150 - t) / 30);
   const mid = v.x + v.w / 2;
   const y = v.y + v.h * 0.3;
-  band(g, mid, y - 12, v.w, 48, 0x050303, 0.75 * alpha, false);
+  const lines = wrap(line, v.w - 60).length;
+  band(g, mid, y - 12, v.w, 38 + lines * LINE, 0x050303, 0.75 * alpha, false);
   text(g, title, mid, y - 4, { align: 'center', scale: 2, color, alpha });
-  text(g, line, mid, y + 18, { align: 'center', color: 0xe0d4bc, alpha });
+  paragraph(g, line, mid, y + 18, v.w - 60, { align: 'center', color: 0xe0d4bc, alpha });
 }
 
 /** Points at the nearest foe when none is on screen. */

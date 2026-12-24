@@ -1,7 +1,13 @@
 import { addMark, addVeil } from './combat';
 import type { Entity, Fighter, Hit } from './entities';
 import type { World } from './world';
-import { WEAPON_SPECS, type Move, type MoveId, type WeaponClass } from '../content/weapons';
+import {
+  ULTIMATE,
+  WEAPON_SPECS,
+  type Move,
+  type MoveId,
+  type WeaponClass,
+} from '../content/weapons';
 import { DEG } from '../core/math';
 
 /** What one kind of weapon does beyond its swing. */
@@ -14,7 +20,44 @@ interface Arm {
   land?(w: World, f: Fighter, t: Entity, hit: Hit): void;
   /** Whether a weapon hit sets a foe on fire. */
   burns?(f: Fighter, hit: Hit): boolean;
+  /** Runs when a blow breaks the owner's veil. */
+  unveiled?(w: World, f: Fighter): void;
 }
+
+/** Whether a fighter wields a forged weapon, whose own power is awake. */
+const awake = (f: Fighter): boolean =>
+  f.build.weapon.rarity === ULTIMATE && f.build.weapon.cls === f.moveCls;
+
+/** What the awakened powers deal. None of them counts as a blow of the weapon itself. */
+const AWAKE = {
+  fissure: 3.2,
+  reaper: 2,
+  thorns: 7,
+  dawn: 6,
+  storm: 7,
+} as const;
+
+/** A hit by something the weapon sent out. */
+const sent = (
+  f: Fighter,
+  source: Hit['source'],
+  dmg: number,
+  angle: number,
+  base: number,
+  growth: number,
+  extra: Partial<Hit> = {},
+): Hit => ({
+  dmg,
+  angle,
+  base,
+  growth,
+  dir: f.facing,
+  heavy: false,
+  source,
+  element: f.faction === 'hell' ? 'fire' : 'holy',
+  attacker: f,
+  ...extra,
+});
 
 /** Hits in a row that Ripper Claws count, and how long they wait for the next. */
 const FRENZY = { most: 6, each: 0.04, time: 100 } as const;
@@ -49,44 +92,60 @@ const isTip = (f: Fighter, t: Entity): boolean =>
 export const ARMS: Record<WeaponClass, Arm> = {
   hellfang: {
     burns: isBig,
+    swing(w, f, m) {
+      if (!awake(f) || !m.heavy || !f.grounded) return;
+      const x = f.x + f.facing * 46;
+      const y = w.map.floorBelow(x, f.y - 8, 2);
+      if (y === null) return;
+      const hit = sent(f, 'zone', AWAKE.fissure, 80, 0, 0, { soft: true, burns: true });
+      w.zone('fire', f.team, x, y, 70, 18, hit, { life: 110, every: 24 });
+    },
   },
 
   scythe: {
     power: (w, _f, t) => 1 + 0.3 * Math.max(0, wounds(w, t)),
+    swing(w, f, m) {
+      if (!awake(f) || !m.heavy || m.untilLand) return;
+      const up = f.move === 'heavyUp';
+      w.shoot(
+        'reaper',
+        f.team,
+        f.x + f.facing * 12,
+        f.y - 16,
+        up ? f.facing * 1.6 : f.facing * 6,
+        up ? -5.6 : 0,
+        sent(f, 'shot', AWAKE.reaper, 60, 2.2, 0.014),
+        { r: 9, life: 70, pierce: true, returns: true, ghost: true },
+      );
+    },
   },
 
   maul: {
     swing(w, f, m) {
       if (!f.grounded || !(f.move === 'light3' || f.move === 'heavy')) return;
-      w.shoot(
-        'shock',
-        f.team,
-        f.x + f.facing * 26,
-        f.y - 7,
-        f.facing * 4.6,
-        0,
-        {
-          dmg: m.heavy ? 8 : 5,
-          angle: 70,
-          base: 2.6,
-          growth: 0.012,
-          dir: f.facing,
-          heavy: false,
-          source: 'shot',
-          element: 'fire',
-          attacker: f,
-          burns: true,
-        },
-        { r: 8, life: m.heavy ? 26 : 16, pierce: true },
-      );
+      const far = awake(f) ? 1.5 : 1;
+      for (const dir of awake(f) ? [f.facing, -f.facing] : [f.facing])
+        w.shoot(
+          'shock',
+          f.team,
+          f.x + dir * 26,
+          f.y - 7,
+          dir * 4.6,
+          0,
+          sent(f, 'shot', m.heavy ? 8 : 5, 70, 2.6, 0.012, { dir, burns: true }),
+          { r: 8, life: Math.round((m.heavy ? 26 : 16) * far), pierce: true },
+        );
     },
   },
 
   claws: {
     power: (_w, f) => 1 + FRENZY.each * f.frenzy,
-    land(_w, f) {
+    land(w, f, t) {
       f.frenzy = Math.min(FRENZY.most, f.frenzy + 1);
       f.frenzyT = FRENZY.time;
+      if (!awake(f) || f.frenzy < FRENZY.most) return;
+      f.frenzy = 0;
+      w.blast(t.x, t.y - t.h / 2, 32, f.team, sent(f, 'proc', AWAKE.thorns, 60, 2.8, 0.022));
     },
   },
 
@@ -94,12 +153,22 @@ export const ARMS: Record<WeaponClass, Arm> = {
     land(w, f, _t, hit) {
       if (isBig(f, hit)) addVeil(w, f, hit.heavy ? 0.75 : 0.5);
     },
+    unveiled(w, f) {
+      if (!awake(f)) return;
+      w.blast(f.x, f.y - f.h / 2, 44, f.team, sent(f, 'proc', AWAKE.dawn, 50, 4.2, 0.02));
+    },
   },
 
   lance: {
     power: (_w, f, t) => (isTip(f, t) ? 1.25 : 1),
-    land(w, f, t) {
-      if (isTip(f, t)) addMark(w, f, t);
+    land(w, f, t, hit) {
+      if (!isTip(f, t)) return;
+      addMark(w, f, t);
+      if (awake(f) && hit.heavy)
+        w.zone('bolt', f.team, t.x, t.y, 26, 150, sent(f, 'proc', AWAKE.storm, 65, 2.2, 0.02), {
+          delay: 8,
+          life: 7,
+        });
     },
   },
 
@@ -113,19 +182,8 @@ export const ARMS: Record<WeaponClass, Arm> = {
         f.y + 4,
         74,
         46,
-        {
-          dmg: 2.6,
-          angle: 80,
-          base: 0,
-          growth: 0,
-          dir: f.facing,
-          heavy: false,
-          source: 'zone',
-          element: 'holy',
-          attacker: f,
-          soft: true,
-        },
-        { life: 110, every: 30 },
+        sent(f, 'zone', 2.6, 80, 0, 0, { soft: true }),
+        awake(f) ? { life: 140, every: 30, follow: 0.6 } : { life: 110, every: 30 },
       );
     },
   },
@@ -137,27 +195,29 @@ export const ARMS: Record<WeaponClass, Arm> = {
       const [win] = m.windows;
       const speed = m.heavy ? 10.5 : 8.5;
       const power = 1 + 0.45 * (f.charge / FULL_CHARGE);
-      w.shoot(
-        'arrow',
-        f.team,
-        f.x + f.facing * 10,
-        f.y - 16,
-        Math.cos(deg * DEG) * speed * f.facing,
-        -Math.sin(deg * DEG) * speed,
-        {
-          dmg: win.dmg * power,
-          angle: f.move === 'spike' ? 30 : win.angle,
-          base: win.base,
-          growth: win.growth,
-          dir: f.facing,
-          heavy: m.heavy,
-          source: 'shot',
-          element: 'holy',
-          attacker: f,
-          arm: true,
-        },
-        { r: m.heavy ? 6 : 5, life: m.heavy ? 26 : 17, pierce: m.heavy },
-      );
+      // The first arrow is the shot itself; the others only fly along.
+      for (const off of awake(f) && m.heavy ? [0, 9, -9] : [0]) {
+        const a = (deg + off) * DEG;
+        const share = off ? 0.2 : 1;
+        w.shoot(
+          'arrow',
+          f.team,
+          f.x + f.facing * 10,
+          f.y - 16,
+          Math.cos(a) * speed * f.facing,
+          -Math.sin(a) * speed,
+          sent(
+            f,
+            'shot',
+            win.dmg * power * share,
+            f.move === 'spike' ? 30 : win.angle,
+            win.base * (off ? 0.45 : 1),
+            win.growth * share,
+            { heavy: m.heavy && !off, arm: true },
+          ),
+          { r: m.heavy ? 6 : 5, life: m.heavy ? 26 : 17, pierce: m.heavy },
+        );
+      }
       w.emit('shoot', f.x, f.y - 15, { tag: 'arrow' });
     },
   },

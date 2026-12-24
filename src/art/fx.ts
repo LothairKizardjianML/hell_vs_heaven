@@ -1,6 +1,8 @@
 import { dither, noise } from './noise';
 import { DENSITY, Pix, dim, sprite, type Ramp, type Sprite } from './pixels';
+import { weaponIcon } from './rig';
 import type { Faction } from '../content/factions';
+import { ULTIMATE } from '../content/weapons';
 import type { RoomType } from '../sim/run';
 
 const cache = new Map<string, Sprite>();
@@ -92,11 +94,16 @@ export type ShotArt =
   | 'bighalo'
   | 'wave'
   | 'shock'
-  | 'feather';
+  | 'feather'
+  | 'reaper';
 
 /** Shots point right and are turned to face their flight. */
 export function shotArt(kind: ShotArt, side: Faction, t: number): Sprite {
   const i = Math.floor(t) % 4;
+  if (kind === 'reaper')
+    return once(`p${kind}${side}`, () =>
+      sprite(weaponIcon('scythe', side, ULTIMATE, DENSITY), 14, 14),
+    );
   return once(`p${kind}${side}${i}`, () => {
     const hot = side === 'hell' ? FIRE : HOLY;
     const p = new Pix(48, 40, DENSITY);

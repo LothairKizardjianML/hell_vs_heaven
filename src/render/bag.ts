@@ -24,7 +24,7 @@ import {
 type G = CanvasRenderingContext2D;
 
 const W = 300;
-const H = 262;
+const H = 272;
 const CELL = 38;
 
 /** What a player wears and carries, over their own half of the screen. */

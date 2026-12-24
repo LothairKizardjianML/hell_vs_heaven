@@ -217,7 +217,10 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       const soaked = Math.min(t.ward, dmg);
       t.ward -= soaked;
       dmg -= soaked;
-      if (t.ward <= 0) w.emit('ward', t.x, t.y - t.h / 2, { id: t.id, tag: 'gone' });
+      if (t.ward <= 0) {
+        w.emit('ward', t.x, t.y - t.h / 2, { id: t.id, tag: 'gone' });
+        ARMS[t.build.weapon.cls].unveiled?.(w, t);
+      }
     }
     if (w.mode === 'arena') {
       dmg *= ARENA_DAMAGE;

@@ -760,8 +760,9 @@ function weapon(p: Pix, look: Look, hand: Pt, deg: number, scale: number, far: b
 }
 
 /** A weapon on its own, held diagonally, for cards and the HUD. */
-export function weaponIcon(cls: WeaponClass, faction: Faction, rarity: number): Pix {
-  const p = new Pix(28, 28);
+/** A weapon on its own, 28 units wide. Finer when it has to match the world around it. */
+export function weaponIcon(cls: WeaponClass, faction: Faction, rarity: number, density = 1): Pix {
+  const p = new Pix(28, 28, density);
   const [scale, ...grip]: [number, number, number] = {
     hellfang: [0.88, 6, 22],
     scythe: [0.68, 6.5, 17.5],

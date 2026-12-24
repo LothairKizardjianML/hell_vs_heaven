@@ -439,7 +439,8 @@ export function weaponText(w: Weapon): string {
     ...(w.rarity ? [`+${Math.round(RARITY_POWER[w.rarity] * 100)}% damage`] : []),
     ...w.affixes.map((a) => affixText(w, a)),
   ];
-  return `${WEAPON_SPECS[w.cls].power}.${extra.length ? ` ${extra.join(', ')}.` : ''}`;
+  const forged = w.rarity === ULTIMATE ? ` ${FORGED_ARMS[w.cls].text}.` : '';
+  return `${WEAPON_SPECS[w.cls].power}.${forged}${extra.length ? ` ${extra.join(', ')}.` : ''}`;
 }
 
 export function rollWeapon(rng: Rng, depth: number, side: Faction, avoid?: WeaponClass): Weapon {
