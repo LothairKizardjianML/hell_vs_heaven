@@ -3,6 +3,7 @@ import { MAX_SKILL_LEVEL, SKILLS, skillsOf, type SkillId } from '../content/skil
 import {
   PASSIVES,
   PASSIVE_IDS,
+  passiveText,
   RELICS,
   RELIC_IDS,
   type PassiveId,
@@ -80,7 +81,7 @@ export const oathsOf = (b: Build): OathId[] =>
 
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.08;
-const HELL_ARENA_DAMAGE = 1.062;
+const HELL_ARENA_DAMAGE = 1.085;
 /** Gives the Glass Idol back some of what the arena takes, so the risk stays worth it. */
 const GLASS_ARENA_DAMAGE = 1.06;
 
@@ -291,7 +292,7 @@ export function describeChoice(c: Choice, b: Build): ChoiceText {
       return {
         title: s.name[b.faction],
         tag: `Rank ${c.rank} of ${s.max}`,
-        text: s.text,
+        text: passiveText(c.id, b.faction),
         rarity: 1,
         oath: oathText(c.id, c.rank, b),
       };

@@ -1,5 +1,5 @@
 import { groundAhead, makeBody, moveBody, touchesHazard } from './body';
-import { stepBurn } from './combat';
+import { stepStatus } from './combat';
 import type { Enemy, EnemyKind, EnemyState, Fighter, Hit } from './entities';
 import { TILE } from './tilemap';
 import type { World } from './world';
@@ -45,6 +45,7 @@ export function newEnemy(
     invuln: 0,
     flash: 0,
     burn: null,
+    marks: null,
     hp,
     maxHp: hp,
     dmg: s.dmg * depthDamage(depth) * (elite ? 1.25 : 1),
@@ -117,7 +118,7 @@ function warn(w: World, e: Enemy): void {
 
 export function stepEnemy(w: World, e: Enemy): void {
   if (e.flash > 0) e.flash--;
-  stepBurn(w, e);
+  stepStatus(w, e);
   if (e.dead) return;
   if (e.hitstop > 0) {
     e.hitstop--;

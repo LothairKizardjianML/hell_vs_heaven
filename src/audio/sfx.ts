@@ -106,6 +106,17 @@ const SOUNDS = {
       .tone({ type: 'triangle', from: 1500, to: 2300, time: 0.14, vol: 0.16 })
       .tone({ from: 900, to: 1800, time: 0.08, vol: 0.06 }),
   burn: (v) => v.hiss({ time: 0.1, from: 2400, to: 900, vol: 0.06 }),
+  rupture: (v) =>
+    v
+      .hiss({ time: 0.5, filter: 'lowpass', from: 3200, to: 60, vol: 0.55 })
+      .tone({ type: 'sawtooth', from: 110, to: 30, time: 0.42, vol: 0.3 }),
+  mark: (v) => v.tone({ type: 'sine', from: 1175, time: 0.3, vol: 0.09 }),
+  mark2: (v) => v.notes([1175, 1480], 0.05, 0.34, 'sine', 0.09),
+  verdict: (v) =>
+    v
+      .notes([392, 587, 784, 1175], 0.01, 0.8, 'sine', 0.12)
+      .hiss({ time: 0.3, filter: 'highpass', from: 2600, to: 6000, vol: 0.2 }),
+  ward: (v) => v.notes([784, 988], 0.06, 0.36, 'sine', 0.08),
   block: (v) => v.notes([880, 1320, 1760], 0.02, 0.22, 'triangle', 0.14),
   shield: (v) => v.tone({ type: 'sine', from: 300, to: 520, time: 0.1, vol: 0.12 }),
   guard: (v) =>

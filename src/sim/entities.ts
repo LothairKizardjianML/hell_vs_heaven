@@ -6,11 +6,21 @@ import type { MoveId, WeaponClass } from '../content/weapons';
 
 export type Element = 'none' | 'fire' | 'holy';
 
+/** Hell's mark on a foe: fire that deepens with every burning hit. */
 export interface Burn {
+  /** How deep it burns, from 1 to CINDERS. */
+  stacks: number;
   ticks: number;
   dmg: number;
   t: number;
   from: Fighter | null;
+}
+
+/** Heaven's mark on a foe: light that gathers until it is judged. */
+export interface Marks {
+  n: number;
+  /** Frames since the last one. */
+  t: number;
 }
 
 interface Combatant extends Body {
@@ -24,6 +34,7 @@ interface Combatant extends Body {
   /** Frames of white flash left. Read by the renderer only. */
   flash: number;
   burn: Burn | null;
+  marks: Marks | null;
 }
 
 export type FighterState =
@@ -98,6 +109,9 @@ export interface Fighter extends Combatant {
   ledgeCd: number;
   ledgeGrabs: number;
 
+  /** Damage that Heaven's veil still soaks up, and the frames it has left. */
+  ward: number;
+  wardT: number;
   /** Strength left in the block bubble. */
   shield: number;
   aegis: number;
@@ -192,12 +206,26 @@ export interface Shot {
   ghost: boolean;
   blast: number;
   returns: boolean;
+  /** Frames it still hovers beside its owner before it flies at the nearest foe. */
+  wait: number;
+  /** Runs where it ends. */
+  end: ((s: Shot) => void) | null;
   struck: Set<number>;
   dead: boolean;
 }
 
 export type ZoneKind =
-  'blast' | 'holyblast' | 'pillar' | 'column' | 'meteor' | 'fire' | 'sanctuary' | 'quake' | 'bolt';
+  | 'blast'
+  | 'holyblast'
+  | 'pillar'
+  | 'column'
+  | 'meteor'
+  | 'fire'
+  | 'sanctuary'
+  | 'quake'
+  | 'bolt'
+  | 'ray'
+  | 'verdict';
 
 export interface Zone {
   id: number;
@@ -214,6 +242,10 @@ export interface Zone {
   /** Frames between hits on one target. 0 means a single hit. */
   every: number;
   heal: number;
+  /** Speed at which it walks after the nearest foe. */
+  follow: number;
+  /** Runs when it ends. */
+  end: ((z: Zone) => void) | null;
   team: number;
   hit: Hit;
   owner: Fighter | null;
@@ -263,6 +295,9 @@ export type GameEventType =
   | 'door'
   | 'heal'
   | 'lava'
+  | 'rupture'
+  | 'mark'
+  | 'ward'
   | 'ledge'
   | 'charge'
   | 'spawn'

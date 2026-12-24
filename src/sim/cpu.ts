@@ -295,7 +295,8 @@ export class CpuBrain {
         return;
       }
       // Heavy hits are what wears a shield down.
-      const kill = foe.percent > 70 || foe.state === 'shield' || me.grudge > 0;
+      const ripe = me.faction === 'hell' && (foe.burn?.stacks ?? 0) >= 2;
+      const kill = foe.percent > 70 || foe.state === 'shield' || me.grudge > 0 || ripe;
       if (rng.chance(kill ? skill.heavy * 2 : skill.heavy * 0.6)) {
         this.tap = B.Heavy | toward;
         this.hold = toward;
@@ -364,8 +365,8 @@ export class CpuBrain {
       const s = me.build.skills[i];
       if (!s || me.cd[i] > 0) continue;
       const good = {
-        firebolt: dist > 50 && dist < 260 && level,
-        lance: dist > 40 && dist < 280 && level,
+        firebolt: dist > 50 && dist < 190 && Math.abs(dy) < 50,
+        lance: dist < 220,
         rush: dist > 30 && dist < 95 && level && this.safe(me, toward, left, right, 110),
         meteor: dist < 240,
         judgment: dist < 240,

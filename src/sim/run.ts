@@ -618,6 +618,8 @@ export class RunSession {
     this.deaths++;
     f.hp = 0;
     f.burn = null;
+    f.marks = null;
+    f.ward = 0;
     f.aegis = 0;
     f.skill = null;
     setState(f, 'dead');

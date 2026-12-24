@@ -83,7 +83,7 @@ function playRooms(s: RunSession, frames: number): void {
     for (const e of world.enemies) e.hp = Math.min(e.hp, 1);
     if (world.enemies.length > 0 && i % 20 === 0) {
       // Drops each foe on a burning tick so that rewards are paid as usual.
-      world.enemies.forEach((e) => (e.burn = { ticks: 2, dmg: 99, t: 19, from: f }));
+      world.enemies.forEach((e) => (e.burn = { stacks: 1, ticks: 2, dmg: 99, t: 19, from: f }));
     }
     const beat = i % 8 < 3;
     if (pick) s.update(beat ? B.Attack : 0);
@@ -140,7 +140,8 @@ describe('room twists', () => {
     return s;
   };
   const wipe = (s: RunSession): void => {
-    for (const e of s.world.enemies) e.burn = { ticks: 2, dmg: 1e6, t: 19, from: s.fighter };
+    for (const e of s.world.enemies)
+      e.burn = { stacks: 1, ticks: 2, dmg: 1e6, t: 19, from: s.fighter };
     s.update(0);
   };
 

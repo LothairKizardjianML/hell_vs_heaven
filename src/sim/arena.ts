@@ -82,6 +82,8 @@ export class ArenaMatch {
     f.stocks--;
     f.percent = 0;
     f.burn = null;
+    f.marks = null;
+    f.ward = 0;
     f.aegis = 0;
     f.shield = SHIELD.max;
     f.rage = 0;

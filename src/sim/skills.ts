@@ -73,26 +73,56 @@ function skyTargets(w: World, f: Fighter, n: number): { x: number; y: number }[]
   return out;
 }
 
+/** Leaves the ground burning where something fiery came down. */
+function ablaze(
+  w: World,
+  at: { x: number; y: number; team: number; hit: Hit },
+  width: number,
+  life: number,
+): void {
+  const y = w.map.floorBelow(at.x, at.y - 8, 4);
+  if (y === null) return;
+  w.zone(
+    'fire',
+    at.team,
+    at.x,
+    y,
+    width,
+    16,
+    {
+      ...at.hit,
+      dmg: 2.4,
+      angle: 80,
+      base: 0,
+      growth: 0,
+      source: 'zone',
+      heavy: false,
+      soft: true,
+    },
+    { life, every: 24 },
+  );
+}
+
+/** What Blood Pact takes: a share of health in a run, percent in the arena. */
+const PACT_PRICE = { run: 0.05, arena: 3 } as const;
+
 export const SKILL_CASTS: Record<SkillId, SkillCast> = {
   firebolt: {
     fire(w, f, level) {
-      fan(f, countFor(level), 16, (vx, vy) =>
+      // Lobbed, so it drops behind cover and leaves the ground ablaze where it breaks.
+      fan(f, countFor(level), 14, (vx, vy) =>
         w.shoot(
           'bolt',
           f.team,
           f.x + f.facing * 14,
-          f.y - 15,
-          vx * 5.4,
-          vy * 5.4,
-          hit(f, 12 * skillPower(level) * (level >= 5 ? 1.15 : 1), 40, 3, 0.026, {
+          f.y - 18,
+          vx * 4.9,
+          vy * 4.9 - 2.6,
+          hit(f, 12.5 * skillPower(level) * (level >= 5 ? 1.1 : 1), 48, 3, 0.026, {
             source: 'shot',
             burns: true,
           }),
-          {
-            r: 6,
-            blast: 24,
-            life: 80,
-          },
+          { r: 7, blast: 26, life: 90, gravity: 0.19, end: (s) => ablaze(w, s, 44, 100) },
         ),
       );
       w.emit('shoot', f.x, f.y - 15, { tag: 'fire' });
@@ -134,7 +164,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
         f.struck,
       );
       if (level >= 3 && n % 3 === 0)
-        w.zone('fire', f.team, f.x, f.y, 18, 16, hit(f, 3, 80, 0, 0, { soft: true }), {
+        w.zone('fire', f.team, f.x, f.y, 18, 16, hit(f, 3, 80, 0, 0, { soft: true, burns: true }), {
           life: 90,
           every: 24,
         });
@@ -144,7 +174,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
 
   meteor: {
     fire(w, f, level) {
-      const n = level >= 5 ? 4 : level >= 3 ? 2 : 1;
+      const n = level >= 5 ? 3 : level >= 3 ? 2 : 1;
       skyTargets(w, f, n).forEach((p, i) =>
         w.zone(
           'meteor',
@@ -153,14 +183,11 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           p.y,
           46,
           44,
-          hit(f, 21 * skillPower(level) * (level >= 5 ? 1.1 : 1), 72, 4.3, 0.048, {
+          hit(f, 20 * skillPower(level), 72, 4.3, 0.048, {
             heavy: true,
             burns: true,
           }),
-          {
-            delay: 23 + i * 9,
-            life: 6,
-          },
+          { delay: 23 + i * 9, life: 6, end: (z) => ablaze(w, z, 56, level >= 3 ? 120 : 80) },
         ),
       );
     },
@@ -221,6 +248,9 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
 
   bloodpact: {
     fire(w, f, level) {
+      // The price: it never kills, but it hurts.
+      if (w.mode === 'run') f.hp = Math.max(1, f.hp - f.stats.maxHp * PACT_PRICE.run);
+      else f.percent += PACT_PRICE.arena;
       f.rage = (level >= 4 ? 7 : level >= 2 ? 6 : 5) * 60;
       f.rageLevel = level;
       w.blast(f.x, f.y - 13, 42, f.team, hit(f, 10, 42, 4.2, 0.026));
@@ -230,24 +260,21 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
 
   lance: {
     fire(w, f, level) {
-      fan(f, countFor(level), 9, (vx, vy) =>
+      // They rise around the caster, then fly at the nearest foe one after another.
+      const n = countFor(level) + 1;
+      for (let i = 0; i < n; i++) {
+        const a = (90 + (i - (n - 1) / 2) * 38) * DEG;
         w.shoot(
           'lance',
           f.team,
-          f.x + f.facing * 14,
-          f.y - 15,
-          vx * 8.5,
-          vy * 8.5,
-          hit(f, 13 * skillPower(level) * (level >= 5 ? 0.85 : 1), 32, 3, 0.028, {
-            source: 'shot',
-          }),
-          {
-            r: 6,
-            life: 42,
-            pierce: true,
-          },
-        ),
-      );
+          f.x - Math.cos(a) * 24 * f.facing,
+          f.y - 16 - Math.sin(a) * 22,
+          f.facing * 8.5,
+          0,
+          hit(f, 8 * skillPower(level), 32, 2.6, 0.022, { source: 'shot' }),
+          { r: 6, life: 40, pierce: true, wait: 14 + i * 9 },
+        );
+      }
       w.emit('shoot', f.x, f.y - 15, { tag: 'holy' });
     },
   },
@@ -297,22 +324,29 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
 
   judgment: {
     fire(w, f, level) {
-      const n = countFor(level);
-      skyTargets(w, f, n).forEach((p, i) =>
-        w.zone(
-          'column',
-          f.team,
-          p.x,
-          p.y,
-          32,
-          170,
-          hit(f, 22 * skillPower(level), 80, 4.3, 0.05, { heavy: true }),
-          {
-            delay: 22 + i * 9,
-            life: 9,
-          },
-        ),
-      );
+      // One beam that walks after its foe and ends in a burst.
+      const [p] = skyTargets(w, f, 1);
+      const power = skillPower(level);
+      w.zone('ray', f.team, p.x, p.y, 28, 170, hit(f, 3.4 * power, 80, 0, 0, { soft: true }), {
+        delay: 20,
+        life: level >= 5 ? 108 : 72,
+        every: 12,
+        follow: level >= 3 ? 1.55 : 1.15,
+        end: (z) =>
+          w.zone(
+            'column',
+            z.team,
+            z.x,
+            z.y,
+            38,
+            170,
+            hit(f, 13 * power, 80, 4.2, 0.05, { heavy: true }),
+            {
+              delay: 8,
+              life: 7,
+            },
+          ),
+      });
     },
   },
 
@@ -328,7 +362,9 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * speed,
           vy * speed,
-          hit(f, 13 * skillPower(level) * (level >= 5 ? 0.85 : 1), 55, 3, 0.03, { source: 'shot' }),
+          hit(f, 14.5 * skillPower(level) * (level >= 5 ? 0.85 : 1), 55, 3, 0.03, {
+            source: 'shot',
+          }),
           {
             r: size,
             life: 96,

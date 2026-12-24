@@ -3,7 +3,7 @@ import { swingBox, swingTouches } from './swing';
 import { T, TILE } from './tilemap';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
-import { Contact, SHIELD, breakShield, stepBurn } from './combat';
+import { Contact, SHIELD, breakShield, stepStatus } from './combat';
 import type { Fighter, FighterState, Hit } from './entities';
 import { SKILL_CASTS } from './skills';
 import type { Mode, World } from './world';
@@ -56,6 +56,7 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     invuln: 0,
     flash: 0,
     burn: null,
+    marks: null,
     build,
     stats,
     hp: stats.maxHp,
@@ -103,6 +104,8 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     grudge: 0,
     surge: 0,
     veil: 0,
+    ward: 0,
+    wardT: 0,
     hitCount: 0,
     lastHitBy: 0,
     safeX: x,
@@ -159,7 +162,7 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   if (f.rage > 0) f.rage--;
   if (f.grudge > 0) f.grudge--;
   if (f.aegis > 0 && --f.aegis === 0) SKILL_CASTS.aegis.end!(w, f, f.skillLevel);
-  stepBurn(w, f);
+  stepStatus(w, f);
 
   if (f.hitstop > 0) {
     f.hitstop--;

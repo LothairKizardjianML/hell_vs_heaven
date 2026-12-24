@@ -18,7 +18,8 @@ export interface PassiveSpec {
   id: PassiveId;
   name: Record<Faction, string>;
   max: number;
-  text: string;
+  /** One text, or one for each side where they differ. */
+  text: string | Record<Faction, string>;
 }
 
 const passives: PassiveSpec[] = [
@@ -64,7 +65,10 @@ const passives: PassiveSpec[] = [
     id: 'brand',
     name: { hell: 'Hellbrand', heaven: 'Holy Mark' },
     max: 3,
-    text: 'Hits burn for more damage',
+    text: {
+      hell: 'Weapon hits burn. More ranks burn hotter',
+      heaven: 'Weapon hits mark foes. More ranks, harsher verdicts',
+    },
   },
   { id: 'force', name: { hell: 'Brutality', heaven: 'Smiting' }, max: 5, text: '+8% launch power' },
   {
@@ -86,6 +90,11 @@ export const PASSIVES = Object.fromEntries(passives.map((p) => [p.id, p])) as Re
   PassiveSpec
 >;
 export const PASSIVE_IDS = passives.map((p) => p.id);
+
+export const passiveText = (id: PassiveId, f: Faction): string => {
+  const { text } = PASSIVES[id];
+  return typeof text === 'string' ? text : text[f];
+};
 
 export type OathId = 'execution' | 'contagion' | 'bulwark' | 'phantom' | 'skyfall' | 'hunger';
 
@@ -111,7 +120,7 @@ export const OATHS: readonly OathSpec[] = [
   {
     id: 'contagion',
     name: 'Contagion',
-    text: 'Your hits deal 10% more to burning foes.',
+    text: 'Your hits deal 10% more to burning or marked foes.',
     needs: [
       ['leech', 2],
       ['brand', 1],

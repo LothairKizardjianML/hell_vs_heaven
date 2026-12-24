@@ -158,6 +158,8 @@ export class World {
       ghost: false,
       blast: 0,
       returns: false,
+      wait: 0,
+      end: null,
       struck: new Set(),
       dead: false,
       ...extra,
@@ -188,6 +190,8 @@ export class World {
       age: 0,
       every: 0,
       heal: 0,
+      follow: 0,
+      end: null,
       team,
       hit,
       owner: null,
@@ -227,6 +231,10 @@ export class World {
 
   private stepShots(): void {
     for (const s of this.shots) {
+      if (s.wait > 0) {
+        this.hover(s);
+        continue;
+      }
       s.age++;
       s.vy += s.gravity;
       const owner = s.hit.attacker;
@@ -273,9 +281,35 @@ export class World {
         if (s.blast > 0)
           this.blast(s.x, s.y, s.blast, s.team, { ...s.hit, source: 'zone', dmg: s.hit.dmg * 0.4 });
         else this.emit('hit', s.x, s.y, { tag: 'fizzle' });
+        s.end?.(s);
       }
     }
     this.shots = this.shots.filter((s) => !s.dead);
+  }
+
+  /** Keeps a shot at its owner's side, then lets it fly at the nearest foe. */
+  private hover(s: Shot): void {
+    const owner = s.hit.attacker;
+    if (!owner || (owner.type === 'fighter' && owner.state === 'dead')) {
+      s.dead = true;
+      return;
+    }
+    s.x += owner.vx;
+    s.y += owner.vy;
+    if (--s.wait > 0) return;
+    const speed = Math.hypot(s.vx, s.vy);
+    const foe = this.nearestFoe(s.team, s.x, s.y, 250, owner.facing);
+    if (foe) {
+      const dx = foe.x - s.x;
+      const dy = foe.y - foe.h / 2 - s.y;
+      const d = Math.hypot(dx, dy) || 1;
+      s.vx = (dx / d) * speed;
+      s.vy = (dy / d) * speed;
+    } else {
+      s.vx = owner.facing * speed;
+      s.vy = 0;
+    }
+    this.emit('shoot', s.x, s.y, { tag: 'holy' });
   }
 
   /** Turns a shot around at an Aegis, a perfect block, or a dash with the Mirror Shard. */
@@ -302,6 +336,11 @@ export class World {
     for (const z of [...this.zones]) {
       z.age++;
       if (z.age <= z.delay) continue;
+      if (z.follow > 0) {
+        const foe = this.nearestFoe(z.team, z.x, z.y - 14, 220);
+        if (foe) z.x += Math.max(-z.follow, Math.min(z.follow, foe.x - z.x));
+        z.y = this.map.floorBelow(z.x, z.y - 40, 14) ?? z.y;
+      }
       if (
         z.age === z.delay + 1 &&
         z.kind !== 'blast' &&
@@ -333,7 +372,9 @@ export class World {
         z.owner.shield = Math.min(SHIELD.max, z.owner.shield + MEND);
       }
     }
+    const over = this.zones.filter((z) => z.age >= z.delay + z.life);
     this.zones = this.zones.filter((z) => z.age < z.delay + z.life);
+    for (const z of over) z.end?.(z);
   }
 
   private stepPickups(): void {

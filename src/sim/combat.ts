@@ -18,6 +18,15 @@ const OATH = {
   /** Frames taken off cooldowns. */
   hunger: 24,
 } as const;
+/** Hell: burning hits pile up cinders, and a heavy weapon hit sets them all off. */
+export const CINDERS = 3;
+const RUPTURE = { base: 6, each: 4, r: 32 } as const;
+/** Heaven: the third mark brings down a verdict, which veils whoever placed it. */
+export const MARKS = 3;
+const VERDICT = { dmg: 6.5, more: 3, ward: 4, wardRun: 8, wardTime: 5 * 60 } as const;
+/** Frames before the same foe can be marked again, and how long marks last. */
+const MARK_GAP = 18;
+const MARK_TIME = 6 * 60;
 /** Martyr's Horn: how long a hit is remembered, and what the answer deals. */
 const GRUDGE_TIME = 4 * 60;
 const GRUDGE_DAMAGE = 1.5;
@@ -202,6 +211,12 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       return Contact.Block;
     }
     dmg *= t.stats.taken;
+    if (t.ward > 0) {
+      const soaked = Math.min(t.ward, dmg);
+      t.ward -= soaked;
+      dmg -= soaked;
+      if (t.ward <= 0) w.emit('ward', t.x, t.y - t.h / 2, { id: t.id, tag: 'gone' });
+    }
     if (w.mode === 'arena') {
       dmg *= ARENA_DAMAGE;
       t.percent = Math.min(999, t.percent + dmg);
@@ -264,7 +279,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
 function oathDamage(a: Fighter, t: Entity, hit: Hit): number {
   const { oaths } = a.stats;
   let k = 1;
-  if (oaths.includes('contagion') && t.burn) k *= OATH.contagion;
+  if (oaths.includes('contagion') && (t.burn || t.marks)) k *= OATH.contagion;
   if (a.veil > 0 && hit.source === 'melee') k *= OATH.phantom;
   if (oaths.includes('skyfall') && hit.source === 'melee' && !a.grounded) k *= OATH.skyfall;
   return k;
@@ -362,14 +377,8 @@ function onHitEffects(
     const most = w.mode === 'run' ? a.stats.maxHp * LEECH_CAP : Infinity;
     heal(w, a, Math.min(dmg * leech, most));
   }
-  if (a.stats.burn > 0 || hit.burns)
-    t.burn = {
-      ticks: 5,
-      // Every hit relights it, so in the arena it has to stay a small extra.
-      dmg: 1.3 * Math.max(1, a.stats.burn) * (w.mode === 'arena' ? 0.36 : 1),
-      t: 0,
-      from: a,
-    };
+  if (a.faction === 'hell') sear(w, a, t, hit);
+  else if (a.stats.burn > 0 || hit.source !== 'melee') mark(w, a, t);
 
   const element = a.faction === 'hell' ? 'fire' : 'holy';
   const proc = (d: number, base: number): Hit => ({
@@ -391,6 +400,72 @@ function onHitEffects(
   if (relics.includes('fang') && a.hitCount % 8 === 0) heal(w, a, 9);
   if (relics.includes('bell') && a.hitCount % 7 === 0)
     w.zone('bolt', a.team, t.x, t.y, 26, 150, proc(9, 2.2), { delay: 8, life: 7 });
+}
+
+/** Hell's fire: burning hits deepen the burn, and a heavy blow makes all of it erupt. */
+function sear(w: World, a: Fighter, t: Entity, hit: Hit): void {
+  if (t.burn && hit.heavy && hit.source === 'melee') {
+    const { stacks } = t.burn;
+    t.burn = null;
+    w.emit('rupture', t.x, t.y - t.h / 2, { n: stacks, id: t.id });
+    w.blast(t.x, t.y - t.h / 2, RUPTURE.r, a.team, {
+      dmg: RUPTURE.base + RUPTURE.each * stacks,
+      angle: 65,
+      base: 2.6,
+      growth: 0.02,
+      dir: hit.dir,
+      heavy: false,
+      source: 'proc',
+      element: 'fire',
+      attacker: a,
+    });
+    return;
+  }
+  if (a.stats.burn <= 0 && !hit.burns) return;
+  const stacks = Math.min(CINDERS, (t.burn?.stacks ?? 0) + 1);
+  t.burn = {
+    stacks,
+    ticks: 5,
+    // Every hit relights it, so in the arena it has to stay a small extra.
+    dmg: 1.3 * (0.6 + 0.2 * stacks) * Math.max(1, a.stats.burn) * (w.mode === 'arena' ? 0.5 : 1),
+    t: 0,
+    from: a,
+  };
+}
+
+/** Heaven's light: marks gather on a foe, and the last one is the verdict. */
+function mark(w: World, a: Fighter, t: Entity): void {
+  if (t.marks && t.marks.t < MARK_GAP) return;
+  const n = (t.marks?.n ?? 0) + 1;
+  if (n < MARKS) {
+    t.marks = { n, t: 0 };
+    w.emit('mark', t.x, t.y - t.h / 2, { n, id: t.id });
+    return;
+  }
+  t.marks = null;
+  w.zone(
+    'verdict',
+    a.team,
+    t.x,
+    t.y,
+    30,
+    150,
+    {
+      dmg: VERDICT.dmg + VERDICT.more * Math.max(0, a.stats.burn - 1),
+      angle: 75,
+      base: 2.4,
+      growth: 0.02,
+      dir: a.facing,
+      heavy: false,
+      source: 'proc',
+      element: 'holy',
+      attacker: a,
+    },
+    { delay: 9, life: 6 },
+  );
+  a.ward = w.mode === 'run' ? VERDICT.wardRun : VERDICT.ward;
+  a.wardT = VERDICT.wardTime;
+  w.emit('ward', a.x, a.y - a.h / 2, { id: a.id });
 }
 
 function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
@@ -416,8 +491,10 @@ function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
     w.drop('heart', e.x, e.y - e.h / 2, 18);
 }
 
-/** Runs a burn on any entity. */
-export function stepBurn(w: World, t: Entity): void {
+/** Runs what clings to an entity: fire, marks and veil. */
+export function stepStatus(w: World, t: Entity): void {
+  if (t.marks && ++t.marks.t > MARK_TIME) t.marks = null;
+  if (t.type === 'fighter' && t.wardT > 0 && --t.wardT === 0) t.ward = 0;
   const b = t.burn;
   if (!b) return;
   if (++b.t % 20 !== 0) return;
