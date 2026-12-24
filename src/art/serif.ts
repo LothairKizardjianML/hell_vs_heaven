@@ -192,9 +192,13 @@ export function serif(
   };
   let left = SERIF_PAD;
   const dot = (x: number, y: number, r: number): void => {
+    const r2 = Math.max(0.6, r) ** 2;
     for (let j = Math.floor(y - r); j <= y + r; j++)
-      for (let i = Math.floor(x - r); i <= x + r; i++)
-        if (Math.hypot(i + 0.5 - x, j + 0.5 - y) <= Math.max(0.6, r)) p.set(i, j, tone(i, j));
+      for (let i = Math.floor(x - r); i <= x + r; i++) {
+        // Strokes pass over most points many times, and a point's colour never changes.
+        if ((i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2 > r2 || p.filled(i, j)) continue;
+        p.set(i, j, tone(i, j));
+      }
   };
   /** Drags the pen, which is held at a slight angle, along a line. */
   const stroke = (line: Pt[]): void => {

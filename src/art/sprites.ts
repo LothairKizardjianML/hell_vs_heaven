@@ -59,6 +59,27 @@ export function hopperFrame(f: Faction, squash: number, t: number): Sprite {
   return beast(`h${f}${q}${i}`, () => sprite(drawHopper(f, q / 3, i / 6), 24, 35));
 }
 
+/** Frames to draw ahead of time, a few at each step. */
+let ahead: (() => void)[] = [];
+
+/** Puts a character's animations in line to be drawn before they are needed. */
+export function prepare(look: Look, anims: readonly AnimId[], first = false): void {
+  const jobs = anims.flatMap((id) => {
+    const n = ANIM_FRAMES[id];
+    const loops = LOOPING.has(id);
+    return Array.from({ length: n }, (_, i) => () => {
+      rigFrame(look, id, loops ? i / n + 1e-6 : n === 1 ? 0 : i / (n - 1), loops);
+    });
+  });
+  ahead = first ? [...jobs, ...ahead] : [...ahead, ...jobs];
+}
+
+/** Draws waiting frames until `ms` milliseconds have gone by. */
+export function drawAhead(ms: number): void {
+  const end = performance.now() + ms;
+  while (ahead.length > 0 && performance.now() < end) ahead.shift()!();
+}
+
 /** Draws every frame a fighter can need, so that none is made mid-fight. */
 export function preloadHero(look: Look): void {
   for (const id of Object.keys(ANIMS) as AnimId[]) {

@@ -88,9 +88,27 @@ const rgb = (c: number): number =>
 /** How far, in tiles, light gets into rock. */
 const REACH = 3;
 
+/** Every tile within that reach, closest first. */
+const AROUND: [number, number][] = [];
+for (let dy = -REACH; dy <= REACH; dy++)
+  for (let dx = -REACH; dx <= REACH; dx++) if (dx || dy) AROUND.push([dx, dy]);
+AROUND.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+
+/** Whether an offset `a` lies between the centre and `b` along one axis. */
+const hides = (a: number, b: number): boolean => (b < 0 ? a <= 0 && a >= b : a >= 0 && a <= b);
+
 /** Fades a stored pixel toward a colour, for rock far from the surface. */
 const deep = (c: number, to: number, k: number): number =>
   rgb(mix(((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255), to, k));
+
+/** What rock fades to far from any light, and how much. */
+const DEPTHS: Record<Side, number> = { hell: 0x080608, heaven: 0x24201f };
+const FADE = 0.66;
+
+/** Ground textures at full depth, for the rock that no light reaches. */
+const buried: Partial<Record<Side, Uint32Array>> = {};
+const buriedTexture = (side: Side): Uint32Array =>
+  (buried[side] ??= texture(side).map((c) => deep(c, DEPTHS[side], FADE)));
 
 export function drawTerrain(map: TileMap, theme: Theme, seed: number): Terrain {
   const p = new Pix(map.pxW, map.pxH);
@@ -117,17 +135,25 @@ export function drawTerrain(map: TileMap, theme: Theme, seed: number): Terrain {
       const up2 = !up && open(0, -2);
       // Open tiles nearby. Rock darkens with its distance to the closest one.
       const near: [number, number][] = [];
-      for (let dy = -REACH; dy <= REACH; dy++)
-        for (let dx = -REACH; dx <= REACH; dx++)
-          if (open(dx, dy)) near.push([dx * TILE, dy * TILE]);
+      for (const [dx, dy] of AROUND)
+        // One that lies behind another is never the closest.
+        if (open(dx, dy) && !near.some(([ox, oy]) => hides(ox / TILE, dx) && hides(oy / TILE, dy)))
+          near.push([dx * TILE, dy * TILE]);
+      if (near.length === 0) {
+        for (let y = ty * TILE; y < (ty + 1) * TILE; y++)
+          for (let x = tx * TILE; x < (tx + 1) * TILE; x++)
+            p.d[y * p.w + x] = buriedTexture(sideAt(theme, x, y, mid))[(y % TEX) * TEX + (x % TEX)];
+        continue;
+      }
       const shade = (i: number, j: number): number => {
-        let best = REACH * TILE;
+        let best = (REACH * TILE) ** 2;
         for (const [ox, oy] of near) {
-          const gx = Math.max(ox - i, 0, i - ox - 15);
-          const gy = Math.max(oy - j, 0, j - oy - 15);
-          best = Math.min(best, Math.hypot(gx, gy));
+          const gx = ox > 0 ? ox - i : ox < 0 ? i - ox - 15 : 0;
+          const gy = oy > 0 ? oy - j : oy < 0 ? j - oy - 15 : 0;
+          const d = gx * gx + gy * gy;
+          if (d < best) best = d;
         }
-        return clamp((best - 14) / 34, 0, 1);
+        return clamp((Math.sqrt(best) - 14) / 34, 0, 1);
       };
       for (let j = 0; j < TILE; j++)
         for (let i = 0; i < TILE; i++) {
@@ -145,7 +171,7 @@ export function drawTerrain(map: TileMap, theme: Theme, seed: number): Terrain {
           if (Math.min(l, r) + Math.min(u, d) < 2) continue;
           const edge = Math.min(l, r, d);
           if (side === 'hell') {
-            const depth = 3 + Math.floor(noise(x / 5, 0, 4096, 8) * 5);
+            const depth = u < 8 ? 3 + Math.floor(noise(x / 5, 0, 4096, 8) * 5) : 0;
             if (u === 0) c = rgb(0xd0b8a0);
             else if (u < 2) c = rgb(0x8c7468);
             else if (u < depth) c = rgb((x + y) % 3 ? 0x5c4c48 : 0x443838);
@@ -153,10 +179,11 @@ export function drawTerrain(map: TileMap, theme: Theme, seed: number): Terrain {
             else if (d === 1) c = rgb(0x3c2422);
             else if (edge === 0) c = rgb(0x66544e);
             else if (edge === 1) c = rgb(0x40363a);
-            else c = deep(c, 0x080608, 0.66 * shade(i, j));
+            else c = deep(c, DEPTHS.hell, FADE * shade(i, j));
           } else {
             // Dry golden grass hangs over the edge of worn blocks.
-            const blade = 2 + Math.floor(Math.pow(noise(x / 1.6, 1, 4096, 4), 1.6) * 9);
+            const blade =
+              u < 12 ? 2 + Math.floor(Math.pow(noise(x / 1.6, 1, 4096, 4), 1.6) * 9) : 0;
             if (u === 0) c = rgb(0xffeeb0);
             else if (u < blade) c = rgb(u < 2 ? 0xe0bc64 : x % 3 ? 0xb08c40 : 0x84682e);
             else if (u === blade) c = rgb(0x3c342a);
@@ -164,7 +191,7 @@ export function drawTerrain(map: TileMap, theme: Theme, seed: number): Terrain {
             else if (d === 1) c = rgb(0x5c4c34);
             else if (edge === 0) c = rgb(0xc8bca0);
             else if (edge === 1) c = rgb(0x8c8270);
-            else c = deep(c, 0x24201f, 0.66 * shade(i, j));
+            else c = deep(c, DEPTHS.heaven, FADE * shade(i, j));
           }
           p.d[at] = c;
         }

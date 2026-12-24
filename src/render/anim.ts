@@ -1,7 +1,16 @@
 import { FOE_LOOKS } from '../art/looks';
 import type { Sprite } from '../art/pixels';
 import type { AnimId } from '../art/poses';
-import { chargerFrame, flyerFrame, heroFor, hopperFrame, LOOPING, rigFrame } from '../art/sprites';
+import {
+  chargerFrame,
+  flyerFrame,
+  heroFor,
+  hopperFrame,
+  LOOPING,
+  prepare,
+  rigFrame,
+} from '../art/sprites';
+import type { Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
 import { SKILLS } from '../content/skills';
 import type { MoveId, Weapon } from '../content/weapons';
@@ -105,6 +114,26 @@ const BOSS_ANIM: Record<string, AnimId> = {
 };
 
 const INVADER_BLADE: Weapon = { cls: 'blade', rarity: 2, affix: 'none' };
+
+/** Gets the foes of one side ready while the first room is still calm. The boss comes later on. */
+export function prepareFoes(faction: Faction): void {
+  const common = ['run', 'idle', 'hurt'] as const;
+  prepare(FOE_LOOKS.grunt[faction], [...common, 'light3']);
+  prepare(FOE_LOOKS.caster[faction], [...common, 'cast']);
+  prepare(FOE_LOOKS.brute[faction], [...common, 'heavy']);
+  const boss = [...new Set(Object.values(BOSS_ANIM))];
+  prepare(FOE_LOOKS.boss[faction], [...common, ...boss]);
+  prepare(FOE_LOOKS.boss2[faction], [...common, ...boss]);
+  prepare(heroFor(faction === 'hell' ? 'heaven' : 'hell', true, INVADER_BLADE), [
+    ...common,
+    'light1',
+    'light2',
+    'heavy',
+    'stab',
+    'jump',
+    'fall',
+  ]);
+}
 
 export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
   const beast =

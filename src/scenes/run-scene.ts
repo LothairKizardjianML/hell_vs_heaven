@@ -1,11 +1,14 @@
 import { text } from '../art/font';
-import { heroFor, preloadHero } from '../art/sprites';
+import { ANIM_FRAMES, type AnimId } from '../art/poses';
+import { heroFor, prepare, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
+import { prepareFoes } from '../render/anim';
 import { drawRunHud } from '../render/hud';
 import { clock, drawChoices, drawPips, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { rumbleFor } from '../input/rumble';
 import { FACTIONS } from '../content/factions';
+import type { Weapon } from '../content/weapons';
 import type { Build, ChoicePool } from '../sim/build';
 import type { RunTally } from '../sim/series';
 import { RivalRun, RunSession } from '../sim/run';
@@ -34,6 +37,8 @@ export class RunScene implements Scene {
   private readonly total: number;
   private left: number;
   private over = 0;
+  /** What each player held last, to notice a change. */
+  private readonly weapons: Weapon[];
 
   constructor(
     private readonly game: Game,
@@ -56,6 +61,8 @@ export class RunScene implements Scene {
     this.worlds = this.sessions.map((_, i) => this.makeView(i));
     this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
     this.sessions.forEach((s, i) => preloadHero(heroFor(s.faction, this.isAlt(i), s.build.weapon)));
+    this.weapons = this.sessions.map((s) => s.build.weapon);
+    for (const side of new Set(this.sessions.map((s) => s.faction))) prepareFoes(side);
     this.setTrack();
   }
 
@@ -95,6 +102,11 @@ export class RunScene implements Scene {
     this.left--;
     this.sessions.forEach((s, i) => {
       s.update(input.held[i as 0 | 1]);
+      if (this.weapons[i] !== s.build.weapon) {
+        this.weapons[i] = s.build.weapon;
+        const look = heroFor(s.faction, this.isAlt(i), s.build.weapon);
+        prepare(look, Object.keys(ANIM_FRAMES) as AnimId[], true);
+      }
       if (this.worlds[i].world !== s.world) {
         this.worlds[i] = this.makeView(i);
         this.setTrack();
