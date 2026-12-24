@@ -99,7 +99,7 @@ const topics: Record<string, () => void> = {
     );
   },
   weapons() {
-    for (const cls of WEAPON_CLASSES) {
+    for (const cls of WEAPON_CLASSES.filter((c) => c.includes(only))) {
       const others = WEAPON_CLASSES.filter((c) => c !== cls);
       const make = (c: typeof cls, i: number): Build => {
         const b = base(i % 4 < 2 ? 'hell' : 'heaven');
@@ -119,7 +119,7 @@ const topics: Record<string, () => void> = {
   hell: () => skills('hell'),
   heaven: () => skills('heaven'),
   passives() {
-    for (const id of PASSIVE_IDS) {
+    for (const id of PASSIVE_IDS.filter((p) => p.includes(only))) {
       const rank = Math.min(3, PASSIVES[id].max);
       report(
         `passive ${id} x${rank}`,

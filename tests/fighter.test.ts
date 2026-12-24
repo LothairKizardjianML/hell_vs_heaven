@@ -169,6 +169,19 @@ describe('fighter attacks', () => {
     expect(launch(['ember'])).toBeGreaterThanOrEqual(launch([]) * 0.95);
   });
 
+  it('throws the Echo Blade wave from a heavy swing, far past the weapon itself', () => {
+    const far = (relics: RelicId[]): number => {
+      const { w, f } = flatWorld('arena');
+      const foe = newFighter(w, 1, newBuild('heaven'), f.x + 110, 160);
+      f.build.relics = relics;
+      w.fighters.push(foe);
+      for (let i = 0; i < 50; i++) w.step([i < 2 ? B.Heavy | B.Right : 0, 0]);
+      return foe.percent;
+    };
+    expect(far([])).toBe(0);
+    expect(far(['echo'])).toBeGreaterThan(3);
+  });
+
   it('launches farther as damage builds up', () => {
     const heavy = { base: 4.2, growth: 0.066 };
     expect(launchSpeed(heavy, 100, 1, 1)).toBeGreaterThan(launchSpeed(heavy, 0, 1, 1) * 2);

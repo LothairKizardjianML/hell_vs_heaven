@@ -73,6 +73,8 @@ export interface Stats {
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.08;
 const HELL_ARENA_DAMAGE = 1.062;
+/** Gives the Glass Idol back some of what the arena takes, so the risk stays worth it. */
+const GLASS_ARENA_DAMAGE = 1.11;
 
 export function computeStats(b: Build): Stats {
   const p = (id: PassiveId): number => b.passives[id] ?? 0;
@@ -100,7 +102,7 @@ export function computeStats(b: Build): Stats {
     burn: p('brand') + (affix === 'burning' ? 1 : 0),
     kb: 1 + 0.08 * p('force'),
     weight:
-      (hell ? 1 : 1.02) + 0.035 * p('vigor') + 0.005 * b.mastery.body + (has('titan') ? 0.08 : 0),
+      (hell ? 1 : 1.02) + 0.035 * p('vigor') + 0.005 * b.mastery.body + (has('titan') ? 0.03 : 0),
     greed: 1 + 0.3 * p('fortune'),
   };
 }
@@ -116,13 +118,14 @@ export function arenaStats(b: Build): Stats {
     ...s,
     // Hell's trait is left out of the softening, so it is worth the same for every build.
     dmg:
-      b.faction === 'hell'
+      (b.faction === 'hell'
         ? soften(s.dmg / HELL_DAMAGE, 0.4) * HELL_ARENA_DAMAGE
-        : soften(s.dmg, 0.4),
+        : soften(s.dmg, 0.4)) * (b.relics.includes('glass') ? GLASS_ARENA_DAMAGE : 1),
     taken: soften(s.taken, 0.6),
-    kb: soften(s.kb, 0.6),
+    kb: soften(s.kb, 0.36),
     crit: s.crit * 0.7,
-    leech: s.leech * 0.6,
+    // Healing takes off a third as much percent as it gives health, so it counts for more.
+    leech: s.leech * 2,
     burn: s.burn > 0 ? soften(s.burn, 0.4) : 0,
     dashDamage: s.dashDamage * 0.6,
   };

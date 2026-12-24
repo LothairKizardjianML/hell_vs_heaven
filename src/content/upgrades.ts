@@ -131,7 +131,7 @@ const relics: RelicSpec[] = [
     id: 'hourglass',
     name: 'Cracked Hourglass',
     rarity: 2,
-    text: 'Heavy hits take 1.2s off your cooldowns.',
+    text: 'Heavy hits take 2.5s off your cooldowns.',
   },
   { id: 'bell', name: 'Storm Bell', rarity: 2, text: 'Every 7th hit calls down lightning.' },
   {
@@ -141,7 +141,12 @@ const relics: RelicSpec[] = [
     text: 'Slams and fast falls land with a shockwave.',
   },
   { id: 'mirror', name: 'Mirror Shard', rarity: 1, text: 'Dashing through shots sends them back.' },
-  { id: 'echo', name: 'Echo Blade', rarity: 3, text: 'The third combo hit throws a cutting wave.' },
+  {
+    id: 'echo',
+    name: 'Echo Blade',
+    rarity: 3,
+    text: 'Forward heavy swings and third combo hits throw a cutting wave.',
+  },
   {
     id: 'thorns',
     name: 'Crown of Thorns',
@@ -153,7 +158,7 @@ const relics: RelicSpec[] = [
     id: 'titan',
     name: 'Titan Marrow',
     rarity: 2,
-    text: '+15% damage, much harder to launch, a bit slower.',
+    text: '+15% damage, harder to launch, a bit slower.',
   },
   { id: 'glass', name: 'Glass Idol', rarity: 3, text: '+30% damage dealt, +15% damage taken.' },
 ];

@@ -67,4 +67,15 @@ describe('builds', () => {
     expect(arenaStats(b).dmg).toBeLessThan(computeStats(b).dmg);
     expect(arenaStats(b).dmg).toBeGreaterThan(1.2);
   });
+
+  it('keeps the Glass Idol a gamble that pays off in the arena', () => {
+    for (const faction of ['hell', 'heaven'] as const) {
+      const plain = newBuild(faction);
+      const glass = { ...newBuild(faction), relics: ['glass' as const] };
+      const deals = arenaStats(glass).dmg / arenaStats(plain).dmg;
+      const takes = arenaStats(glass).taken / arenaStats(plain).taken;
+      expect(takes).toBeGreaterThan(1.05);
+      expect(deals).toBeGreaterThan(takes * 1.08);
+    }
+  });
 });

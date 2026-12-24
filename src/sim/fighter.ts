@@ -568,7 +568,8 @@ function stepAttack(w: World, f: Fighter): void {
       if (n === Contact.Hit) onConnect(w, f, m);
     }
   }
-  if (f.moveT === m.startup && f.move === 'light3' && f.build.relics.includes('echo'))
+  const wave = f.move === 'light3' || f.move === 'heavy';
+  if (f.moveT === m.startup && wave && f.build.relics.includes('echo'))
     w.shoot(
       'wave',
       f.team,
@@ -577,7 +578,7 @@ function stepAttack(w: World, f: Fighter): void {
       f.facing * 6.5,
       0,
       {
-        ...meleeHit(f, { dmg: 8, angle: 30, base: 2.4, growth: 0.02 }, false),
+        ...meleeHit(f, { dmg: 12, angle: 30, base: 2.8, growth: 0.03 }, false),
         source: 'shot',
       },
       { r: 11, life: 26, pierce: true },

@@ -302,7 +302,8 @@ function onHitEffects(
   });
   if (hit.heavy && hit.source === 'melee') {
     if (relics.includes('ember')) w.blast(t.x, t.y - t.h / 2, 30, a.team, proc(9, 2.6));
-    if (relics.includes('hourglass')) a.cd = [Math.max(0, a.cd[0] - 72), Math.max(0, a.cd[1] - 72)];
+    if (relics.includes('hourglass'))
+      a.cd = [Math.max(0, a.cd[0] - 150), Math.max(0, a.cd[1] - 150)];
   }
   if (relics.includes('fang') && a.hitCount % 8 === 0) heal(w, a, 9);
   if (relics.includes('bell') && a.hitCount % 7 === 0)
