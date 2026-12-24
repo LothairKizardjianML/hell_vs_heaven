@@ -18,9 +18,11 @@ Then open the address it prints (http://localhost:5173).
 
 ## How a match goes
 
-1. **Choose a length and a side.** Best of 3, 5 or 7 rounds. Hell hits 8% harder, heals on kills, and
-   its Up + Heavy in the air climbs once per jump. Heaven gets one more air jump and can glide. Both
-   players may pick the same side.
+1. **Choose a length and a side.** Best of 3, 5 or 7 rounds. The sides share no weapon and no skill.
+   **Hell** burns: fire piles up on a foe, and a heavy weapon hit makes it all erupt. It hits harder,
+   heals on kills, and its Up + Heavy in the air climbs once per jump. **Heaven** judges: skills leave
+   marks, and the third brings down a smite and veils whoever placed it. It gets one more air jump
+   and can glide. Both players may pick the same side.
 2. **Phase 1, five minutes, alone.** Clear rooms, level up, and choose between doors that promise
    skills, blessings, weapons, relics, a shop or a rest. Some rooms hold a surprise: an
    ambush, cursed gold, a thief to catch, or a knight of the other side who comes to duel you. Every
@@ -35,6 +37,25 @@ Then open the address it prints (http://localhost:5173).
    and makes skills return three times faster for a few seconds.
 4. **Next round.** Phase 1 starts again with the characters as they are, against foes that match
    their level. The loser gets coins, and a free power-up when at least three levels behind.
+
+**Weapons.** Each side has four, and each weapon does something no other does.
+
+| Hell         | Power                                 | Heaven       | Power                                   |
+| ------------ | ------------------------------------- | ------------ | --------------------------------------- |
+| Hellfang     | Big hits set foes on fire             | Dawnblade    | Big hits veil its owner                 |
+| Harvester    | Cuts deeper the more a foe is hurt    | Seraph Lance | Its tip hits harder and marks           |
+| Skullmaul    | Big swings send fire along the ground | Vigil Censer | Swings all around, leaves searing smoke |
+| Ripper Claws | Every hit in a row is stronger        | Choir Bow    | Looses arrows that mark                 |
+
+**Rarity.** Weapons and relics are common, rare, epic or legendary, and better ones turn up deeper in.
+A weapon gains damage and one more trait with each step.
+
+**The bag.** You wield one weapon and wear three relics. Four more things fit in the bag, where they do
+nothing until you put them on. When there is no room left, something has to be sold.
+
+**Fusion.** Some things belong together. Put a certain relic into a weapon, or two relics into each
+other, and they become an **ultimate** item, which cannot be found any other way. It does what both
+parts did, in one slot. There are fourteen, and cards say what each find could become.
 
 **Blocking.** Hold block on the ground for a bubble that takes hits for you. It shrinks while held and
 with every hit, heavy ones most of all, and refills when lowered. If it breaks you are helpless for a
@@ -55,8 +76,9 @@ own button names, and lets you skip any lesson.
 | Block (hold)           | E          | U        | LT, RT  |
 | Dash, dodge            | Left Shift | J        | B       |
 | Skills                 | R, T       | I, O     | Bumpers |
+| Bag (phase 1)          | Q          | P        | View    |
 
-Keys go by position, so an AZERTY keyboard uses Z Q S D. Everything can be changed under Controls.
+Keys go by position, so an AZERTY keyboard uses Z Q S D, and A for the bag. Everything can be changed under Controls.
 Escape or Start pauses. Attacks change with the direction you hold. On a controller the d-pad also
 moves, and the right stick is a heavy attack in the direction it points.
 

@@ -3,14 +3,22 @@
  *
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
- * Topics: factions, weapons, arms, hell, heaven, passives, oaths, relics, runs, late, stages,
+ * Topics: factions, weapons, arms, hell, heaven, passives, oaths, relics, forged, runs, late, stages,
  * all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
 import { STAGES } from '../src/content/stages';
-import { OATHS, PASSIVES, PASSIVE_IDS, RELIC_IDS } from '../src/content/upgrades';
-import { ARSENAL, WEAPON_CLASSES, starter } from '../src/content/weapons';
+import { FORGED_ARMS } from '../src/content/forge';
+import {
+  FORGED_RELICS,
+  OATHS,
+  PASSIVES,
+  PASSIVE_IDS,
+  RELIC_IDS,
+  type RelicId,
+} from '../src/content/upgrades';
+import { ARSENAL, ULTIMATE, WEAPON_CLASSES, starter } from '../src/content/weapons';
 import type { Faction } from '../src/content/factions';
 import { Rng } from '../src/core/rng';
 import { ArenaMatch } from '../src/sim/arena';
@@ -180,6 +188,32 @@ const topics: Record<string, () => void> = {
           (i) => base(i % 4 < 2 ? 'hell' : 'heaven'),
         ),
       );
+  },
+  /** Things that have to be forged against their two parts, worn side by side. */
+  forged() {
+    for (const { id, of } of FORGED_RELICS.filter((r) => r.id.includes(only)))
+      report(
+        `forged ${id}`,
+        duel(
+          (i) => ({ ...base(i % 4 < 2 ? 'hell' : 'heaven'), relics: [id] }),
+          (i) => ({ ...base(i % 4 < 2 ? 'hell' : 'heaven'), relics: [...of!] }),
+        ),
+      );
+    for (const cls of WEAPON_CLASSES.filter((c) => c.includes(only))) {
+      const make = (rarity: number, relics: RelicId[]): Build => {
+        const b = base(ARSENAL.hell.includes(cls) ? 'hell' : 'heaven');
+        b.weapon = { cls, rarity, affixes: [] };
+        b.relics = relics;
+        return b;
+      };
+      report(
+        `forged ${cls}`,
+        duel(
+          () => make(ULTIMATE, []),
+          () => make(2, [FORGED_ARMS[cls].relic]),
+        ),
+      );
+    }
   },
   /** Hell against Heaven on each stage, to spot one that suits a side or drags on. */
   stages() {

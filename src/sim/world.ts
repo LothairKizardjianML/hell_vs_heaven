@@ -316,7 +316,7 @@ export class World {
   private reflect(s: Shot, box: Box): boolean {
     for (const f of this.fighters) {
       if (f.team === s.team || f.state === 'dead' || !overlaps(box, boxOf(f))) continue;
-      const mirror = f.state === 'dash' && f.build.relics.includes('mirror');
+      const mirror = f.state === 'dash' && f.stats.relics.includes('mirror');
       const perfect = isPerfect(f) && !s.hit.pull;
       if (f.aegis <= 0 && !mirror && !perfect) continue;
       s.team = f.team;

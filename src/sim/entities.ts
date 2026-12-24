@@ -186,6 +186,8 @@ export interface Hit {
   /** Damage only: no launch, no stun. */
   soft?: boolean;
   burns?: boolean;
+  /** Dealt by the weapon itself although it flew, like an arrow. */
+  arm?: boolean;
 }
 
 export type ShotKind =

@@ -1,6 +1,7 @@
 import { makeBody, moveBody, touchesHazard } from './body';
 import {
   applyChoice,
+  fuses,
   newBuild,
   rollChoices,
   swears,
@@ -9,14 +10,16 @@ import {
   type Choice,
   type ChoicePool,
 } from './build';
+import { openBag, stepBag, type BagView } from './bag';
 import { ENEMY_TEAM, depthDamage, newEnemy } from './enemies';
 import type { Enemy, EnemyKind, Fighter } from './entities';
 import { newFighter, refreshStats, setState } from './fighter';
+import { describeItem, sell, tidy } from './items';
 import { T, TILE, TileMap } from './tilemap';
 import { World } from './world';
 import { ENEMIES } from '../content/enemies';
 import type { Faction } from '../content/factions';
-import { oathOf, type OathSpec } from '../content/upgrades';
+import { oathOf } from '../content/upgrades';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../content/rooms';
 import { B } from '../core/buttons';
 import { clamp } from '../core/math';
@@ -186,8 +189,10 @@ export class RunSession {
   /** Frames before an invader arrives. */
   private invasion = 0;
   invader: Enemy | null = null;
-  /** The last oath sworn, and the frames since. */
-  sworn: { oath: OathSpec; t: number } | null = null;
+  /** The last great moment, an oath or a fusion, and the frames since. */
+  news: { title: string; text: string; t: number } | null = null;
+  /** The open bag. */
+  bag: BagView | null = null;
   /** Frames since it arrived. */
   invaded = 0;
   chest: Chest | null = null;
@@ -453,6 +458,10 @@ export class RunSession {
       this.stepPick(this.pick, pressed);
       return;
     }
+    if (this.bag) {
+      this.stepBagView(this.bag, pressed);
+      return;
+    }
     if (this.fade > 0) {
       this.fade--;
       if (this.fade === 14) this.enter(this.nextRoom);
@@ -470,6 +479,10 @@ export class RunSession {
     }
 
     const { world, fighter } = this;
+    if (pressed & B.Bag && fighter.state !== 'dead') {
+      this.bag = openBag();
+      return;
+    }
     world.step([input]);
     this.readEvents();
     if (fighter.state === 'dead') {
@@ -481,7 +494,7 @@ export class RunSession {
       return;
     }
     if (touchesHazard(world.map, fighter) || fighter.y > world.map.pxH + 30) this.burnFeet();
-    if (this.sworn) this.sworn.t++;
+    if (this.news) this.news.t++;
     if (this.invader) this.invaded++;
     if (this.invasion > 0 && --this.invasion === 0) this.invade();
     if (!this.cleared && world.enemies.length === 0) {
@@ -538,17 +551,46 @@ export class RunSession {
     const oath = swears(c, this.build) && c.kind === 'passive' ? oathOf(c.id) : null;
     applyChoice(this.build, c);
     if (oath) {
-      this.sworn = { oath, t: 0 };
-      this.world.emit('oath', this.fighter.x, this.fighter.y - 13, { tag: this.faction });
+      this.boast(`Oath of ${oath.name}`, oath.text);
     }
     if (c.kind === 'heal') this.fighter.hp = this.fighter.stats.maxHp;
     refreshStats(this.fighter, 'run');
+    // More than it can carry: something has to go.
+    if (this.build.spill) this.bag = openBag();
+  }
+
+  private boast(title: string, text: string): void {
+    this.news = { title, text, t: 0 };
+    this.world.emit('oath', this.fighter.x, this.fighter.y - 13, { tag: this.faction });
   }
 
   /** Called when phase 1 runs out: settles any card still being chosen. */
   finish(): void {
     if (this.pick) this.take(this.pick.cards[this.pick.sel]);
     this.pick = null;
+    this.closeBag();
+  }
+
+  private closeBag(): void {
+    this.bag = null;
+    if (this.build.spill) sell(this.build, this.build.spill);
+    // The press that closed it must not also do something in the room.
+    this.fighter.input = 0xffff;
+  }
+
+  private stepBagView(v: BagView, pressed: number): void {
+    const done = stepBag(v, this.build, pressed);
+    if (done === 'close') this.closeBag();
+    else if (done) {
+      const { x, y } = this.fighter;
+      if (typeof done === 'object') {
+        const { title, text } = describeItem(done.made);
+        this.closeBag();
+        this.boast(`Forged: ${title}`, text);
+      } else this.world.emit(done === 'deny' ? 'deny' : 'buy', x, y - 30);
+      refreshStats(this.fighter, 'run');
+      this.fighter.hp = Math.min(this.fighter.hp, this.fighter.stats.maxHp);
+    }
   }
 
   private stepPick(p: Pick, pressed: number): void {
@@ -711,11 +753,8 @@ export class RivalRun {
 
   private gain(pool: ChoicePool): void {
     const cards = rollChoices(this.build, pool, this.rng, this.room);
-    // Never trades a good weapon for a worse one.
-    const ok = cards.filter(
-      (c) => c.kind !== 'weapon' || c.weapon.rarity >= this.build.weapon.rarity,
-    );
-    const oath = ok.find((c) => swears(c, this.build));
-    applyChoice(this.build, oath ?? this.rng.pick(ok.length ? ok : cards));
+    const best = cards.find((c) => swears(c, this.build) || fuses(c, this.build));
+    applyChoice(this.build, best ?? this.rng.pick(cards));
+    tidy(this.build);
   }
 }

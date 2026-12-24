@@ -190,13 +190,19 @@ export type RelicId =
   | 'thorns'
   | 'feather'
   | 'titan'
-  | 'glass';
+  | 'glass'
+  | ForgedRelicId;
+
+/** Made of two relics. Each does what both of them did, and a little more. */
+export type ForgedRelicId = 'cataclysm' | 'crown' | 'moth' | 'choir' | 'lasthour' | 'colossus';
 
 export interface RelicSpec {
   id: RelicId;
   name: string;
   rarity: number;
   text: string;
+  /** The two relics that forge it, for those that never drop. */
+  of?: readonly [RelicId, RelicId];
 }
 
 const relics: RelicSpec[] = [
@@ -207,7 +213,7 @@ const relics: RelicSpec[] = [
     rarity: 1,
     text: 'After you take a hit, your next heavy hit within 4s deals +50%.',
   },
-  { id: 'fang', name: 'Vampire Fang', rarity: 1, text: 'Every 8th hit restores health.' },
+  { id: 'fang', name: 'Vampire Fang', rarity: 0, text: 'Every 8th hit restores health.' },
   {
     id: 'hourglass',
     name: 'Cracked Hourglass',
@@ -218,7 +224,7 @@ const relics: RelicSpec[] = [
   {
     id: 'boots',
     name: 'Meteor Boots',
-    rarity: 1,
+    rarity: 0,
     text: 'Slams and fast falls land with a shockwave.',
   },
   { id: 'mirror', name: 'Mirror Shard', rarity: 1, text: 'Dashing through shots sends them back.' },
@@ -231,21 +237,65 @@ const relics: RelicSpec[] = [
   {
     id: 'thorns',
     name: 'Crown of Thorns',
-    rarity: 1,
+    rarity: 0,
     text: 'Attackers take 30% of the damage they deal.',
   },
-  { id: 'feather', name: 'Weightless Feather', rarity: 1, text: '+1 air dash.' },
+  { id: 'feather', name: 'Weightless Feather', rarity: 0, text: '+1 air dash.' },
   {
     id: 'titan',
     name: 'Titan Marrow',
-    rarity: 2,
+    rarity: 1,
     text: '+15% damage, harder to launch, a bit slower.',
   },
   { id: 'glass', name: 'Glass Idol', rarity: 3, text: '+30% damage dealt, +15% damage taken.' },
+  {
+    id: 'cataclysm',
+    name: 'Cataclysm Core',
+    rarity: 4,
+    text: 'Heavy hits explode, slams and fast falls send out a shockwave. +8% launch power.',
+    of: ['ember', 'boots'],
+  },
+  {
+    id: 'crown',
+    name: 'Crown of the Leech',
+    rarity: 4,
+    text: 'Every 8th hit heals, attackers take 30% of their own damage. +3% lifesteal.',
+    of: ['fang', 'thorns'],
+  },
+  {
+    id: 'moth',
+    name: 'Silver Moth',
+    rarity: 4,
+    text: 'Dashing sends shots back. +1 air dash, +8% move speed.',
+    of: ['mirror', 'feather'],
+  },
+  {
+    id: 'choir',
+    name: 'Thunder Choir',
+    rarity: 4,
+    text: 'Every 7th hit calls lightning, big swings throw a cutting wave. +8% crit chance.',
+    of: ['bell', 'echo'],
+  },
+  {
+    id: 'lasthour',
+    name: 'The Last Hour',
+    rarity: 4,
+    text: 'Heavy hits cut cooldowns, and deal +50% after you are hit. -10% skill cooldowns.',
+    of: ['horn', 'hourglass'],
+  },
+  {
+    id: 'colossus',
+    name: 'Glass Colossus',
+    rarity: 4,
+    text: '+45% damage dealt, harder to launch, a bit slower. +7% damage taken.',
+    of: ['titan', 'glass'],
+  },
 ];
 
 export const RELICS = Object.fromEntries(relics.map((r) => [r.id, r])) as Record<
   RelicId,
   RelicSpec
 >;
-export const RELIC_IDS = relics.map((r) => r.id);
+/** Those that can be found. */
+export const RELIC_IDS = relics.filter((r) => !r.of).map((r) => r.id);
+export const FORGED_RELICS = relics.filter((r) => r.of);

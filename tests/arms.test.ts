@@ -37,7 +37,7 @@ describe('weapons', () => {
   });
 
   it('Hellfang ignites with a heavy hit', () => {
-    const { w, d } = arm('fang', 26);
+    const { w, d } = arm('hellfang', 26);
     press(w, B.Heavy, 24);
     expect(d.burn).not.toBeNull();
   });

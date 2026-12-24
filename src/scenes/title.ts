@@ -156,7 +156,7 @@ export class TitleScene implements Scene {
   private ledge(g: CanvasRenderingContext2D, time: number): void {
     g.drawImage(bridge(), 0, SCREEN_H - BRIDGE_H);
     const pose = (side: Faction, cls: WeaponClass): Sprite =>
-      rigFrame(heroFor(side, false, { cls, rarity: 1, affix: 'none' }), 'idle', time * 0.6, true);
+      rigFrame(heroFor(side, false, { cls, rarity: 1, affixes: [] }), 'idle', time * 0.6, true);
     const foot = SCREEN_H - BRIDGE_H + 22;
     drawLoop(g, 'brazier', time, 52, foot, 0.7);
     const demon = pose('hell', 'scythe');

@@ -2,30 +2,50 @@ import type { Box } from '../core/math';
 import { sweepBounds } from '../sim/swing';
 import type { Faction } from './factions';
 import type { Rng } from '../core/rng';
+import { FORGED_ARMS } from './forge';
 
 /** The first four belong to Hell, the others to Heaven. No side can wield the other's. */
 export type WeaponClass =
-  'fang' | 'scythe' | 'maul' | 'claws' | 'blade' | 'lance' | 'censer' | 'bow';
+  'hellfang' | 'scythe' | 'maul' | 'claws' | 'blade' | 'lance' | 'censer' | 'bow';
 export const ARSENAL: Record<Faction, readonly WeaponClass[]> = {
-  hell: ['fang', 'scythe', 'maul', 'claws'],
+  hell: ['hellfang', 'scythe', 'maul', 'claws'],
   heaven: ['blade', 'lance', 'censer', 'bow'],
 };
 export const WEAPON_CLASSES: readonly WeaponClass[] = [...ARSENAL.hell, ...ARSENAL.heaven];
 
-/** What everyone starts with. */
-export const starter = (f: Faction): Weapon => ({ cls: ARSENAL[f][0], rarity: 0, affix: 'none' });
+export const isWeaponClass = (id: string): id is WeaponClass =>
+  (WEAPON_CLASSES as readonly string[]).includes(id);
 
-export type Affix = 'none' | 'burning' | 'leeching' | 'swift' | 'keen';
+/** What everyone starts with. */
+export const starter = (f: Faction): Weapon => ({ cls: ARSENAL[f][0], rarity: 0, affixes: [] });
+
+export type Affix = 'burning' | 'leeching' | 'swift' | 'keen' | 'heavy' | 'warding';
 
 export interface Weapon {
   cls: WeaponClass;
-  /** 0 common, 1 rare, 2 epic, 3 legendary. */
+  /** Index into RARITY_NAMES. */
   rarity: number;
-  affix: Affix;
+  /** One for each step of rarity above common. The first gives the weapon its epithet. */
+  affixes: readonly Affix[];
 }
 
-export const RARITY_NAMES = ['Common', 'Rare', 'Epic', 'Legendary'] as const;
-export const RARITY_COLORS = [0xc9c2d6, 0x5fb4ff, 0xc77bff, 0xffb52e] as const;
+export const RARITY_NAMES = ['Common', 'Rare', 'Epic', 'Legendary', 'Ultimate'] as const;
+export const RARITY_COLORS = [0xc9c2d6, 0x5fb4ff, 0xc77bff, 0xffb52e, 0xff4e3a] as const;
+/** The last rarity never drops. Such things have to be forged from others. */
+export const ULTIMATE = 4;
+/** Extra damage of a weapon by rarity. */
+export const RARITY_POWER = [0, 0.15, 0.3, 0.45, 0.52] as const;
+
+/** Draws a rarity below ultimate. Better ones grow likelier with depth. */
+export function rollRarity(rng: Rng, depth: number): number {
+  const luck = Math.min(2.4, 1 + depth * 0.06);
+  const weights = [40, 34 * luck, 16 * luck ** 2, 4.5 * luck ** 3];
+  let roll = rng.next() * weights.reduce((a, b) => a + b, 0);
+  return Math.max(
+    0,
+    weights.findIndex((w) => (roll -= w) < 0),
+  );
+}
 
 /** What one stretch of active frames deals. */
 export interface HitWindow {
@@ -101,7 +121,7 @@ interface ClassSpec {
 }
 
 export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
-  fang: {
+  hellfang: {
     label: 'Greatsword',
     reach: 31,
     pace: 1.02,
@@ -209,17 +229,19 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   },
 };
 
-/** Fire for Hell and light for Heaven, by the same affix. */
-export const affixText = (w: Weapon): string =>
-  w.affix === 'burning' && ARSENAL.heaven.includes(w.cls) ? 'Hits mark' : AFFIX_TEXT[w.affix].text;
-
-export const AFFIX_TEXT: Record<Affix, { name: string; text: string }> = {
-  none: { name: '', text: '' },
-  burning: { name: 'Searing', text: 'Hits burn' },
+export const AFFIXES: Record<Affix, { name: string; text: string }> = {
+  burning: { name: 'Searing', text: 'hits burn' },
   leeching: { name: 'Thirsting', text: '+5% lifesteal' },
   swift: { name: 'Swift', text: '+10% move speed' },
   keen: { name: 'Keen', text: '+12% crit chance' },
+  heavy: { name: 'Brutal', text: '+10% launch power' },
+  warding: { name: 'Warding', text: '-6% damage taken' },
 };
+const AFFIX_IDS = Object.keys(AFFIXES) as Affix[];
+
+/** Fire for Hell and light for Heaven, by the same affix. */
+const affixText = (w: Weapon, a: Affix): string =>
+  a === 'burning' && ARSENAL.heaven.includes(w.cls) ? 'hits mark' : AFFIXES[a].text;
 
 function buildMoves(c: ClassSpec): Record<MoveId, Move> {
   const f = (n: number): number => Math.max(2, Math.round(n * c.pace));
@@ -406,14 +428,22 @@ export const MOVES = Object.fromEntries(
 ) as Record<WeaponClass, Record<MoveId, Move>>;
 
 export function weaponName(w: Weapon): string {
+  if (w.rarity === ULTIMATE) return FORGED_ARMS[w.cls].name;
   const base = WEAPON_SPECS[w.cls].name;
-  return w.affix === 'none' ? base : `${AFFIX_TEXT[w.affix].name} ${base}`;
+  return w.affixes.length ? `${AFFIXES[w.affixes[0]].name} ${base}` : base;
+}
+
+/** What a weapon does, in the words of its cards. */
+export function weaponText(w: Weapon): string {
+  const extra = [
+    ...(w.rarity ? [`+${Math.round(RARITY_POWER[w.rarity] * 100)}% damage`] : []),
+    ...w.affixes.map((a) => affixText(w, a)),
+  ];
+  return `${WEAPON_SPECS[w.cls].power}.${extra.length ? ` ${extra.join(', ')}.` : ''}`;
 }
 
 export function rollWeapon(rng: Rng, depth: number, side: Faction, avoid?: WeaponClass): Weapon {
-  const roll = rng.next() + depth * 0.035;
-  const rarity = roll > 1.12 ? 3 : roll > 0.82 ? 2 : roll > 0.4 ? 1 : 0;
+  const rarity = rollRarity(rng, depth);
   const cls = rng.pick(ARSENAL[side].filter((c) => c !== avoid));
-  const affix = rarity === 0 ? 'none' : rng.pick(['burning', 'leeching', 'swift', 'keen'] as const);
-  return { cls, rarity, affix };
+  return { cls, rarity, affixes: rng.shuffle(AFFIX_IDS).slice(0, rarity) };
 }

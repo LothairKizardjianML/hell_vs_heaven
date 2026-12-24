@@ -2,7 +2,12 @@ import { Pix, type Ramp } from './pixels';
 import { weaponIcon } from './rig';
 import type { Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
-import type { PassiveId, RelicId } from '../content/upgrades';
+import {
+  FORGED_RELICS,
+  type ForgedRelicId,
+  type PassiveId,
+  type RelicId,
+} from '../content/upgrades';
 import type { WeaponClass } from '../content/weapons';
 
 export type IconId =
@@ -18,7 +23,8 @@ export type IconId =
   | 'weapon'
   | 'heal'
   | 'coins'
-  | 'halocoin';
+  | 'halocoin'
+  | 'bag';
 
 const FIRE: Ramp = [0xc02a10, 0xff7a20, 0xffe070];
 const GOLD: Ramp = [0xa8641c, 0xf0b63a, 0xfff0a0];
@@ -63,7 +69,14 @@ const boot = (p: Pix, c: Ramp): void => {
   p.line(4, 14, 13, 14, c[0]);
 };
 
-const DRAW: Record<IconId, Draw> = {
+const DRAW = {
+  bag: (p) => {
+    p.limb(8, 9, 8, 11, 4.6, 5, [0x3c2418, 0x70482c, 0xa87848]);
+    p.limb(5, 4, 11, 4, 1.4, 1.4, [0x3c2418, 0x70482c, 0xa87848]);
+    p.line(4, 6, 12, 6, 0xe0b060);
+    p.set(8, 7, 0xffe0a0);
+    p.line(8, 8, 8, 10, 0xe0b060);
+  },
   firebolt: (p) => {
     p.limb(10, 6, 2, 13, 3.6, 0.4, FIRE);
     p.ellipse(10, 6, 4, 4, FIRE);
@@ -508,7 +521,25 @@ const DRAW: Record<IconId, Draw> = {
     p.ring(8, 8, 5.5, 3.4, GOLD[1], GOLD[2]);
     p.ring(8, 9, 5.5, 3.4, GOLD[0], GOLD[1]);
   },
-};
+} as Record<Exclude<IconId, ForgedRelicId>, Draw> as Record<IconId, Draw>;
+
+/** A forged relic shows both of its halves, joined along a molten seam. */
+function forged(a: IconId, b: IconId): Draw {
+  return (p) => {
+    const [one, two] = [a, b].map((id) => {
+      const q = new Pix(16, 16);
+      DRAW[id](q);
+      return q;
+    });
+    for (let y = 0; y < 16; y++)
+      for (let x = 0; x < 16; x++) p.d[y * 16 + x] = (x + y < 15 ? one : two).d[y * 16 + x];
+    for (let i = 1; i < 15; i++) {
+      p.set(i, 15 - i, i % 3 ? 0xffc060 : 0xffffff);
+      if (i > 2 && i < 13) p.set(i + 1, 15 - i, 0xff5a30);
+    }
+  };
+}
+for (const { id, of } of FORGED_RELICS) if (of) DRAW[id] = forged(...of);
 
 const cache = new Map<string, HTMLCanvasElement>();
 

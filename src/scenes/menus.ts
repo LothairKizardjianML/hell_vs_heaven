@@ -26,6 +26,7 @@ const LABELS: Record<ButtonName, string> = {
   Skill1: 'Skill 1',
   Skill2: 'Skill 2',
   Block: 'Block (hold)',
+  Bag: 'Bag',
 };
 
 /** Two keyboard halves, then one layout shared by every controller. */
@@ -34,7 +35,7 @@ const COLUMNS = [
   { title: 'Player 2', color: 0xffe07a },
   { title: 'Controller', color: 0x9ad8ff },
 ] as const;
-const ROW_H = 18;
+const ROW_H = 17;
 
 export class ControlsPage implements Page {
   private row = 0;

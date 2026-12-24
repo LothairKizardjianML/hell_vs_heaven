@@ -52,10 +52,10 @@ describe('oaths', () => {
       expect(oathsOf(b)).toEqual([]);
       expect(oathOf(second)).toBe(o);
       expect(swears(last, b)).toBe(true);
-      expect(describeChoice(last, b).oath?.sworn).toBe(true);
+      expect(describeChoice(last, b).bond?.done).toBe(true);
       b.passives[second] = m;
       expect(oathsOf(b)).toEqual([o.id]);
-      expect(describeChoice({ ...last, rank: m + 1 }, b).oath).toBeUndefined();
+      expect(describeChoice({ ...last, rank: m + 1 }, b).bond).toBeUndefined();
     }
   });
 

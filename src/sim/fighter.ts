@@ -235,8 +235,8 @@ function land(w: World, f: Fighter, wasGrounded: boolean, fell: number): void {
   f.fastFall = false;
   if (fell > 2) w.emit('land', f.x, f.y, { n: fell, id: f.id });
   const slamming = f.state === 'attack' && f.move === 'slam' && f.moveT >= currentMove(f).startup;
-  if (slamming || (hard && f.build.relics.includes('boots'))) {
-    const boots = f.build.relics.includes('boots');
+  if (slamming || (hard && f.stats.relics.includes('boots'))) {
+    const boots = f.stats.relics.includes('boots');
     const size = boots && slamming ? 112 : 72;
     w.zone(
       'quake',
@@ -269,12 +269,7 @@ const meleeHit = (
   dir: f.facing,
   heavy,
   source: heavy ? 'zone' : 'melee',
-  element:
-    f.build.weapon.affix === 'burning' || f.stats.burn > 0
-      ? f.faction === 'hell'
-        ? 'fire'
-        : 'holy'
-      : 'none',
+  element: f.stats.burn > 0 ? (f.faction === 'hell' ? 'fire' : 'holy') : 'none',
   attacker: f,
 });
 
@@ -589,7 +584,7 @@ function stepAttack(w: World, f: Fighter): void {
     }
   }
   const wave = f.move === 'light3' || f.move === 'heavy';
-  if (f.moveT === m.startup && wave && f.build.relics.includes('echo'))
+  if (f.moveT === m.startup && wave && f.stats.relics.includes('echo'))
     w.shoot(
       'wave',
       f.team,

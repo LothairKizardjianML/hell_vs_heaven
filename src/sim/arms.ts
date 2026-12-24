@@ -47,7 +47,7 @@ const isTip = (f: Fighter, t: Entity): boolean =>
   Math.hypot(t.x - f.x, t.y - t.h / 2 - (f.y - 15)) - t.w / 2 > WEAPON_SPECS.lance.reach * 0.52;
 
 export const ARMS: Record<WeaponClass, Arm> = {
-  fang: {
+  hellfang: {
     burns: isBig,
   },
 
@@ -154,6 +154,7 @@ export const ARMS: Record<WeaponClass, Arm> = {
           source: 'shot',
           element: 'holy',
           attacker: f,
+          arm: true,
         },
         { r: m.heavy ? 6 : 5, life: m.heavy ? 26 : 17, pierce: m.heavy },
       );

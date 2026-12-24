@@ -7,7 +7,7 @@ import { play } from '../audio/sfx';
 import { FACTIONS } from '../content/factions';
 import { SKILLS } from '../content/skills';
 import { STAGES } from '../content/stages';
-import { OATHS, PASSIVES, type PassiveId } from '../content/upgrades';
+import { OATHS, PASSIVES, RELICS, type PassiveId } from '../content/upgrades';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
 import { weaponTitle } from '../render/hud';
@@ -131,6 +131,10 @@ export class VersusScene implements Scene {
     const oaths = oathsOf(b).map((id) => OATHS.find((o) => o.id === id)!.name);
     if (oaths.length)
       paragraph(g, `Oaths: ${oaths.join(', ')}`, x + 12, y + 108, w - 24, { color: 0xd8b060 });
-    b.relics.slice(0, 12).forEach((r, k) => drawIcon(g, r, x + 12 + k * 19, y + 130));
+    b.relics.forEach((r, k) => {
+      const rx = x + 12 + k * 80;
+      panel(g, rx, y + 128, 22, 22, RARITY_COLORS[RELICS[r].rarity]);
+      drawIcon(g, r, rx + 2, y + 130);
+    });
   }
 }

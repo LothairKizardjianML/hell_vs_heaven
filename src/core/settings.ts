@@ -11,6 +11,7 @@ export const PAD_ACTIONS = [
   'Block',
   'Skill1',
   'Skill2',
+  'Bag',
 ] as const;
 export type PadAction = (typeof PAD_ACTIONS)[number];
 /** Standard gamepad button numbers. An action may sit on several. */
@@ -38,6 +39,7 @@ export const DEFAULT_PAD: PadBindings = {
   Block: [6, 7],
   Skill1: [4],
   Skill2: [5],
+  Bag: [8],
 };
 
 export const DEFAULT_KEYS: [Bindings, Bindings] = [
@@ -53,6 +55,7 @@ export const DEFAULT_KEYS: [Bindings, Bindings] = [
     Skill1: 'KeyR',
     Skill2: 'KeyT',
     Block: 'KeyE',
+    Bag: 'KeyQ',
   },
   {
     Left: 'ArrowLeft',
@@ -66,6 +69,7 @@ export const DEFAULT_KEYS: [Bindings, Bindings] = [
     Skill1: 'KeyI',
     Skill2: 'KeyO',
     Block: 'KeyU',
+    Bag: 'KeyP',
   },
 ];
 

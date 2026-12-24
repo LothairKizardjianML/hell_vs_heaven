@@ -6,6 +6,7 @@ import { FACTIONS, type Faction } from '../content/factions';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
 import { describeChoice, type Build, type Choice } from '../sim/build';
+import type { Item } from '../sim/items';
 
 type G = CanvasRenderingContext2D;
 
@@ -70,7 +71,14 @@ export function drawIcon(g: G, id: IconId, x: number, y: number, scale = 1): voi
 }
 
 /** Picks the picture that stands for a card. */
-function choiceArt(g: G, c: Choice, faction: Faction, cx: number, cy: number, scale: number): void {
+export function choiceArt(
+  g: G,
+  c: Choice | Item,
+  faction: Faction,
+  cx: number,
+  cy: number,
+  scale: number,
+): void {
   if (c.kind === 'weapon') {
     const img = weaponArt(c.weapon.cls, faction, c.weapon.rarity);
     const s = scale * 0.75;
@@ -87,6 +95,10 @@ function choiceArt(g: G, c: Choice, faction: Faction, cx: number, cy: number, sc
     c.kind === 'heal' ? 'heal' : c.kind === 'mastery' ? MASTERIES[c.id].icon : c.id;
   drawIcon(g, id, cx - 9 * scale, cy - 9 * scale, scale);
 }
+
+/** The colour of a rarity, or the side's own for things without one. */
+export const cardColor = (rarity: number | null, f: Faction): number =>
+  rarity === null ? mix(FACTIONS[f].color, 0x8c8078, 0.45) : RARITY_COLORS[rarity];
 
 /** The pick-one-of-three screen, drawn over a player's own half. */
 export function drawChoices(
@@ -115,7 +127,7 @@ export function drawChoices(
     const on = i === sel && t > 12;
     const slide = (1 - easeOut(clamp((t - i * 4) / 16, 0, 1))) * 60;
     const d = describeChoice(c, build);
-    const color = RARITY_COLORS[d.rarity];
+    const color = cardColor(d.rarity, build.faction);
     const x = x0 + i * (cw + gap);
     const y = y0 + slide - (on ? 5 : 0);
     g.globalAlpha = clamp((t - i * 4) / 12, 0, 1);
@@ -136,11 +148,11 @@ export function drawChoices(
       }) + 5;
     ty +=
       paragraph(g, d.text, x + cw / 2, ty, cw - pad * 2, { align: 'center', color: 0xc4b8a0 }) + 5;
-    if (d.oath) {
-      rect(g, x + pad + 8, ty - 2, cw - pad * 2 - 16, 1, 0xd8b060, d.oath.sworn ? 0.9 : 0.3);
-      paragraph(g, d.oath.text, x + cw / 2, ty + 3, cw - pad * 2, {
+    if (d.bond) {
+      rect(g, x + pad + 8, ty - 2, cw - pad * 2 - 16, 1, 0xd8b060, d.bond.done ? 0.9 : 0.3);
+      paragraph(g, d.bond.text, x + cw / 2, ty + 3, cw - pad * 2, {
         align: 'center',
-        color: d.oath.sworn ? 0xffdc80 : 0x9c8c68,
+        color: d.bond.done ? 0xffdc80 : 0x9c8c68,
       });
     }
     g.globalAlpha = 1;

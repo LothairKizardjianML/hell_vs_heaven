@@ -3,6 +3,7 @@ import { ANIM_FRAMES, type AnimId } from '../art/poses';
 import { heroFor, prepare, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { prepareFoes } from '../render/anim';
+import { drawBag } from '../render/bag';
 import { drawRunHud } from '../render/hud';
 import { clock, drawChoices, drawPips, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
@@ -111,7 +112,7 @@ export class RunScene implements Scene {
         this.worlds[i] = this.makeView(i);
         this.setTrack();
       }
-      if (s.pick) return;
+      if (s.pick || s.bag) return;
       rumbleFor(input, i as 0 | 1, s.world, s.fighter);
       this.worlds[i].step(this.views[i]);
     });
@@ -159,7 +160,7 @@ export class RunScene implements Scene {
       if (s.pick) {
         const keys = `${input.moveLabel(player)} to move, ${input.label(player, 'Attack')} to take`;
         drawChoices(g, v, TITLES[s.pick.pool], s.pick.cards, s.pick.sel, s.pick.t, s.build, keys);
-      }
+      } else if (s.bag) drawBag(g, v, s.bag, s.build, input, player, time);
     });
     if (this.sessions.length > 1) {
       rect(g, 318, 0, 4, SCREEN_H, 0x0a060e);

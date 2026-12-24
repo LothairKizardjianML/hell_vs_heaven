@@ -49,6 +49,7 @@ describe('controller', () => {
       [5, B.Skill2],
       [6, B.Block],
       [7, B.Block],
+      [8, B.Bag],
       [12, B.Up],
       [15, B.Right],
     ];

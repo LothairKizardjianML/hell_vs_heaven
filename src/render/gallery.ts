@@ -28,7 +28,7 @@ export function showGallery(canvas: HTMLCanvasElement): void {
       ['hell', true, 'maul'],
       ['heaven', true, 'bow'],
     ] as const) {
-      const look = heroFor(faction, alt, { cls, rarity: alt ? 2 : 0, affix: 'none' });
+      const look = heroFor(faction, alt, { cls, rarity: alt ? 2 : 0, affixes: [] });
       (Object.keys(ANIMS) as AnimId[]).forEach((id, i) => {
         const row = Math.floor(i / 13);
         put(rigFrame(look, id, t, LOOPING.has(id)), 60 + (i % 13) * 118, y + row * 130);
@@ -38,7 +38,7 @@ export function showGallery(canvas: HTMLCanvasElement): void {
     (['hell', 'heaven'] as const).forEach((f) => {
       ARSENAL[f].forEach((cls, i) =>
         put(
-          rigFrame(heroFor(f, false, { cls, rarity: 3, affix: 'none' }), 'idle', t, true),
+          rigFrame(heroFor(f, false, { cls, rarity: 3, affixes: [] }), 'idle', t, true),
           80 + i * 150 + (f === 'hell' ? 0 : 640),
           y,
         ),

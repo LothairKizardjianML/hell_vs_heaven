@@ -188,7 +188,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
     kb = attacker.stats.kb;
     if (attacker.rage > 0)
       dmg *= attacker.rageLevel >= 5 ? 1.5 : attacker.rageLevel >= 3 ? 1.35 : 1.25;
-    if (attacker.grudge > 0 && hit.heavy && hit.source === 'melee') {
+    if (attacker.grudge > 0 && hit.heavy && byArm(hit)) {
       dmg *= GRUDGE_DAMAGE;
       attacker.grudge = 0;
     }
@@ -224,7 +224,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       t.percent = Math.min(999, t.percent + dmg);
     } else t.hp -= dmg;
     if (attacker) t.lastHitBy = attacker.id;
-    if (hit.source !== 'burn' && t.build.relics.includes('horn')) t.grudge = GRUDGE_TIME;
+    if (hit.source !== 'burn' && t.stats.relics.includes('horn')) t.grudge = GRUDGE_TIME;
   } else {
     if (t.state === 'guard' && direct && (a ? Math.sign(a.x - t.x) : -hit.dir) !== -t.facing) {
       if (!hit.heavy && !hit.pull) {
@@ -264,7 +264,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   });
 
   if (attacker) onHitEffects(w, attacker, t, hit, dmg, direct);
-  if (t.type === 'fighter' && a && hit.source === 'melee' && t.build.relics.includes('thorns'))
+  if (t.type === 'fighter' && a && hit.source === 'melee' && t.stats.relics.includes('thorns'))
     applyHit(
       w,
       a,
@@ -277,13 +277,15 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   return Contact.Hit;
 }
 
+const byArm = (hit: Hit): boolean => hit.source === 'melee' || hit.arm === true;
+
 /** Extra damage from the attacker's oaths, apart from critical hits. */
 function oathDamage(a: Fighter, t: Entity, hit: Hit): number {
   const { oaths } = a.stats;
   let k = 1;
   if (oaths.includes('contagion') && (t.burn || t.marks)) k *= OATH.contagion;
-  if (a.veil > 0 && hit.source === 'melee') k *= OATH.phantom;
-  if (oaths.includes('skyfall') && hit.source === 'melee' && !a.grounded) k *= OATH.skyfall;
+  if (a.veil > 0 && byArm(hit)) k *= OATH.phantom;
+  if (oaths.includes('skyfall') && byArm(hit) && !a.grounded) k *= OATH.skyfall;
   return k;
 }
 
@@ -366,10 +368,10 @@ function onHitEffects(
   if (!direct) return;
   a.tally.hits++;
   a.hitCount++;
-  const { relics } = a.build;
-  if (hit.source === 'melee') a.veil = 0;
+  const { relics } = a.stats;
+  if (byArm(hit)) a.veil = 0;
   // The cut of a dash is no skill.
-  if (a.stats.oaths.includes('hunger') && hit.source !== 'melee' && a.state !== 'dash')
+  if (a.stats.oaths.includes('hunger') && !byArm(hit) && a.state !== 'dash')
     a.cd = [Math.max(0, a.cd[0] - OATH.hunger), Math.max(0, a.cd[1] - OATH.hunger)];
   // Blood Pact lasts as long as the blows keep landing, up to a point.
   if (a.rage > 0 && hit.source === 'melee')
@@ -395,7 +397,7 @@ function onHitEffects(
     element,
     attacker: a,
   });
-  if (hit.heavy && hit.source === 'melee') {
+  if (hit.heavy && byArm(hit)) {
     if (relics.includes('ember')) w.blast(t.x, t.y - t.h / 2, 30, a.team, proc(14, 2.8));
     if (relics.includes('hourglass'))
       a.cd = [Math.max(0, a.cd[0] - 150), Math.max(0, a.cd[1] - 150)];

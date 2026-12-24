@@ -164,6 +164,7 @@ describe('fighter attacks', () => {
       foe.percent = 80;
       f.stats.crit = 0;
       f.build.relics = relics;
+      f.stats = { ...f.stats, relics };
       w.fighters.push(foe);
       for (let i = 0; i < 70; i++) w.step([i < 2 ? B.Heavy : 0, 0]);
       return foe.x - f.x;
@@ -176,6 +177,7 @@ describe('fighter attacks', () => {
       const { w, f } = flatWorld('arena');
       const foe = newFighter(w, 1, newBuild('heaven'), f.x + 110, 160);
       f.build.relics = relics;
+      f.stats = { ...f.stats, relics };
       w.fighters.push(foe);
       for (let i = 0; i < 50; i++) w.step([i < 2 ? B.Heavy | B.Right : 0, 0]);
       return foe.percent;

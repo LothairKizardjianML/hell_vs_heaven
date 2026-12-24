@@ -69,3 +69,12 @@ fights add drums and full choir. Every part is synthesised in `src/audio/music.t
   recoloured with the ramps above. Its licence and notices are kept beside the code.
 - [Taste Skill](https://github.com/Leonxlnx/taste-skill) (MIT) helped set the rules: one visual
   language, one light, silhouette first, three depths.
+
+## Two sides, two hands
+
+- **Hell is torn.** Its cuts are ragged, in ash and ember. Its powers are thrown, spilled and left to
+  burn on the ground, and foes carry them as small flames.
+- **Heaven is drawn.** Its cuts are clean, in steel and pale gold. Its powers hover, turn and fall in
+  straight lines, and foes carry them as four-pointed stars.
+- **Forged things look like nothing else:** black iron with a molten edge for Hell, blue star metal
+  for Heaven, and relics that show both of their halves along a glowing seam.

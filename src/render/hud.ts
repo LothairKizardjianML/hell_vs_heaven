@@ -11,8 +11,9 @@ import type { Input } from '../input/input';
 import type { ArenaMatch } from '../sim/arena';
 import { describeChoice, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
+import { BAG_SLOTS, fusionsOf } from '../sim/items';
 import { RESPAWN_FRAMES, ROOM_LABELS, TWISTS, type RunSession, type ShopItem } from '../sim/run';
-import { band, bar, drawIcon, drawSkill, panel, rect } from './ui';
+import { band, bar, cardColor, drawIcon, drawSkill, panel, rect } from './ui';
 import type { View, WorldView } from './world-view';
 
 type G = CanvasRenderingContext2D;
@@ -34,8 +35,21 @@ function skills(g: G, f: Fighter, x: number, y: number, keys: [string, string]):
   });
 }
 
-const relicRow = (g: G, b: Build, x: number, y: number, max: number): void =>
-  b.relics.slice(-max).forEach((r, i) => drawIcon(g, r, x + i * 17, y));
+const relicRow = (g: G, b: Build, x: number, y: number): void =>
+  b.relics.forEach((r, i) => drawIcon(g, r, x + i * 19, y));
+
+/** The bag, how full it is, and a glow once something in it can be fused. */
+function bagButton(g: G, b: Build, x: number, y: number, key: string, time: number): void {
+  const ready = fusionsOf(b).length > 0;
+  panel(g, x, y, 24, 24, ready ? 0xff4e3a : 0x8a7650, ready && time % 0.8 < 0.5);
+  drawIcon(g, 'bag', x + 3, y + 1);
+  text(g, `${b.bag.length}/${BAG_SLOTS}`, x + 12, y + 26, {
+    align: 'center',
+    color: b.bag.length >= BAG_SLOTS ? 0xff9a6a : 0xb4a88c,
+  });
+  text(g, key, x + 12, y - 9, { align: 'center', color: 0xd4c8ac });
+  if (ready) text(g, 'Fusion ready', x + 30, y + 8, { color: 0xffb08a });
+}
 
 /** Phase 1 readout for one player, inside their part of the screen. */
 export function drawRunHud(
@@ -61,7 +75,7 @@ export function drawRunHud(
   text(g, `Lv ${b.level}`, x, 27, { color: 0xb8ccd4 });
   drawIcon(g, b.faction === 'hell' ? 'coins' : 'halocoin', x + 32, 22);
   text(g, `${b.coins}`, x + 51, 27, { color: 0xffe9a0 });
-  relicRow(g, b, x - 2, 39, 8);
+  relicRow(g, b, x - 2, 39);
   f.stats.oaths.forEach((id, i) =>
     text(g, OATHS.find((o) => o.id === id)!.name, x, 60 + i * 10, { color: 0xd8b060 }),
   );
@@ -71,6 +85,7 @@ export function drawRunHud(
   const w = weaponArt(b.weapon.cls, b.faction, b.weapon.rarity);
   panel(g, low + 60, v.y + v.h - 34, 24, 24, RARITY_COLORS[b.weapon.rarity]);
   g.drawImage(w, low + 61, v.y + v.h - 33, 22, 22);
+  bagButton(g, b, low + 89, v.y + v.h - 34, input.label(player, 'Bag'), time);
 
   const right = v.x + v.w - (split && player === 0 ? 42 : 8);
   text(g, `Room ${s.room}`, right, 9, { align: 'right', color: fac.pale });
@@ -122,8 +137,7 @@ export function drawRunHud(
     drawShelf(g, s, item, sx, sy, time);
   }
 
-  if (s.sworn && !s.pick)
-    announce(g, v, s.sworn.t, `Oath of ${s.sworn.oath.name}`, s.sworn.oath.text, 0xe0b860);
+  if (s.news && !s.pick) announce(g, v, s.news.t, s.news.title, s.news.text, 0xe0b860);
 
   if (f.state === 'dead') {
     rect(g, v.x, v.y, v.w, v.h, 0x080404, 0.5);
@@ -173,7 +187,7 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
   text(g, `${item.price}`, x, y - 9, { align: 'center', color: can ? 0xffe9a0 : 0xff7070 });
   if (Math.abs(s.fighter.x - item.x) < 16) {
     const d = describeChoice(c, s.build);
-    panel(g, x - 62, y - 124, 124, 58, RARITY_COLORS[d.rarity], true);
+    panel(g, x - 62, y - 124, 124, 58, cardColor(d.rarity, s.build.faction), true);
     text(g, d.title, x, y - 118, { align: 'center' });
     text(g, d.tag, x, y - 107, { align: 'center', color: 0xffd890 });
     paragraph(g, d.text, x, y - 96, 114, { align: 'center', color: 0xc4b8a0 });

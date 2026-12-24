@@ -22,7 +22,7 @@ export type ArmKind =
 
 /** How each weapon is drawn. Foes carry plainer arms of the same kinds. */
 export const ARM_OF: Record<WeaponClass, ArmKind> = {
-  fang: 'blade',
+  hellfang: 'blade',
   scythe: 'scythe',
   maul: 'hammer',
   claws: 'claws',
@@ -77,7 +77,7 @@ const STEEL: Ramp = [0x5a5f7a, 0x9aa3c0, 0xe6ecff];
 const GOLD: Ramp = [0x7a5220, 0xc89a44, 0xf8e09c];
 const IRON: Ramp = [0x2a2030, 0x4c3c52, 0x7e6a84];
 const WOOD: Ramp = [0x3c2018, 0x6a3c26, 0x9a6238];
-const GEMS = [0xb8b0c8, 0x4fb0ff, 0xc070ff, 0xffb020];
+const GEMS = [0xb8b0c8, 0x4fb0ff, 0xc070ff, 0xffb020, 0xff3a28];
 
 const RAD = Math.PI / 180;
 type Pt = [number, number];
@@ -589,14 +589,19 @@ function weapon(p: Pix, look: Look, hand: Pt, deg: number, scale: number, far: b
   const dot = (d: number, n: number, m: number): void => p.set(...at(d, n), m);
   const hell = look.faction === 'hell';
   const gem = GEMS[look.rarity];
+  // Forged weapons are of another make: black iron with a molten edge, or star metal.
   const metal: Ramp = hell
-    ? look.rarity >= 2
-      ? [0x5a1020, 0xc03020, 0xff9040]
-      : [0x3a2430, 0x7a4450, 0xe08870]
-    : look.rarity >= 2
-      ? [0xb88a30, 0xfff0b0, 0xffffff]
-      : [0x7a88b0, 0xc8d4f0, 0xffffff];
-  const edge = hell ? 0xffb050 : 0xffffff;
+    ? look.rarity >= 4
+      ? [0x120a10, 0x34181e, 0x7a3428]
+      : look.rarity >= 2
+        ? [0x5a1020, 0xc03020, 0xff9040]
+        : [0x3a2430, 0x7a4450, 0xe08870]
+    : look.rarity >= 4
+      ? [0x2c5c94, 0x88ccf0, 0xf0fcff]
+      : look.rarity >= 2
+        ? [0xb88a30, 0xfff0b0, 0xffffff]
+        : [0x7a88b0, 0xc8d4f0, 0xffffff];
+  const edge = hell ? (look.rarity >= 4 ? 0xff5a20 : 0xffb050) : 0xffffff;
   const k = far ? 0.75 : 1;
   const m = k === 1 ? metal : dim(metal, k);
   p.grain = 'steel';
@@ -758,7 +763,7 @@ function weapon(p: Pix, look: Look, hand: Pt, deg: number, scale: number, far: b
 export function weaponIcon(cls: WeaponClass, faction: Faction, rarity: number): Pix {
   const p = new Pix(28, 28);
   const [scale, ...grip]: [number, number, number] = {
-    fang: [0.88, 6, 22],
+    hellfang: [0.88, 6, 22],
     scythe: [0.68, 6.5, 17.5],
     maul: [0.78, 6, 22],
     claws: [1.3, 7, 20],
