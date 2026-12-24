@@ -130,7 +130,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
       w.strike(
         { x: b.x - 8, y: b.y - 2, w: b.w + 16, h: b.h + 4 },
         f.team,
-        hit(f, 13 * skillPower(level), 48, 3.3, 0.028, { heavy: true }),
+        hit(f, 12 * skillPower(level), 48, 3.1, 0.025, { heavy: true }),
         f.struck,
       );
       if (level >= 3 && n % 3 === 0)
@@ -178,7 +178,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 15,
           vx * speed,
           vy * speed,
-          hit(f, 14 * skillPower(level) * (level >= 5 ? 1.5 : 1), 24, 3, 0, {
+          hit(f, 17 * skillPower(level) * (level >= 5 ? 1.5 : 1), 24, 3, 0, {
             source: 'shot',
             pull: true,
             burns: level >= 3,
@@ -268,7 +268,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
       w.strike(
         { x: b.x - 11, y: b.y - 12, w: b.w + 22, h: b.h + 14 },
         f.team,
-        hit(f, 15 * skillPower(level), 84, 4.6, 0.038, { heavy: true }),
+        hit(f, 18 * skillPower(level), 84, 4.7, 0.045, { heavy: true }),
         f.struck,
       );
       if (n === 18 && level >= 3) {

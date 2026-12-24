@@ -74,7 +74,7 @@ export interface Stats {
 const HELL_DAMAGE = 1.08;
 const HELL_ARENA_DAMAGE = 1.062;
 /** Gives the Glass Idol back some of what the arena takes, so the risk stays worth it. */
-const GLASS_ARENA_DAMAGE = 1.11;
+const GLASS_ARENA_DAMAGE = 1.06;
 
 export function computeStats(b: Build): Stats {
   const p = (id: PassiveId): number => b.passives[id] ?? 0;

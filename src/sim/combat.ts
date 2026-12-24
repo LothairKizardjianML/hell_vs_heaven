@@ -113,6 +113,9 @@ export const launchSpeed = (
   weight: number,
 ): number => ((hit.base + hit.growth * GROWTH * percent) * kb) / weight;
 
+/** Extra frames a hooked foe stays helpless. */
+const HOOK_STUN = 12;
+
 /** Frames of helplessness for a launch speed. */
 export const stunFrames = (launch: number): number => Math.floor(7 + launch * 2.7);
 
@@ -226,6 +229,8 @@ function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
   t.stunHits = t.state === 'stun' ? t.stunHits + 1 : 0;
   // Long combos give less and less stun, so nothing goes on forever.
   t.stun = Math.max(5, Math.floor(stunFrames(speed) * Math.pow(0.9, t.stunHits)));
+  // Dragging a foe in is only worth it if there is time to hit them on arrival.
+  if (hit.pull) t.stun += HOOK_STUN;
   if (w.mode === 'run') {
     t.stun = Math.min(t.stun, 16);
     t.invuln = 48;
@@ -283,7 +288,7 @@ function onHitEffects(
     t.burn = {
       ticks: 5,
       // Every hit relights it, so in the arena it has to stay a small extra.
-      dmg: 1.3 * Math.max(1, a.stats.burn) * (w.mode === 'arena' ? 0.45 : 1),
+      dmg: 1.3 * Math.max(1, a.stats.burn) * (w.mode === 'arena' ? 0.36 : 1),
       t: 0,
       from: a,
     };
@@ -301,7 +306,7 @@ function onHitEffects(
     attacker: a,
   });
   if (hit.heavy && hit.source === 'melee') {
-    if (relics.includes('ember')) w.blast(t.x, t.y - t.h / 2, 30, a.team, proc(9, 2.6));
+    if (relics.includes('ember')) w.blast(t.x, t.y - t.h / 2, 30, a.team, proc(14, 2.8));
     if (relics.includes('hourglass'))
       a.cd = [Math.max(0, a.cd[0] - 150), Math.max(0, a.cd[1] - 150)];
   }
