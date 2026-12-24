@@ -72,7 +72,10 @@ describe('rooms', () => {
   });
 });
 
-/** Opens with a card, then plays with every foe removed. */
+/**
+ * Opens with a card, then plays with every foe removed. It skips the walk to each chest and
+ * door, since other tests check that they can be reached.
+ */
 function playRooms(s: RunSession, frames: number): void {
   for (let i = 0; i < frames; i++) {
     const { fighter: f, world, pick } = s;
@@ -85,6 +88,8 @@ function playRooms(s: RunSession, frames: number): void {
     if (pick) s.update(beat ? B.Attack : 0);
     else if (s.cleared) {
       const goal = s.chest && !s.chest.open ? s.chest : s.portals[0];
+      if (Math.abs(goal.x - f.x) > 60)
+        Object.assign(f, { x: goal.x - 40, y: goal.y, vx: 0, vy: 0 });
       const near = Math.abs(goal.x - f.x) < 8;
       const dir = near ? 0 : goal.x > f.x ? B.Right : B.Left;
       const blocked = f.wall !== 0 || !f.grounded;
@@ -122,10 +127,70 @@ describe('bosses', () => {
   });
 });
 
+describe('room twists', () => {
+  type Inner = { enter(type: string, twist: string): void };
+  const room = (twist: string, seed = 4): RunSession => {
+    const s = new RunSession('hell', seed);
+    s.update(0);
+    s.pick = null;
+    s.build.coins = 0;
+    (s as unknown as Inner).enter('skill', twist);
+    s.fighter.stats.maxHp = s.fighter.hp = 1e6;
+    return s;
+  };
+  const wipe = (s: RunSession): void => {
+    for (const e of s.world.enemies) e.burn = { ticks: 2, dmg: 1e6, t: 19, from: s.fighter };
+    s.update(0);
+  };
+
+  it('send a second wave in an ambush before the room opens', () => {
+    const s = room('ambush');
+    // Foes cannot be hurt while they appear.
+    const wait = (): void => {
+      for (let i = 0; i < 90; i++) s.update(0);
+    };
+    wait();
+    wipe(s);
+    s.update(0);
+    expect(s.cleared).toBe(false);
+    expect(s.outcome).toBe('Here they come!');
+    expect(s.world.enemies.length).toBeGreaterThan(1);
+    wait();
+    wipe(s);
+    s.update(0);
+    expect(s.cleared).toBe(true);
+  });
+
+  it('let a gold thief get away in the end, so the room can always be cleared', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = room('thief', seed);
+      const thief = s.world.enemies.find((e) => e.thief > 0)!;
+      s.world.enemies = [thief];
+      s.fighter.x = thief.x - 60;
+      s.fighter.y = thief.y;
+      for (let i = 0; i < 60 * 17 && !s.cleared; i++) s.update(0);
+      expect(s.cleared, `seed ${seed}`).toBe(true);
+      expect(s.outcome).toBe('It got away');
+    }
+  });
+
+  it('pay well for a caught thief and for cursed foes', () => {
+    const coins = (twist: string): number => {
+      const s = room(twist);
+      for (let i = 0; i < 90; i++) s.update(0);
+      s.world.pickups = [];
+      wipe(s);
+      return s.world.pickups.filter((p) => p.kind === 'coin').length / s.kills;
+    };
+    expect(coins('cursed')).toBeGreaterThanOrEqual(2);
+    expect(coins('thief')).toBeGreaterThan(coins('ambush'));
+  });
+});
+
 describe('RunSession', () => {
   it('goes through rooms, chests and doors, and grows a build', () => {
     const s = new RunSession('heaven', 11);
-    playRooms(s, 60 * 110);
+    playRooms(s, 60 * 90);
     expect(s.room).toBeGreaterThan(4);
     expect(s.build.level).toBeGreaterThan(2);
     expect(s.build.skills[0]).not.toBeNull();

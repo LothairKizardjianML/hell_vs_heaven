@@ -130,7 +130,8 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   if (attacker) {
     dmg *= attacker.stats.dmg;
     kb = attacker.stats.kb;
-    if (attacker.rage > 0) dmg *= 1.25 + 0.1 * Math.floor((attacker.rageLevel - 1) / 2);
+    if (attacker.rage > 0)
+      dmg *= attacker.rageLevel >= 5 ? 1.5 : attacker.rageLevel >= 3 ? 1.35 : 1.25;
     if (attacker.grudge > 0 && hit.heavy && hit.source === 'melee') {
       dmg *= GRUDGE_DAMAGE;
       attacker.grudge = 0;
@@ -324,7 +325,7 @@ function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
     (e.elite ? 2 : 1);
   const orbs = clamp(Math.round(xp / 4), 2, 14);
   for (let i = 0; i < orbs; i++) w.drop('xp', e.x, e.y - e.h / 2, xp / orbs);
-  const coins = e.kind === 'boss' ? 10 : e.elite ? 5 : w.rng.int(1, 2);
+  const coins = (e.kind === 'boss' ? 10 : e.elite ? 5 : w.rng.int(1, 2)) * e.loot;
   for (let i = 0; i < coins; i++) w.drop('coin', e.x, e.y - e.h / 2, 5);
   if (w.rng.chance(e.kind === 'boss' ? 1 : 0.09)) w.drop('heart', e.x, e.y - e.h / 2, 18);
 }

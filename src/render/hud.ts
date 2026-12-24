@@ -11,7 +11,7 @@ import type { Input } from '../input/input';
 import type { ArenaMatch } from '../sim/arena';
 import { describeChoice, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
-import { RESPAWN_FRAMES, ROOM_LABELS, type RunSession, type ShopItem } from '../sim/run';
+import { RESPAWN_FRAMES, ROOM_LABELS, TWISTS, type RunSession, type ShopItem } from '../sim/run';
 import { bar, drawIcon, drawSkill, panel, rect } from './ui';
 import type { View, WorldView } from './world-view';
 
@@ -91,6 +91,7 @@ export function drawRunHud(
   } else if (!s.cleared) {
     const n = s.world.enemies.length;
     text(g, `${n} left`, right, 31, { align: 'right', color: 0xff9a8a });
+    drawTwist(g, s, v, time);
     arrow(g, s, v, wv, time);
   } else if (!s.pick && s.fade === 0) {
     const closed = s.chest && !s.chest.open;
@@ -154,6 +155,21 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
 }
 
 /** Points at the nearest foe when none is on screen. */
+/** Names the surprise of a room, with the time left to catch a thief. */
+function drawTwist(g: G, s: RunSession, v: View, time: number): void {
+  if (!s.twist || s.pick) return;
+  const t = TWISTS[s.twist];
+  const thief = s.world.enemies.find((e) => e.thief > 0);
+  const caught = s.twist === 'thief' && !thief && !s.outcome;
+  const x = v.x + v.w / 2;
+  text(g, t.name, x, 54, { align: 'center', color: 0xffd050 });
+  const line = caught
+    ? 'Caught!'
+    : s.outcome || (thief ? `${t.text}: ${Math.ceil(thief.thief / 60)}` : t.text);
+  const alpha = thief && thief.thief < 300 ? 0.6 + 0.4 * Math.sin(time * 12) : 0.85;
+  text(g, line, x, 65, { align: 'center', color: 0xe8dcf4, alpha });
+}
+
 function arrow(g: G, s: RunSession, v: View, wv: WorldView, time: number): void {
   const { enemies } = s.world;
   if (!enemies.length || enemies.some((e) => e.x > wv.cam.x && e.x < wv.cam.x + v.w)) return;

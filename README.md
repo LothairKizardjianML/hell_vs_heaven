@@ -22,7 +22,8 @@ Then open the address it prints (http://localhost:5173).
    its Up + Heavy in the air climbs once per jump. Heaven gets one more air jump and can glide. Both
    players may pick the same side.
 2. **Phase 1, five minutes, alone.** Clear rooms, level up, and choose between doors that promise
-   skills, blessings, weapons, relics, a shop or a rest. Every fifth room is a boss. Falling costs
+   skills, blessings, weapons, relics, a shop or a rest. Some rooms hold a surprise: an
+   ambush, cursed gold or a thief to catch. Every fifth room is one of two bosses. Falling costs
    time and coins, not the run.
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
    percentage means you fly further, and leaving the screen costs a life. Three lives each. After

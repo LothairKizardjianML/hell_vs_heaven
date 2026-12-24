@@ -135,6 +135,10 @@ export interface Enemy extends Combatant {
   poise: number;
   /** Which of its side's bosses this is. */
   variant: 0 | 1;
+  /** Multiplies the coins it drops. */
+  loot: number;
+  /** Frames before a gold thief gets away. 0 for everyone else. */
+  thief: number;
   pattern: string;
   aimX: number;
   aimY: number;
@@ -239,6 +243,8 @@ export type GameEventType =
   | 'reflect'
   | 'kill'
   | 'bosskill'
+  | 'escape'
+  | 'ambush'
   | 'ko'
   | 'down'
   | 'respawn'

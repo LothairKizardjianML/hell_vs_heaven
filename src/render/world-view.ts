@@ -32,6 +32,7 @@ import { Particles } from './particles';
 
 export const FIRE = [0xffe070, 0xff9a30, 0xff5a1c, 0xc02a10];
 export const HOLY = [0xffffff, 0xfff0a0, 0xffd050, 0xa0d8ff];
+const GOLD_DUST = [0xffffff, 0xffe070, 0xf0b030];
 const GRUDGE = [0xffffff, 0xffd050, 0xff5030];
 const BLOOD = [0xff5060, 0xc01830, 0xffb0a0];
 
@@ -570,6 +571,14 @@ export class WorldView {
           glow: false,
         });
         return;
+      case 'escape':
+        say('dash');
+        parts.burst(e.x, e.y, { n: 24, colors: GOLD_DUST, speed: [0.8, 3.4], life: [14, 34] });
+        return;
+      case 'ambush':
+        say('warn');
+        this.kick(6);
+        return;
       case 'bosskill':
         say('bosskill');
         this.kick(16);
@@ -963,6 +972,13 @@ export class WorldView {
           speed: [0.3, 1.4],
           area: e.w / 2,
         });
+    }
+    if (e.thief > 0) {
+      g.globalCompositeOperation = 'lighter';
+      g.drawImage(glow(0xffc030), e.x - 26, e.y - e.h / 2 - 26, 52, 52);
+      g.globalCompositeOperation = 'source-over';
+      if (this.world.frame % 5 === 0)
+        this.parts.burst(e.x, e.y - 10, { n: 1, colors: GOLD_DUST, speed: [0.2, 0.9], area: 8 });
     }
     if (e.elite || (e.kind === 'boss' && e.phase === 2)) {
       g.globalCompositeOperation = 'lighter';

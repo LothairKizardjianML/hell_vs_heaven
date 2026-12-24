@@ -30,7 +30,9 @@ export function newEnemy(
   variant: 0 | 1 = 0,
 ): Enemy {
   const s = ENEMIES[kind];
-  const hp = s.hp * depthHealth(depth, kind === 'boss') * (elite ? 2.2 : 1);
+  // Justicar cuts across the room so much that it is hard to hit for long.
+  const nimble = kind === 'boss' && faction === 'heaven' && variant === 0;
+  const hp = s.hp * depthHealth(depth, kind === 'boss') * (elite ? 2.2 : 1) * (nimble ? 0.8 : 1);
   return {
     ...makeBody(x, y, s.w, s.h),
     type: 'enemy',
@@ -55,6 +57,8 @@ export function newEnemy(
     struck: new Set(),
     poise: 0,
     variant,
+    loot: 1,
+    thief: 0,
     pattern: '',
     aimX: 0,
     aimY: 0,
@@ -137,7 +141,8 @@ export function stepEnemy(w: World, e: Enemy): void {
       e.rest = Math.max(e.rest, 16);
     }
   } else {
-    BRAINS[e.kind](w, e, foe);
+    if (e.thief > 0) thiefBrain(w, e, foe);
+    else BRAINS[e.kind](w, e, foe);
     if (!flies) e.vy = Math.min(e.vy + 0.4, 7);
   }
 
@@ -177,6 +182,31 @@ function stalk(w: World, e: Enemy, f: Fighter, speed: number): void {
   face(e, f);
   const stop = e.grounded && !groundAhead(w.map, e, e.facing);
   e.vx = approach(e.vx, stop ? 0 : e.facing * speed, 0.2);
+}
+
+/** Gold thieves never fight. They run, hop over whatever is in the way, and vanish in the end. */
+function thiefBrain(w: World, e: Enemy, f: Fighter): void {
+  if (canSee(e, f, 230, 140) || e.pattern === 'seen') {
+    e.pattern = 'seen';
+    if (--e.thief <= 0) {
+      e.dead = true;
+      w.emit('escape', e.x, e.y - e.h / 2, { tag: e.faction });
+      return;
+    }
+    const near = Math.abs(f.x - e.x) < 150;
+    if (near && e.wall === 0 && e.rest === 0) e.facing = f.x > e.x ? -1 : 1;
+    // Cornered, it turns and leaps past the player.
+    if (e.wall !== 0) {
+      e.facing = -e.wall;
+      e.rest = 50;
+    }
+    e.vx = approach(e.vx, e.facing * (near ? 2.3 : 1.2), 0.3);
+    const blocked = e.wall !== 0 || !groundAhead(w.map, e, e.facing);
+    if (e.grounded && (blocked || (near && w.rng.chance(0.03)))) {
+      e.vy = -7.6;
+      e.grounded = false;
+    }
+  } else patrol(w, e, 0.6);
 }
 
 type Brain = (w: World, e: Enemy, f: Fighter) => void;

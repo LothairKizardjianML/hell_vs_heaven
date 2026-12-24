@@ -32,6 +32,18 @@ export const ROOM_LABELS: Record<RoomType, string> = {
   boss: 'Boss',
 };
 
+/** Surprises that a normal room can hold. */
+export type Twist = 'ambush' | 'cursed' | 'thief';
+
+export const TWISTS: Record<Twist, { name: string; text: string }> = {
+  ambush: { name: 'Ambush', text: 'More are waiting' },
+  cursed: { name: 'Cursed gold', text: 'Double coins, harder hits' },
+  thief: { name: 'Gold thief', text: 'Catch it before it gets away' },
+};
+const TWIST_CHANCE = 0.4;
+const THIEF_TIME = 15 * 60;
+const THIEF_LOOT = 8;
+
 export interface Portal {
   x: number;
   y: number;
@@ -152,6 +164,10 @@ export class RunSession {
   room = 0;
   type: RoomType = 'skill';
   cleared = false;
+  twist: Twist | null = null;
+  /** How the twist of this room turned out, once it has. */
+  outcome = '';
+  private ambush = 0;
   chest: Chest | null = null;
   portals: Portal[] = [];
   shop: ShopItem[] = [];
@@ -203,10 +219,13 @@ export class RunSession {
     return null;
   }
 
-  private enter(type: RoomType): void {
+  private enter(type: RoomType, forced?: Twist): void {
     this.room++;
     this.type = type;
     this.cleared = false;
+    this.twist = null;
+    this.outcome = '';
+    this.ambush = 0;
     this.chest = null;
     this.portals = [];
     this.shop = [];
@@ -246,8 +265,14 @@ export class RunSession {
       world.enemies.push(
         newEnemy(world, 'boss', this.faction, at.x, at.y, depth, false, bossAt(depth)),
       );
-    } else if (!quiet) this.populate(layout, rng, depth, type === 'elite');
-    else {
+    } else if (!quiet) {
+      // The first room of a phase and elite rooms are left as they are.
+      const plain = type !== 'elite' && this.visited > 1;
+      if (forced) this.twist = forced;
+      else if (plain && rng.chance(TWIST_CHANCE))
+        this.twist = rng.pick(Object.keys(TWISTS) as Twist[]);
+      this.populate(layout, rng, depth, type === 'elite');
+    } else {
       if (type === 'rest') {
         this.fighter.hp = this.fighter.stats.maxHp;
         this.build.coins += 25;
@@ -265,7 +290,11 @@ export class RunSession {
     const bag = pool.flatMap((k) => Array<EnemyKind>(ENEMIES[k].weight).fill(k));
     const ground = rng.shuffle(layout.ground);
     const air = rng.shuffle(layout.air);
-    const count = Math.min(4 + Math.floor(depth * 0.7), 10);
+    let count = Math.min(4 + Math.floor(depth * 0.7), 10);
+    if (this.twist === 'ambush') {
+      this.ambush = Math.ceil(count * 0.5);
+      count = Math.ceil(count * 0.6);
+    }
     let elites = elite ? 2 : 0;
     for (let i = 0; i < count; i++) {
       let kind = rng.pick(bag);
@@ -277,6 +306,38 @@ export class RunSession {
       const x = at.x + (i >= spots.length ? rng.range(-10, 10) : 0);
       world.enemies.push(newEnemy(world, kind, this.faction, x, at.y, depth, elites-- > 0));
     }
+    if (this.twist === 'cursed')
+      for (const e of world.enemies) {
+        e.dmg *= 1.3;
+        e.loot = 2;
+      }
+    if (this.twist === 'thief') {
+      const at = ground[ground.length - 1];
+      const thief = newEnemy(world, 'grunt', this.faction, at.x, at.y, depth);
+      thief.thief = THIEF_TIME;
+      thief.loot = THIEF_LOOT;
+      world.enemies.push(thief);
+    }
+  }
+
+  /** The second wave of an ambush comes up around the player. */
+  private springAmbush(): void {
+    const { world, fighter: f } = this;
+    const spots = this.layoutExit.ground
+      .filter((p) => Math.abs(p.x - f.x) > 40)
+      .sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x))
+      .slice(0, 4);
+    const kinds = (['grunt', 'hopper', 'charger'] as const).filter(
+      (k) => ENEMIES[k].from <= this.room,
+    );
+    for (let i = 0; i < this.ambush; i++) {
+      const at = spots[i % spots.length];
+      const x = at.x + (i >= spots.length ? world.rng.range(-10, 10) : 0);
+      world.enemies.push(newEnemy(world, world.rng.pick(kinds), this.faction, x, at.y, this.room));
+    }
+    this.ambush = 0;
+    this.outcome = 'Here they come!';
+    world.emit('ambush', f.x, f.y - 40, {});
   }
 
   private stockShop(layout: RoomLayout): void {
@@ -371,7 +432,10 @@ export class RunSession {
       return;
     }
     if (touchesHazard(world.map, fighter) || fighter.y > world.map.pxH + 30) this.burnFeet();
-    if (!this.cleared && world.enemies.length === 0) this.clear();
+    if (!this.cleared && world.enemies.length === 0) {
+      if (this.ambush > 0) this.springAmbush();
+      else this.clear();
+    }
 
     if (
       this.chest &&
@@ -437,6 +501,7 @@ export class RunSession {
     const { world, build, fighter } = this;
     for (const e of world.events) {
       if (e.type === 'kill' || e.type === 'bosskill') this.kills++;
+      if (e.type === 'escape') this.outcome = 'It got away';
       if (e.type !== 'pickup') continue;
       if (e.tag === 'coin') build.coins += Math.round(e.n * fighter.stats.greed);
       else if (e.tag === 'heart') fighter.hp = Math.min(fighter.stats.maxHp, fighter.hp + e.n);
