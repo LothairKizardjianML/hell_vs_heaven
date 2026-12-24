@@ -70,7 +70,7 @@ export class TrainingScene implements Scene {
       this.pause.draw(g);
       return;
     }
-    text(g, `${training.index + 1} / ${training.lessons.length}`, 140, 15, { color: 0xb8acc8 });
+    text(g, `${training.index + 1} / ${training.lessons.length}`, 140, 15, { color: 0xb4a88c });
     const ok = training.pause > 0;
     text(g, ok ? 'Well done!' : lesson.title, 320, 14, {
       align: 'center',
@@ -87,7 +87,7 @@ export class TrainingScene implements Scene {
     paragraph(g, words, 320, 36, 356, { align: 'center', color: 0xffffff });
     text(g, `${game.input.label(0, 'Skill2')} to skip`, 320, 58, {
       align: 'center',
-      color: 0xa89cb8,
+      color: 0xa89c84,
       alpha: clamp(1 - training.pause / 20, 0, 1),
     });
     this.pause.draw(g);

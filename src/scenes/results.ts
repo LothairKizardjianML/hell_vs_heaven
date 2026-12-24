@@ -122,7 +122,7 @@ export class ResultsScene implements Scene {
     rows.forEach(([label, get], r) => {
       const y = 149 + r * 14;
       if (r % 2 === 0) rect(g, 266, y - 3, 328, 13, 0xffffff, 0.05);
-      text(g, label, 274, y, { color: 0xd4c8e0 });
+      text(g, label, 274, y, { color: 0xd0c4a8 });
       for (const i of [0, 1] as const) text(g, get(i), 460 + i * 86, y, { align: 'center' });
     });
     menuList(g, ['Rematch', 'Change sides', 'Title screen'], this.sel, 430, 268, time, 24);

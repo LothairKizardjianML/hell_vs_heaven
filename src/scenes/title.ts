@@ -1,19 +1,21 @@
 import { drawBackdrop } from '../art/backdrop';
 import { text } from '../art/font';
-import { flame } from '../art/fx';
 import { logo } from '../art/logo';
-import { glow } from '../art/terrain';
+import { fbm } from '../art/noise';
+import { Pix, mix, type Sprite } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
-import { menuList } from '../render/ui';
-import { FIRE, HOLY } from '../render/world-view';
+import { band, menuList } from '../render/ui';
+import { drawLoop } from '../render/fx-layer';
+import { FIRE, HOLY, vignette } from '../render/world-view';
 import { LENGTHS } from '../sim/series';
 import { Particles } from '../render/particles';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
 import { ControlsPage, SettingsPage } from './menus';
 import { SelectScene } from './select';
 import { TrainingScene } from './training';
-import { FACTIONS } from '../content/factions';
+import { FACTIONS, type Faction } from '../content/factions';
+import type { WeaponClass } from '../content/weapons';
 import { settings } from '../core/settings';
 
 const ITEMS = [
@@ -24,6 +26,33 @@ const ITEMS = [
   'Settings',
 ];
 const SIDES = ['hell', 'heaven'] as const;
+
+const BRIDGE_H = 84;
+let made: HTMLCanvasElement | null = null;
+
+/** Two dark spans of stone that no longer meet. */
+function bridge(): HTMLCanvasElement {
+  if (made) return made;
+  const p = new Pix(SCREEN_W, BRIDGE_H);
+  for (let x = 0; x < SCREEN_W; x++) {
+    const hell = x < SCREEN_W / 2;
+    const end = hell ? 214 - x : x - 426;
+    const lip = hell ? 0xa8643c : 0xecc878;
+    for (let y = 22; y < BRIDGE_H; y++) {
+      const broken = fbm(3, y / 9, 64, hell ? 5 : 8) * 34 + (y - 22) * 0.75;
+      if (end < broken - 12) continue;
+      const row = Math.floor((y - 22) / 10);
+      const seam = (y - 22) % 10 === 0 || (x + (row % 2) * 11) % 22 === 0;
+      const stone = mix(hell ? 0x241a1c : 0x4c4030, 0x080606, ((y - 22) / BRIDGE_H) * 1.1);
+      p.set(
+        x,
+        y,
+        y === 22 ? lip : y === 23 ? mix(lip, stone, 0.6) : seam ? mix(stone, 0, 0.4) : stone,
+      );
+    }
+  }
+  return (made = p.canvas());
+}
 
 export class TitleScene implements Scene {
   private sel = 0;
@@ -123,56 +152,52 @@ export class TitleScene implements Scene {
     }
   }
 
+  /** The two champions, small under a huge sky, on either side of a broken bridge. */
+  private ledge(g: CanvasRenderingContext2D, time: number): void {
+    g.drawImage(bridge(), 0, SCREEN_H - BRIDGE_H);
+    const pose = (side: Faction, cls: WeaponClass): Sprite =>
+      rigFrame(heroFor(side, false, { cls, rarity: 1, affix: 'none' }), 'idle', time * 0.6, true);
+    const foot = SCREEN_H - BRIDGE_H + 22;
+    drawLoop(g, 'brazier', time, 52, foot, 0.7);
+    const demon = pose('hell', 'hammer');
+    g.drawImage(demon.img, 150 - demon.ox, foot - demon.oy);
+    const angel = pose('heaven', 'spear');
+    g.save();
+    g.translate(490, foot);
+    g.scale(-1, 1);
+    g.drawImage(angel.img, -angel.ox, -angel.oy);
+    g.restore();
+  }
+
   draw(g: CanvasRenderingContext2D): void {
     const { time } = this.game;
     drawBackdrop(g, 'purgatory', 64, Math.sin(time * 0.12) * 60, 0, SCREEN_W, SCREEN_H, time);
     this.parts.draw(g);
 
-    const demon = rigFrame(
-      heroFor('hell', false, { cls: 'hammer', rarity: 3, affix: 'none' }),
-      'idle',
-      time * 0.7,
-      true,
-    );
-    const angel = rigFrame(
-      heroFor('heaven', false, { cls: 'blade', rarity: 3, affix: 'none' }),
-      'idle',
-      time * 0.7 + 0.4,
-      true,
-    );
-    const S = 5;
-    g.globalCompositeOperation = 'lighter';
-    g.drawImage(glow(0xff5a20), -40, 130, 340, 300);
-    g.drawImage(glow(0xffe8a0), 340, 130, 340, 300);
-    g.globalCompositeOperation = 'source-over';
-    for (let i = 0; i < 5; i++) {
-      const f = flame('hell', time * 11 + i * 2, 1);
-      g.drawImage(f.img, 20 + i * 34, 300, f.img.width * 2, f.img.height * 2);
-    }
-    g.drawImage(
-      demon.img,
-      105 - demon.ox * S,
-      352 - demon.oy * S,
-      demon.img.width * S,
-      demon.img.height * S,
-    );
-    g.save();
-    g.translate(535, 352);
-    g.scale(-1, 1);
-    g.drawImage(angel.img, -angel.ox * S, -angel.oy * S, angel.img.width * S, angel.img.height * S);
-    g.restore();
+    this.ledge(g, time);
+    g.drawImage(vignette(), 0, 0, SCREEN_W, SCREEN_H);
 
+    // One line of lettering: HELL vs HEAVEN, centred as a whole.
+    const y = 40;
     const hell = logo('HELL', 'hell');
     const heaven = logo('HEAVEN', 'heaven');
-    const bob = Math.sin(time * 1.6) * 2;
-    g.drawImage(hell, 26, 26 + bob);
-    g.drawImage(heaven, SCREEN_W - 20 - heaven.width, 26 - bob);
-    text(g, 'VS', 268, 66, { align: 'center', scale: 3, color: 0xffffff, edge: 0x2a1030 });
-    text(g, 'Five minutes to build a champion. Three lives to prove it.', 320, 134, {
+    band(g, 320, y - 14, 620, 84, 0x080606, 0.62, false);
+    const gap = 50;
+    const x = Math.round((SCREEN_W - hell.width - heaven.width - gap) / 2);
+    g.drawImage(hell, x, y);
+    g.drawImage(heaven, x + hell.width + gap, y);
+    text(g, 'VS', x + hell.width + gap / 2, y + 26, {
       align: 'center',
-      color: 0xfff0dc,
+      scale: 2,
+      color: 0xb0a48c,
+    });
+    band(g, 320, y + 66, 420, 1, 0xc89c50, 0.8, false);
+    text(g, 'Five minutes to build a champion. Three lives to prove it.', 320, y + 78, {
+      align: 'center',
+      color: 0xd8c8a4,
     });
 
+    if (!this.page) band(g, 320, 166, 400, 172, 0x080606, 0.6, false);
     if (this.page) this.page.draw(g);
     else if (this.mode !== null) {
       const n = LENGTHS[this.length];
@@ -188,12 +213,12 @@ export class TitleScene implements Scene {
       );
       text(g, `First to win ${(n + 1) / 2}. You keep your character between rounds.`, 320, 290, {
         align: 'center',
-        color: 0xe4d8ec,
+        color: 0xe0d4bc,
       });
       const { input } = this.game;
       text(g, `${input.okLabel()} to choose, ${input.backLabel()} to go back`, 320, 316, {
         align: 'center',
-        color: 0xa89cb8,
+        color: 0xa89c84,
       });
     } else if (this.side !== null) {
       text(g, 'Train as', 320, 172, { align: 'center', scale: 2, color: 0xffe0b0 });
@@ -209,14 +234,14 @@ export class TitleScene implements Scene {
       const { input } = this.game;
       text(g, `${input.okLabel()} to choose, ${input.backLabel()} to go back`, 320, 316, {
         align: 'center',
-        color: 0xa89cb8,
+        color: 0xa89c84,
       });
     } else {
       menuList(g, ITEMS, this.sel, 320, 186, time, 25);
       const hint = settings.trained
         ? 'Arrows and Enter, or a gamepad'
         : 'New here? Start with Training';
-      text(g, hint, 320, 320, { align: 'center', color: settings.trained ? 0xe4d8ec : 0xffe070 });
+      text(g, hint, 320, 320, { align: 'center', color: settings.trained ? 0xe0d4bc : 0xffe070 });
     }
   }
 }

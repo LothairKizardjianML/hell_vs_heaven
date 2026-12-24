@@ -98,7 +98,7 @@ export class ArenaScene implements Scene {
           align: 'center',
           scale: 8 + (1 - k) * 4,
           color: 0xffffff,
-          edge: 0x5a1030,
+          edge: 0x3a1412,
           alpha: clamp(1.6 - k * 1.4, 0, 1),
         });
     } else if (match.t < COUNTDOWN + 50) {
@@ -121,7 +121,7 @@ export class ArenaScene implements Scene {
         series.target,
         FACTIONS[this.builds[i].faction].color,
       );
-    text(g, `${series.round}`, 320, 8, { align: 'center', color: 0xd0c4dc });
+    text(g, `${series.round}`, 320, 8, { align: 'center', color: 0xd0c4a8 });
     const { soul } = match.world;
     if (soul && soul.t < 200 && match.winner === null)
       text(g, 'A lost soul! The last hit claims it, and your skills surge', 320, 32, {

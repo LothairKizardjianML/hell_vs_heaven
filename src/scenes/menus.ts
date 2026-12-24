@@ -101,7 +101,7 @@ export class ControlsPage implements Page {
 
   draw(g: G): void {
     const { input, time } = this.game;
-    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x08040c, 0.8);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.8);
     text(g, 'Controls', SCREEN_W / 2, 18, { align: 'center', scale: 3, color: 0xffe0b0 });
     panel(g, 50, 48, 540, 262, 0x8a78a8);
     COLUMNS.forEach((c, i) =>
@@ -110,11 +110,11 @@ export class ControlsPage implements Page {
     BUTTON_NAMES.forEach((b, i) => {
       const y = 70 + i * ROW_H;
       const pad = PAD_ACTIONS.find((a) => a === b);
-      text(g, LABELS[b], 66, y + 4, { color: i === this.row ? 0xffffff : 0xb4a8c4 });
+      text(g, LABELS[b], 66, y + 4, { color: i === this.row ? 0xffffff : 0xb0a48c });
       COLUMNS.forEach((_, p) => {
         const on = i === this.row && p === this.col;
         const wait = on && (input.capture !== null || input.capturePad !== null);
-        panel(g, 240 + p * 112, y, 100, 16, on ? 0xffb040 : 0x5a4a70, on);
+        panel(g, 240 + p * 112, y, 100, 16, on ? 0xffb040 : 0x6a5836, on);
         const name = p < 2 ? input.keyLabel(p as 0 | 1, b) : pad ? input.padLabel(pad) : 'Stick';
         const label = !wait
           ? name || 'None'
@@ -125,8 +125,8 @@ export class ControlsPage implements Page {
       });
     });
     const on = this.row === BUTTON_NAMES.length;
-    panel(g, 240, 284, 160, 18, on ? 0xffb040 : 0x5a4a70, on);
-    text(g, 'Reset to defaults', 320, 289, { align: 'center', color: on ? 0xffffff : 0xb4a8c4 });
+    panel(g, 240, 284, 160, 18, on ? 0xffb040 : 0x6a5836, on);
+    text(g, 'Reset to defaults', 320, 289, { align: 'center', color: on ? 0xffffff : 0xb0a48c });
     text(
       g,
       'Controllers also use the d-pad to move and the right stick for heavy attacks',
@@ -134,12 +134,12 @@ export class ControlsPage implements Page {
       318,
       {
         align: 'center',
-        color: 0xa89cb8,
+        color: 0xa89c84,
       },
     );
     text(g, `${input.okLabel()} to change, ${input.backLabel()} to go back`, 320, 332, {
       align: 'center',
-      color: 0xa89cb8,
+      color: 0xa89c84,
     });
   }
 }
@@ -185,16 +185,16 @@ export class SettingsPage implements Page {
   }
 
   draw(g: G): void {
-    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x08040c, 0.8);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.8);
     text(g, 'Settings', 320, 60, { align: 'center', scale: 3, color: 0xffe0b0 });
     const rows = ['Music', 'Effects', 'Screen shake', 'Controller vibration', 'Back'];
     rows.forEach((label, i) => {
       const y = 112 + i * 32;
       const on = i === this.row;
-      panel(g, 180, y, 280, 26, on ? 0xffb040 : 0x5a4a70, on);
+      panel(g, 180, y, 280, 26, on ? 0xffb040 : 0x6a5836, on);
       text(g, label, i === 4 ? 320 : 194, y + 9, {
         align: i === 4 ? 'center' : 'left',
-        color: on ? 0xffffff : 0xb4a8c4,
+        color: on ? 0xffffff : 0xb0a48c,
       });
       if (i < 2)
         bar(
@@ -263,7 +263,7 @@ export class PauseMenu {
       this.page.draw(g);
       return;
     }
-    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x08040c, 0.72);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.72);
     text(g, 'Paused', 320, 96, { align: 'center', scale: 4, color: 0xffe0b0 });
     menuList(
       g,

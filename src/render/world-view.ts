@@ -18,7 +18,7 @@ import {
 } from '../art/fx';
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
-import { css, mix, silhouette, type Sprite } from '../art/pixels';
+import { Pix, css, mix, silhouette, type Sprite } from '../art/pixels';
 import { drawTerrain, glow, type Terrain, type Theme } from '../art/terrain';
 import { FACTIONS } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
@@ -31,11 +31,12 @@ import type { Enemy, Fighter, GameEvent, Zone } from '../sim/entities';
 import type { Chest, Portal, ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
 import { enemySprite, fighterSprite } from './anim';
+import { FxLayer, drawLoop, type RampId } from './fx-layer';
 import { Particles } from './particles';
 
-export const FIRE = [0xffe070, 0xff9a30, 0xff5a1c, 0xc02a10];
+export const FIRE = [0xffd078, 0xf08a2c, 0xc8481a, 0x7c2010];
 const SOUL_DUST = [0xffffff, 0xc8e4ff, 0x70a8ff];
-export const HOLY = [0xffffff, 0xfff0a0, 0xffd050, 0xa0d8ff];
+export const HOLY = [0xfffdf0, 0xfbeab0, 0xf0cc70, 0xc8983c];
 const GOLD_DUST = [0xffffff, 0xffe070, 0xf0b030];
 const GRUDGE = [0xffffff, 0xffd050, 0xff5030];
 const BLOOD = [0xff5060, 0xc01830, 0xffb0a0];
@@ -86,6 +87,7 @@ export interface View {
 export class WorldView {
   readonly cam = { x: 0, y: 0, zoom: 1 };
   readonly parts = new Particles();
+  private readonly fx: FxLayer;
   private readonly terrain: Terrain;
   private readonly side: 'hell' | 'heaven';
   private readonly bodies = new Map<number, Body2>();
@@ -108,6 +110,8 @@ export class WorldView {
   ) {
     this.terrain = drawTerrain(world.map, theme, seed);
     this.side = theme === 'heaven' ? 'heaven' : 'hell';
+    // Light adds up quickly on Heaven's bright sky.
+    this.fx = new FxLayer(theme === 'heaven' ? 0.45 : 0.85);
   }
 
   private body(id: number): Body2 {
@@ -164,6 +168,8 @@ export class WorldView {
       if (e.hitstop === 0) b.stride += Math.abs(e.vx);
     }
     this.ambient(view);
+    this.loops();
+    this.fx.step();
     this.parts.step();
     for (const p of this.popups) {
       p.age++;
@@ -298,33 +304,14 @@ export class WorldView {
       else
         parts.burst(x, cam.y + h * parts.rng.range(-0.05, 0.6), {
           n: 1,
-          colors: [0xffffff, 0xfff0b0],
-          speed: [0.15, 0.5],
-          dir: Math.PI * 0.6,
+          colors: [0xf8e4a0, 0xe0b850, 0xb88c38],
+          speed: [0.25, 0.7],
+          dir: Math.PI * 0.68,
           spread: 0.8,
           life: [90, 200],
           size: [1, 2.4],
           drag: 1,
           glow: false,
-        });
-    }
-    for (const s of world.shots) {
-      if (s.kind === 'bolt' || s.kind === 'ember')
-        parts.burst(s.x, s.y, {
-          n: 1,
-          colors: FIRE,
-          speed: [0, 0.7],
-          area: 3,
-          life: [10, 22],
-          size: [2, 4],
-        });
-      else if (s.kind === 'lance' || s.kind === 'halo')
-        parts.burst(s.x, s.y, {
-          n: 1,
-          colors: HOLY,
-          speed: [0, 0.6],
-          area: s.r * 0.6,
-          life: [8, 20],
         });
     }
     for (const z of world.zones) {
@@ -338,18 +325,84 @@ export class WorldView {
           life: [20, 44],
           drag: 0.99,
         });
+    }
+  }
+
+  /** Effects that stay on something for as long as it lasts. */
+  private loops(): void {
+    const { fx, world } = this;
+    for (const s of world.shots) {
+      const angle = Math.atan2(s.vy, s.vx);
+      const holy = s.hit.element === 'holy';
+      if (s.kind === 'bolt' || s.kind === 'ember')
+        fx.hold(`shot${s.id}`, 'fireball', s.x, s.y, {
+          ramp: 'ember',
+          angle,
+          radius: s.kind === 'bolt' ? 6 : 4,
+        });
+      else if (s.kind === 'lance' || s.kind === 'orb')
+        fx.hold(`shot${s.id}`, 'plasmaShot', s.x, s.y, {
+          ramp: holy ? 'grace' : 'ember',
+          angle,
+          size: s.kind === 'lance' ? 7 : 5,
+        });
+    }
+    for (const z of world.zones)
       if (z.kind === 'meteor' && z.age <= z.delay) {
         const p = meteorAt(z);
-        parts.burst(p.x, p.y, {
-          n: 3,
-          colors: FIRE,
-          speed: [0.2, 1.2],
-          area: 6,
-          life: [10, 26],
-          size: [2, 6],
+        fx.hold(`zone${z.id}`, 'fireball', p.x, p.y, {
+          ramp: 'ember',
+          angle: Math.atan2(METEOR.y, -METEOR.x),
+          radius: 10,
+          grow: 2,
         });
       }
+    for (const f of world.fighters) {
+      if (f.aegis > 0)
+        fx.hold(`aegis${f.id}`, 'divineShield', f.x, f.y + 7, { ramp: 'moon', radius: 24 });
+      if (f.state === 'dizzy') fx.hold(`dizzy${f.id}`, 'stunned', f.x, f.y + 4);
+      if (f.state === 'attack' && f.charge > 6)
+        fx.hold(`charge${f.id}`, 'spellCharge', f.x - 15 * f.facing, f.y + 6, {
+          ramp: f.faction === 'hell' ? 'ember' : 'grace',
+          flip: f.facing < 0,
+          light: 0.7,
+        });
     }
+  }
+
+  /** How far the floor is below a point, for sparks and rubble to land on. */
+  private drop(x: number, y: number, most = 72): number {
+    const { map } = this.world;
+    for (let d = 0; d < most; d += 4)
+      if (map.solid(Math.floor(x / 16), Math.floor((y + d) / 16))) return d;
+    return most;
+  }
+
+  /** Plays an effect whose contact point sits above the floor. */
+  private strike(
+    id: 'hitSpark' | 'bluntHit' | 'critHit' | 'parry',
+    x: number,
+    y: number,
+    ramp?: RampId,
+    flip = false,
+  ): void {
+    const height = Math.max(6, this.drop(x, y));
+    this.fx.play(id, x, y + height, { ramp, flip, height, grow: 1.6 });
+  }
+
+  private boom(x: number, y: number, r: number, ramp: RampId): void {
+    const d = this.drop(x, y, r + 12);
+    const size = clamp(r / 27, 0.5, 2.2);
+    this.fx.play('smallExplosion', x, y + (d < r + 12 ? d : r * 0.5), {
+      ramp,
+      size,
+      last: 0.75,
+      grow: Math.max(1, size),
+    });
+  }
+
+  private burstOfLight(x: number, y: number, ramp: RampId): void {
+    this.fx.play('manaBurst', x, y + 28, { ramp, skip: 0.27, last: 0.8 });
   }
 
   private sound(id: SoundId, x: number, view: View, vol = 1): void {
@@ -367,6 +420,7 @@ export class WorldView {
     const { parts } = this;
     const say = (id: SoundId, vol = 1): void => this.sound(id, e.x, view, vol);
     const own = e.tag === 'heaven' ? HOLY : FIRE;
+    const ramp: RampId = e.tag === 'heaven' ? 'grace' : 'ember';
     switch (e.type) {
       case 'hit': {
         if (e.tag === 'fizzle') {
@@ -387,27 +441,13 @@ export class WorldView {
           say(big ? 'bighit' : 'hit');
           if (e.crit) say('crit');
           this.kick(big ? 4 + e.n * 0.16 : 1.4 + e.n * 0.06);
-          const dir = e.dir < 0 ? Math.PI : 0;
-          parts.burst(e.x, e.y, {
-            n: big ? 16 : 7,
-            colors,
-            speed: [1.5, big ? 7 : 4.5],
-            dir,
-            spread: 2,
-            life: [8, 22],
-            size: [1, big ? 4 : 3],
-          });
-          parts.burst(e.x, e.y, {
-            n: 1,
-            colors: [0xffffff],
-            speed: [0, 0],
-            life: [5, 6],
-            size: [big ? 18 : 10, big ? 20 : 12],
-          });
+          const tint = e.tag === 'fire' ? 'ember' : e.tag === 'holy' ? 'grace' : 'steel';
+          this.strike(e.crit ? 'critHit' : 'hitSpark', e.x, e.y, tint, e.dir < 0);
+          if (e.heavy && !e.crit) this.strike('bluntHit', e.x, e.y);
         }
         this.popups.push({
           x: e.x + (parts.rng.next() - 0.5) * 10,
-          y: e.y - 10,
+          y: e.y - 18,
           vy: -1.7,
           age: 0,
           text: e.crit ? `${Math.round(e.n)}!` : `${Math.max(1, Math.round(e.n))}`,
@@ -418,7 +458,7 @@ export class WorldView {
       }
       case 'block':
         say('block');
-        parts.burst(e.x, e.y, { n: 12, colors: HOLY, speed: [1, 4] });
+        this.strike('hitSpark', e.x, e.y, 'moon', e.dir < 0);
         return;
       case 'shield':
         say('shield');
@@ -426,19 +466,12 @@ export class WorldView {
       case 'guard':
         say('guard');
         this.kick(1 + e.n * 0.15);
-        parts.burst(e.x, e.y, { n: 8, colors: own, speed: [1, 3.5] });
+        this.strike('hitSpark', e.x, e.y, ramp, e.dir > 0);
         return;
       case 'parry':
         say('parry');
         this.kick(4);
-        parts.burst(e.x, e.y, { n: 22, colors: [0xffffff, 0xfff0a0, 0xa0e8ff], speed: [2, 6] });
-        parts.burst(e.x, e.y, {
-          n: 1,
-          colors: [0xffffff],
-          speed: [0, 0],
-          life: [8, 9],
-          size: [30, 34],
-        });
+        this.strike('parry', e.x, e.y);
         this.popups.push({
           x: e.x,
           y: e.y - 22,
@@ -452,7 +485,8 @@ export class WorldView {
       case 'shatter':
         say('shatter');
         this.kick(9);
-        parts.burst(e.x, e.y, { n: 34, colors: own, speed: [2, 7], life: [18, 40], size: [2, 4] });
+        this.burstOfLight(e.x, e.y, ramp);
+        parts.burst(e.x, e.y, { n: 18, colors: own, speed: [2, 6], life: [18, 40], size: [2, 3] });
         this.popups.push({
           x: e.x,
           y: e.y - 24,
@@ -465,7 +499,7 @@ export class WorldView {
         return;
       case 'reflect':
         say('reflect');
-        parts.burst(e.x, e.y, { n: 14, colors: [0xffffff, 0xa0e0ff], speed: [1, 5] });
+        this.strike('parry', e.x, e.y, 'moon');
         return;
       case 'jump':
       case 'airjump': {
@@ -483,7 +517,7 @@ export class WorldView {
         else
           parts.burst(e.x, e.y, {
             n: 5,
-            colors: [0xd8cce0, 0xa89cb8],
+            colors: [0xd8cce0, 0xa89c84],
             speed: [0.4, 1.6],
             dir: -Math.PI / 2,
             spread: 2.6,
@@ -495,9 +529,13 @@ export class WorldView {
         this.body(e.id).sy = 0.76;
         say(e.n > 8 ? 'quake' : 'land', e.n > 8 ? 1 : 0.7);
         if (e.n > 8) this.kick(5);
+        if (e.n > 5) {
+          this.fx.play('heavyLanding', e.x, e.y, { ramp: 'ash', last: 0.7 });
+          return;
+        }
         parts.burst(e.x, e.y, {
           n: Math.min(14, 2 + e.n),
-          colors: [0xd8cce0, 0xa89cb8],
+          colors: [0xd8cce0, 0xa89c84],
           speed: [0.6, 2.4],
           dir: -Math.PI / 2,
           spread: 2.8,
@@ -547,24 +585,7 @@ export class WorldView {
         this.kick(
           e.tag === 'sanctuary' || e.tag === 'rage' || e.tag === 'aegis' ? 2 : 3 + e.n * 0.12,
         );
-        const n = Math.round(clamp(8 + e.n * 0.5, 8, 34));
-        parts.burst(e.x, e.y, {
-          n,
-          colors: tint,
-          speed: [1, 2 + e.n * 0.1],
-          life: [14, 34],
-          size: [2, 6],
-        });
-        if (!holy)
-          parts.burst(e.x, e.y, {
-            n: 6,
-            colors: [0x4a3440, 0x2a1c28],
-            speed: [0.3, 1.6],
-            life: [26, 50],
-            size: [4, 9],
-            glow: false,
-            gravity: -0.03,
-          });
+        this.blaze(e, tint);
         return;
       }
       case 'warn':
@@ -572,19 +593,15 @@ export class WorldView {
         return;
       case 'spawn':
         say('spawn');
-        parts.burst(e.x, e.y, { n: 16, colors: own, speed: [0.6, 3] });
+        this.fx.play('collectBurst', e.x, e.y + 30, { ramp });
         return;
       case 'kill':
         say('kill');
-        parts.burst(e.x, e.y, { n: 22, colors: own, speed: [1, 5], life: [16, 40], size: [2, 5] });
-        parts.burst(e.x, e.y, {
-          n: 8,
-          colors: [0x5a4858, 0x322432],
-          speed: [0.4, 1.6],
-          life: [24, 48],
-          size: [4, 8],
-          glow: false,
+        this.fx.play('poof', e.x, e.y + 17, {
+          ramp: e.tag === 'heaven' ? undefined : 'ash',
+          last: 0.6,
         });
+        parts.burst(e.x, e.y, { n: 16, colors: own, speed: [1, 5], life: [16, 40], size: [1, 3] });
         return;
       case 'escape':
         say('dash');
@@ -598,9 +615,13 @@ export class WorldView {
         say('bosskill');
         this.kick(16);
         this.flashes.push({ color: '#ffffff', k: 0.8 });
-        for (let i = 0; i < 4; i++)
+        if (e.tag === 'heaven') {
+          this.burstOfLight(e.x, e.y, 'grace');
+          this.fx.play('featherBurst', e.x, e.y);
+        } else this.fx.play('darkExplosion', e.x, e.y + 40, { ramp: 'ember', skip: 0.55 });
+        for (let i = 0; i < 2; i++)
           parts.burst(e.x, e.y, {
-            n: 30,
+            n: 24,
             colors: own,
             speed: [1, 9],
             life: [30, 80],
@@ -621,11 +642,13 @@ export class WorldView {
       case 'down':
         say('down');
         this.kick(9);
-        parts.burst(e.x, e.y, { n: 40, colors: own, speed: [1, 6], life: [24, 60], size: [2, 5] });
+        this.boom(e.x, e.y, 40, ramp);
+        parts.burst(e.x, e.y, { n: 20, colors: own, speed: [1, 6], life: [24, 60], size: [1, 3] });
         return;
       case 'respawn':
         say('respawn');
-        parts.burst(e.x, e.y, { n: 28, colors: own, speed: [0.6, 3.6], life: [20, 46] });
+        this.fx.play('lootBeam', e.x, e.y + 14, { ramp, last: 0.7 });
+        if (e.tag === 'heaven') this.fx.play('featherBurst', e.x, e.y, { last: 1 });
         return;
       case 'pickup':
         say(e.tag === 'coin' ? 'coin' : e.tag === 'heart' ? 'heart' : 'xp', 0.8);
@@ -638,12 +661,8 @@ export class WorldView {
         return;
       case 'levelup':
         say(e.tag === 'pick' ? 'pick' : 'levelup');
-        parts.burst(e.x, e.y, {
-          n: 30,
-          colors: [0xffffff, 0xffe070, 0xa0f0ff],
-          speed: [1, 4],
-          life: [20, 44],
-        });
+        this.fx.play('collectBurst', e.x, e.y + 30, { ramp: 'grace', grow: 1.2 });
+        if (e.tag !== 'pick') this.fx.play('lootBeam', e.x, e.y + 13, { ramp: 'grace', last: 0.5 });
         if (e.tag !== 'pick')
           this.popups.push({
             x: e.x,
@@ -660,8 +679,9 @@ export class WorldView {
         return;
       case 'chest':
         say('chest');
+        this.fx.play('lootBeam', e.x, e.y, { ramp: 'grace', last: 1.1 });
         parts.burst(e.x, e.y - 14, {
-          n: 26,
+          n: 16,
           colors: [0xffe070, 0xffffff],
           speed: [1, 4.5],
           dir: -Math.PI / 2,
@@ -676,6 +696,7 @@ export class WorldView {
       case 'heal':
         if (e.n >= 4) {
           say('heal', 0.7);
+          this.fx.play('collectBurst', e.x, e.y + 30, { ramp: 'grace', light: 0.5 });
           parts.burst(e.x, e.y + 12, {
             n: 7,
             colors: [0x80ffa0, 0xd0ffd8],
@@ -704,26 +725,26 @@ export class WorldView {
         return;
       case 'charge':
         say('charge');
-        parts.burst(e.x, e.y, { n: 16, colors: [0xffffff, 0xffe070], speed: [1, 3.4] });
+        this.strike('parry', e.x, e.y);
         return;
       case 'soul':
         say('soul');
-        parts.burst(e.x, e.y, { n: 26, colors: SOUL_DUST, speed: [0.5, 2.5], life: [30, 60] });
+        this.fx.play('collectBurst', e.x, e.y + 30, { ramp: 'soul' });
         return;
       case 'soulhit':
         say('soulhit');
         this.kick(e.heavy ? 4 : 1.5);
-        parts.burst(e.x, e.y, { n: e.heavy ? 16 : 8, colors: SOUL_DUST, speed: [1, 4.5] });
+        this.strike('hitSpark', e.x, e.y, 'soul', e.dir < 0);
         return;
       case 'soulgone':
         say('soulgone');
-        parts.burst(e.x, e.y, { n: 22, colors: SOUL_DUST, speed: [0.3, 1.8], life: [30, 70] });
+        this.fx.play('poof', e.x, e.y + 17, { ramp: 'soul', last: 0.7 });
         return;
       case 'claim':
         say('claim');
         this.kick(8);
-        parts.burst(e.x, e.y, { n: 30, colors: SOUL_DUST, speed: [1, 6], life: [20, 50] });
-        parts.burst(e.x, e.y, { n: 24, colors: own, speed: [1, 5], life: [20, 50] });
+        this.burstOfLight(e.x, e.y, 'soul');
+        parts.burst(e.x, e.y, { n: 14, colors: own, speed: [1, 5], life: [20, 50] });
         this.popups.push({
           x: e.x,
           y: e.y - 18,
@@ -739,6 +760,50 @@ export class WorldView {
         return;
       case 'deny':
         say('deny');
+    }
+  }
+
+  private blaze(e: GameEvent, sparks: readonly number[]): void {
+    const { fx } = this;
+    const floor = e.y + 8;
+    switch (e.tag) {
+      case 'pillar':
+        fx.play('flamePillar', e.x, floor, { ramp: 'ember', skip: 0.52, last: 0.16, height: 66 });
+        return;
+      case 'column':
+        fx.play('smite', e.x, floor, { ramp: 'grace', skip: 0.6, last: 0.55 });
+        return;
+      case 'bolt':
+        fx.play('lightningStrike', e.x, floor, { ramp: 'grace', skip: 0.72, last: 0.4 });
+        return;
+      case 'quake':
+        fx.play('groundSlam', e.x, floor, {
+          ramp: this.side === 'hell' ? 'ember' : 'grace',
+          reach: e.n * 1.1,
+          last: 0.6,
+        });
+        return;
+      case 'sanctuary':
+        fx.play('healAoe', e.x, floor, { ramp: 'grace', skip: 0.28, reach: e.n });
+        return;
+      case 'aegis':
+        this.burstOfLight(e.x, e.y, 'moon');
+        return;
+      case 'rage':
+        this.burstOfLight(e.x, e.y, 'blood');
+        return;
+      case 'holy':
+        this.burstOfLight(e.x, e.y, 'grace');
+        return;
+      case 'meteor':
+        this.boom(e.x, e.y - 8, Math.max(34, e.n), 'ember');
+        return;
+      case 'fire':
+        this.boom(e.x, e.y, e.n, 'ember');
+        return;
+      default:
+        this.boom(e.x, e.y, e.n * 0.8, 'steel');
+        this.parts.burst(e.x, e.y, { n: 6, colors: sparks, speed: [1, 3], life: [14, 30] });
     }
   }
 
@@ -763,14 +828,10 @@ export class WorldView {
     this.lights(g, 0.55);
     g.drawImage(terrain.img, 0, 0);
     for (const l of terrain.lights)
-      if (l.flame)
-        this.put(
-          g,
-          flame(this.side === 'heaven' ? 'heaven' : 'hell', this.time * 12 + l.x, 0.62),
-          l.x,
-          l.y + 5,
-        );
+      if (l.flame) drawLoop(g, 'brazier', this.time + l.x * 0.13, l.x, l.y + 30, 0.7);
     if (props) this.props(g, props);
+    const seen = [cam.x - 8, cam.y - 8, view.w / cam.zoom + 16, view.h / cam.zoom + 16] as const;
+    this.fx.draw(g, 'back', ...seen);
     for (const z of world.zones)
       if (z.kind === 'sanctuary' || z.kind === 'fire' || z.age <= z.delay) this.zone(g, z);
     for (const p of world.pickups)
@@ -793,6 +854,7 @@ export class WorldView {
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
     for (const p of terrain.pools) drawPool(g, p.x, p.y, p.w, p.side, this.time);
+    this.fx.draw(g, 'front', ...seen);
     this.parts.draw(g);
     this.lights(g, 0.5);
     for (const k of this.kos) this.koBeam(g, k);
@@ -811,6 +873,7 @@ export class WorldView {
       text(g, `${props.key}  ${t}`, x, y - 8 + bob, { align: 'center', color: 0xffe9a0 });
     }
     g.restore();
+    g.drawImage(vignette(), view.x, view.y, view.w, view.h);
 
     for (const f of this.flashes) {
       g.globalAlpha = f.k;
@@ -823,7 +886,7 @@ export class WorldView {
   private lights(g: CanvasRenderingContext2D, strength: number): void {
     // Heaven is bright already: full glow would bleach it.
     const k = this.theme === 'heaven' ? strength * 0.4 : strength;
-    g.globalCompositeOperation = 'lighter';
+    g.globalCompositeOperation = 'screen';
     const at = (x: number, y: number, r: number, color: number, a: number): void => {
       g.globalAlpha = a * k;
       g.drawImage(glow(color), x - r, y - r, r * 2, r * 2);
@@ -901,20 +964,6 @@ export class WorldView {
     g.globalAlpha = 1;
     if (f.state === 'attack') this.trail(g, f, true);
     if (f.state === 'shield') this.bubble(g, f);
-    if (f.state === 'dizzy') this.stars(g, f);
-    if (f.aegis > 0) {
-      const r = 21 + Math.sin(this.time * 10) * 1.2;
-      g.globalCompositeOperation = 'lighter';
-      g.globalAlpha = f.aegis < 30 && this.world.frame % 6 < 3 ? 0.3 : 0.8;
-      g.drawImage(glow(0x80c8ff), f.x - r * 1.5, f.y - 13 - r * 1.5, r * 3, r * 3);
-      g.strokeStyle = '#d8f2ff';
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.arc(f.x, f.y - 13, r, 0, Math.PI * 2);
-      g.stroke();
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = 'source-over';
-    }
   }
 
   /** A lost soul, with a ring that empties as it gives in. */
@@ -980,17 +1029,6 @@ export class WorldView {
     g.arc(x, y, r - 4, Math.PI * 1.08, Math.PI * 1.42);
     g.stroke();
     g.globalAlpha = 1;
-  }
-
-  private stars(g: CanvasRenderingContext2D, f: Fighter): void {
-    for (let i = 0; i < 4; i++) {
-      const a = this.time * 5 + (i * Math.PI) / 2;
-      const x = Math.round(f.x + Math.cos(a) * 13);
-      const y = Math.round(f.y - f.h - 5 + Math.sin(a) * 4);
-      g.fillStyle = i % 2 ? '#ffffff' : '#ffe060';
-      g.fillRect(x - 2, y, 5, 1);
-      g.fillRect(x, y - 2, 1, 5);
-    }
   }
 
   /** The bright sweep that follows a weapon. */
@@ -1125,6 +1163,7 @@ export class WorldView {
   }
 
   private shot(g: CanvasRenderingContext2D, s: World['shots'][number]): void {
+    if (s.kind === 'bolt' || s.kind === 'ember' || s.kind === 'orb') return;
     const side = s.hit.element === 'holy' ? 'heaven' : 'hell';
     if (s.kind === 'chain' && s.hit.attacker) {
       // Links back to whoever threw it.
@@ -1180,20 +1219,6 @@ export class WorldView {
         g.fillRect(z.x - 2 - 4 * k, z.y - z.h, 4 + 8 * k, z.h);
       }
       g.globalAlpha = 1;
-      if (z.kind === 'meteor') {
-        const p = meteorAt(z);
-        g.save();
-        g.translate(p.x, p.y);
-        g.rotate(this.time * 9);
-        g.fillStyle = '#3a1a20';
-        g.fillRect(-9, -9, 18, 18);
-        g.fillStyle = '#7a3428';
-        g.fillRect(-7, -9, 12, 14);
-        g.fillStyle = '#ffa040';
-        g.fillRect(-4, -4, 5, 2);
-        g.fillRect(2, 1, 3, 5);
-        g.restore();
-      }
       return;
     }
     const k = clamp((z.age - z.delay) / z.life, 0, 1);
@@ -1203,24 +1228,7 @@ export class WorldView {
         this.put(g, flame('hell', this.time * 12 + z.x, 0.75), z.x, z.y + 1);
         g.globalAlpha = 1;
         return;
-      case 'pillar': {
-        const h = z.h * Math.min(1, k * 4) * (1 - Math.max(0, k - 0.6));
-        for (const [w, c] of [
-          [1, low],
-          [0.66, mid],
-          [0.32, hot],
-        ] as const) {
-          g.fillStyle = c;
-          for (let y = 0; y < h; y += 3) {
-            const sway = Math.sin(y * 0.2 + this.time * 40) * 2;
-            const ww = z.w * w * (1 - (y / h) * 0.55);
-            g.fillRect(Math.round(z.x - ww / 2 + sway), Math.round(z.y - y - 3), Math.round(ww), 3);
-          }
-        }
-        return;
-      }
-      case 'column':
-      case 'bolt': {
+      case 'column': {
         const w = z.w * (1 - k * 0.75);
         g.globalCompositeOperation = 'lighter';
         g.globalAlpha = 1 - k * 0.5;
@@ -1251,27 +1259,6 @@ export class WorldView {
         g.globalAlpha = 1;
         g.globalCompositeOperation = 'source-over';
         return;
-      }
-      default: {
-        // Blasts, quakes and meteor impacts: an opening ring.
-        const cy = z.kind === 'quake' ? z.y - 3 : z.y - z.h / 2;
-        const r = (z.w / 2) * (0.5 + 0.6 * k);
-        g.save();
-        g.translate(z.x, cy);
-        g.scale(1, z.kind === 'quake' ? 0.25 : 1);
-        for (const [m, c, a] of [
-          [1, low, 0.7],
-          [0.75, mid, 0.85],
-          [0.45, hot, 1],
-        ] as const) {
-          g.globalAlpha = a * (1 - k * 0.7);
-          g.fillStyle = c;
-          g.beginPath();
-          g.arc(0, 0, r * m, 0, Math.PI * 2);
-          g.fill();
-        }
-        g.restore();
-        g.globalAlpha = 1;
       }
     }
   }
@@ -1327,9 +1314,25 @@ export class WorldView {
   }
 }
 
+/** Darkens the corners, so the eye stays on the fight. */
+let shadeMap: HTMLCanvasElement | null = null;
+export function vignette(): HTMLCanvasElement {
+  if (shadeMap) return shadeMap;
+  const p = new Pix(320, 180);
+  for (let y = 0; y < p.h; y++)
+    for (let x = 0; x < p.w; x++) {
+      const d = Math.hypot((x / p.w - 0.5) * 1.05, (y / p.h - 0.48) * 1.05);
+      p.set(x, y, 0x0a0608, Math.round(clamp((d - 0.34) * 1.5, 0, 0.62) * 255));
+    }
+  return (shadeMap = p.canvas());
+}
+
+/** Where a meteor starts, seen from where it lands. */
+const METEOR = { x: 110, y: 260 };
+
 const meteorAt = (z: Zone): { x: number; y: number } => {
   const k = clamp(z.age / z.delay, 0, 1);
-  return { x: z.x + (1 - k) * 110, y: z.y - 14 - (1 - k) * 260 };
+  return { x: z.x + (1 - k) * METEOR.x, y: z.y - 14 - (1 - k) * METEOR.y };
 };
 
 const tints = new Map<string, WeakMap<HTMLCanvasElement, HTMLCanvasElement>>();

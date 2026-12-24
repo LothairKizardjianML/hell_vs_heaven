@@ -13,9 +13,15 @@ export function noise(x: number, y: number, period: number, seed: number): numbe
   const y0 = Math.floor(y);
   const fx = smooth(x - x0);
   const fy = smooth(y - y0);
-  const at = (i: number, j: number): number => hash(wrapN(i, period), wrapN(j, period), seed);
-  const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx;
-  const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx;
+  // The two columns and rows of the cell, worked out once: this runs millions of times.
+  const l = wrapN(x0, period);
+  const r = l + 1 === period ? 0 : l + 1;
+  const t = wrapN(y0, period);
+  const u = t + 1 === period ? 0 : t + 1;
+  const p = hash(l, t, seed);
+  const q = hash(l, u, seed);
+  const a = p + (hash(r, t, seed) - p) * fx;
+  const b = q + (hash(r, u, seed) - q) * fx;
   return a + (b - a) * fy;
 }
 

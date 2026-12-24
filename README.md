@@ -64,8 +64,10 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 - **Physics is custom** (`src/sim/body.ts`). Coyote time, one-way platforms, ledge grabs, hit pause
   and percentage knockback are rules, not forces, and a rigid-body engine would have to be fought
   for each of them.
-- **All assets are made in code.** Sprites, terrain, skies, icons, font and logo are drawn by
-  `src/art/`. Music and sound effects are synthesized by `src/audio/`. There are no asset files.
+- **All assets are made in code.** Sprites, terrain, skies, icons and lettering are drawn by
+  `src/art/`. Music and sound effects are synthesized by `src/audio/`. Hit, magic and fire effects
+  come from [pixelfx](https://github.com/patch-gg/pixelfx) (MIT), kept in `src/vendor/pixelfx`.
+  There are no asset files. The look is described in [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
 - **The simulation never touches the screen.** `src/sim/` runs at a fixed 60 steps per second from
   seeded random numbers, so tests can play whole matches without a browser.
 

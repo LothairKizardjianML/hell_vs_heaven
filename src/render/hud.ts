@@ -55,10 +55,10 @@ export function drawRunHud(
   const x = v.x + (split && player === 1 ? 42 : 8);
   const k = clamp(f.hp / f.stats.maxHp, 0, 1);
   const hurt = k < 0.3 && Math.sin(time * 10) > 0;
-  bar(g, x, 9, 112, 8, k, hurt ? 0xffffff : 0xf0384a);
+  bar(g, x, 9, 112, 8, k, hurt ? 0xffffff : 0xb8302c);
   text(g, `${Math.max(0, Math.ceil(f.hp))}/${f.stats.maxHp}`, x + 56, 10, { align: 'center' });
-  bar(g, x, 20, 112, 3, b.xp / xpNeeded(b.level), 0x50c8ff);
-  text(g, `Lv ${b.level}`, x, 27, { color: 0xa8e4ff });
+  bar(g, x, 20, 112, 3, b.xp / xpNeeded(b.level), 0x7ca0b8);
+  text(g, `Lv ${b.level}`, x, 27, { color: 0xb8ccd4 });
   drawIcon(g, b.faction === 'hell' ? 'coins' : 'halocoin', x + 32, 22);
   text(g, `${b.coins}`, x + 51, 27, { color: 0xffe9a0 });
   relicRow(g, b, x - 2, 39, 8);
@@ -71,7 +71,7 @@ export function drawRunHud(
 
   const right = v.x + v.w - (split && player === 0 ? 42 : 8);
   text(g, `Room ${s.room}`, right, 9, { align: 'right', color: fac.pale });
-  text(g, ROOM_LABELS[s.type], right, 20, { align: 'right', color: 0xb8acc8 });
+  text(g, ROOM_LABELS[s.type], right, 20, { align: 'right', color: 0xb4a88c });
 
   const boss = s.world.enemies.find((e) => e.kind === 'boss');
   if (boss) {
@@ -150,7 +150,7 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
     panel(g, x - 62, y - 124, 124, 58, RARITY_COLORS[d.rarity], true);
     text(g, d.title, x, y - 118, { align: 'center' });
     text(g, d.tag, x, y - 107, { align: 'center', color: 0xffd890 });
-    paragraph(g, d.text, x, y - 96, 114, { align: 'center', color: 0xc4b8d0 });
+    paragraph(g, d.text, x, y - 96, 114, { align: 'center', color: 0xc4b8a0 });
   }
 }
 
@@ -167,7 +167,7 @@ function drawTwist(g: G, s: RunSession, v: View, time: number): void {
     ? 'Caught!'
     : s.outcome || (thief ? `${t.text}: ${Math.ceil(thief.thief / 60)}` : t.text);
   const alpha = thief && thief.thief < 300 ? 0.6 + 0.4 * Math.sin(time * 12) : 0.85;
-  text(g, line, x, 65, { align: 'center', color: 0xe8dcf4, alpha });
+  text(g, line, x, 65, { align: 'center', color: 0xe8dcc4, alpha });
 }
 
 function arrow(g: G, s: RunSession, v: View, wv: WorldView, time: number): void {
@@ -222,7 +222,7 @@ export function drawArenaHud(
     const jolt = f.flash > 0 ? (m.world.frame % 2 ? 2 : -2) : 0;
     text(g, f.stocks > 0 ? `${p}%` : 'Out', x + 46 + jolt, y + 16, { scale: 2, color });
     for (let n = 0; n < f.stocks; n++) {
-      rect(g, x + 46 + n * 11, y + 35, 8, 7, 0x120a18);
+      rect(g, x + 46 + n * 11, y + 35, 8, 7, 0x0c0908);
       rect(g, x + 47 + n * 11, y + 36, 6, 5, fac.color);
       rect(g, x + 47 + n * 11, y + 36, 6, 1, 0xffffff, 0.6);
     }

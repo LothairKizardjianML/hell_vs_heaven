@@ -57,14 +57,14 @@ export class VersusScene implements Scene {
     const { time } = this.game;
     const stage = STAGES[this.stage];
     drawBackdrop(g, stage.theme, 64, 0, 0, SCREEN_W, SCREEN_H, time);
-    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0610, 0.45);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0808, 0.45);
     for (const i of [0, 1] as const) this.side(g, i, time);
     const pop = 1 + Math.max(0, 1 - this.t / 14) * 3;
     text(g, 'VS', 320, 128 - 14 * pop, {
       align: 'center',
       scale: 5 * pop,
       color: 0xffffff,
-      edge: 0x5a1030,
+      edge: 0x3a1412,
     });
 
     const { series } = this.config;
@@ -76,7 +76,7 @@ export class VersusScene implements Scene {
     });
 
     panel(g, 210, 288, 220, 34, 0xb8a8d0, true);
-    text(g, 'Stage', 320, 293, { align: 'center', color: 0xb8acc8 });
+    text(g, 'Stage', 320, 293, { align: 'center', color: 0xb4a88c });
     text(g, `←  ${stage.name}  →`, 320, 306, { align: 'center', color: 0xffe9a0 });
     const key = this.config.solo ? this.game.input.okLabel() : this.game.input.label(0, 'Attack');
     if (this.t > 50)
@@ -106,9 +106,9 @@ export class VersusScene implements Scene {
     text(g, f.name, tx, 38, { scale: 2, color: f.color });
     const mastery = Object.values(b.mastery).reduce((a, n) => a + n, 0);
     text(g, `Level ${b.level}${mastery ? `, mastery ${mastery}` : ''}`, tx, 60, {
-      color: 0xa8e4ff,
+      color: 0xb8ccd4,
     });
-    text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { color: 0xc4b8d0 });
+    text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { color: 0xc4b8a0 });
 
     const y = 122;
     g.drawImage(weaponArt(b.weapon.cls, b.faction, b.weapon.rarity), x + 12, y - 5, 24, 24);
@@ -124,7 +124,7 @@ export class VersusScene implements Scene {
       const px = x + 12 + (k % 6) * 40;
       const py = y + 72 + Math.floor(k / 6) * 21;
       drawIcon(g, id, px, py);
-      text(g, `${n}`, px + 20, py + 6, { color: n >= PASSIVES[id].max ? 0xffe070 : 0xd8cce4 });
+      text(g, `${n}`, px + 20, py + 6, { color: n >= PASSIVES[id].max ? 0xffe070 : 0xd4c8ac });
     });
     b.relics.slice(0, 12).forEach((r, k) => drawIcon(g, r, x + 12 + k * 19, y + 128));
   }

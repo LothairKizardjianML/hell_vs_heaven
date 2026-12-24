@@ -172,7 +172,7 @@ export class RunScene implements Scene {
 
     if (this.over > 0) {
       const k = Math.min(1, this.over / 20);
-      rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x08040c, 0.66 * k);
+      rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.66 * k);
       text(g, "Time's up!", 320, 140, { align: 'center', scale: 6, color: 0xffe0a0, alpha: k });
       text(g, 'The gates of Purgatory open', 320, 200, {
         align: 'center',
