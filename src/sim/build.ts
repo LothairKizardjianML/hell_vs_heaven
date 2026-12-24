@@ -101,7 +101,7 @@ export const oathsOf = (b: Build): OathId[] =>
 
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.08;
-const HELL_ARENA_DAMAGE = 1.1;
+const HELL_ARENA_DAMAGE = 1.125;
 /** Gives the Glass Idol back some of what the arena takes, so the risk stays worth it. */
 const GLASS_ARENA_DAMAGE = 1.06;
 

@@ -24,8 +24,6 @@ interface Skill {
   heavy: number;
   /** Chance to go after a lost soul. */
   greed: number;
-  /** Extra attack chance as Heaven, whose air moves a slow player hardly uses. */
-  zeal: number;
 }
 
 const LEVELS: Record<Difficulty, Skill> = {
@@ -37,7 +35,6 @@ const LEVELS: Record<Difficulty, Skill> = {
     chase: 0,
     heavy: 0.2,
     greed: 0.5,
-    zeal: 0.04,
   },
   normal: {
     react: 12,
@@ -47,7 +44,6 @@ const LEVELS: Record<Difficulty, Skill> = {
     chase: 0.25,
     heavy: 0.3,
     greed: 0.75,
-    zeal: 0,
   },
   hard: {
     react: 6,
@@ -57,7 +53,6 @@ const LEVELS: Record<Difficulty, Skill> = {
     chase: 0.6,
     heavy: 0.36,
     greed: 0.95,
-    zeal: 0,
   },
 };
 
@@ -290,7 +285,7 @@ export class CpuBrain {
       return;
     }
     if (dist < reach && Math.abs(dy) < 34) {
-      if (!rng.chance(this.eagerness(me))) {
+      if (!rng.chance(this.skill.attack)) {
         this.hold = rng.chance(0.5) ? away : 0;
         return;
       }
@@ -378,16 +373,12 @@ export class CpuBrain {
         aegis: false,
         sanctuary: me.percent > 40 && me.grounded,
       }[s.id];
-      if (good && this.rng.chance(0.5 * this.eagerness(me) + 0.1)) {
+      if (good && this.rng.chance(0.5 * this.skill.attack + 0.1)) {
         this.tap = (i === 0 ? B.Skill1 : B.Skill2) | (s.id === 'ascend' ? 0 : toward);
         return true;
       }
     }
     return false;
-  }
-
-  private eagerness(me: Fighter): number {
-    return this.skill.attack + (me.faction === 'heaven' ? this.skill.zeal : 0);
   }
 
   /** Whether walking on in a direction stays over the stage. */
