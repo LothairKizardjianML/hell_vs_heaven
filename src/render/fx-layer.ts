@@ -39,6 +39,12 @@ export interface FxSpec {
   grow?: number;
 }
 
+/** What an effect looked like when it was last worked out. */
+interface Pic {
+  color: HTMLCanvasElement;
+  light: HTMLCanvasElement;
+}
+
 interface Live {
   id: EffectId;
   fx: Fx;
@@ -46,12 +52,23 @@ interface Live {
   grow: number;
   /** For loops that belong to something: the step they were last asked for. */
   seen: number;
+  /** The step its pictures date from. Negative while it has none. */
+  drawn: number;
+  /** Where its position lies in the pictures. */
+  ox: number;
+  oy: number;
+  back: Pic | null;
+  front: Pic | null;
 }
 
 const MAX = 36;
 const W = 900;
 const H = 620;
 const STEP = 1 / 60;
+/** Steps between two pictures of one effect: working one out can take a third of a frame. */
+const EVERY = 2;
+/** Milliseconds of a frame to spend on that. Effects still waiting keep their last picture. */
+const BUDGET = 4;
 
 /** Nobody stands inside these effects, so the ones that trace a body get an empty one. */
 const NOBODY = {
@@ -65,11 +82,10 @@ const NOBODY = {
   chest: [0, -26],
 };
 
-/** One pair of pixel buffers serves every view. Only the part in use is cleared and copied. */
+/** One pair of pixel buffers serves every effect. Only the part in use is cleared and copied. */
 interface Surface {
   frame: Frame;
   images: [ImageData, ImageData];
-  canvases: [HTMLCanvasElement, HTMLCanvasElement];
 }
 let surface: Surface | null = null;
 
@@ -78,7 +94,6 @@ function shared(): Surface {
   const images: [ImageData, ImageData] = [new ImageData(W, H), new ImageData(W, H)];
   surface = {
     images,
-    canvases: [makeCanvas(W, H), makeCanvas(W, H)],
     frame: {
       w: W,
       h: H,
@@ -91,11 +106,46 @@ function shared(): Surface {
   return surface;
 }
 
-interface Loop {
-  color: HTMLCanvasElement;
-  light: HTMLCanvasElement;
+/** Pictures of effects that are over, by size, ready to be used again. */
+const spare = new Map<string, Pic[]>();
+
+function takePic(w: number, h: number): Pic {
+  return spare.get(`${w}x${h}`)?.pop() ?? { color: makeCanvas(w, h), light: makeCanvas(w, h) };
 }
-const loops = new Map<string, Loop>();
+
+function givePic(p: Pic | null): void {
+  if (!p) return;
+  const key = `${p.color.width}x${p.color.height}`;
+  const pile = spare.get(key);
+  if (!pile) spare.set(key, [p]);
+  else if (pile.length < 6) pile.push(p);
+}
+
+function release(l: Live): void {
+  givePic(l.back);
+  givePic(l.front);
+  l.back = l.front = null;
+}
+
+/** Works out one layer of an effect, with (x, y) at the top left. */
+function paint(fx: Fx, layer: 'back' | 'front', old: Pic | null, box: number[]): Pic {
+  const [x, y, w, h] = box;
+  let pic = old;
+  if (!pic || pic.color.width !== w || pic.color.height !== h) {
+    givePic(pic);
+    pic = takePic(w, h);
+  }
+  const { frame, images } = shared();
+  Object.assign(frame, { ox: x, oy: y, h });
+  frame.color.fill(0, 0, W * h);
+  frame.light.fill(0, 0, W * h);
+  fx.draw(frame, layer);
+  pic.color.getContext('2d')!.putImageData(images[0], 0, 0, 0, 0, w, h);
+  pic.light.getContext('2d')!.putImageData(images[1], 0, 0, 0, 0, w, h);
+  return pic;
+}
+
+const loops = new Map<string, Pic>();
 const LOOP_FPS = 12;
 
 /** Draws a loop that belongs to the scenery. Its frames are made once, on first use. */
@@ -142,6 +192,8 @@ export function drawLoop(
 export class FxLayer {
   private live: Live[] = [];
   private readonly held = new Map<string, Live>();
+  /** The effects in sight. */
+  private shown: Live[] = [];
   private clock = 0;
   private seed = 1;
 
@@ -161,13 +213,15 @@ export class FxLayer {
     if (ramp) options.palette = RAMP[ramp];
     const fx = createFx(EFFECTS[id], options);
     for (let t = 0; t < skip; t += STEP) fx.update(STEP);
-    return { id, fx, end: skip + last, grow, seen: this.clock };
+    const end = skip + last;
+    const none = { drawn: -1, ox: 0, oy: 0, back: null, front: null };
+    return { id, fx, end, grow, seen: this.clock, ...none };
   }
 
   /** Plays an effect once. */
   play(id: EffectId, x: number, y: number, spec: FxSpec = {}): void {
     this.live.push(this.make(id, x, y, spec));
-    if (this.live.length > MAX) this.live.shift();
+    if (this.live.length > MAX) release(this.live.shift()!);
   }
 
   /** Keeps a loop on something. Call it every step; the loop fades once the calls stop. */
@@ -193,62 +247,62 @@ export class FxLayer {
       l.fx.update(STEP);
       if (l.fx.t > l.end) l.fx.stop();
     }
-    this.live = this.live.filter((l) => !l.fx.done());
+    this.live = this.live.filter((l) => {
+      const over = l.fx.done();
+      if (over) release(l);
+      return !over;
+    });
   }
 
-  /** Draws what lies in a part of the world, given in world pixels. */
-  draw(
-    g: CanvasRenderingContext2D,
-    layer: 'back' | 'front',
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-  ): void {
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    const shown: Fx[] = [];
+  /**
+   * Brings the pictures up to date of what lies in a part of the world, given in world pixels.
+   * Call it once a frame, before drawing.
+   */
+  prepare(x: number, y: number, w: number, h: number): void {
+    this.shown = [];
+    const due: { l: Live; box: number[] }[] = [];
     for (const list of [this.live, this.held.values()])
-      for (const { id, fx, grow } of list) {
-        const { meta, drawBack } = EFFECTS[id];
-        if (layer === 'back' && !drawBack) continue;
-        const { x: ex = 0, y: ey = 0, angle = 0 } = fx.options;
+      for (const l of list) {
+        const { meta } = EFFECTS[l.id];
+        const { x: ex = 0, y: ey = 0, angle = 0 } = l.fx.options;
         const [ox, oy] = meta.origin;
         const pad = 12;
-        const side = Math.max(ox, meta.size[0] - ox) * grow + pad;
-        let up = oy * grow + pad;
-        let down = (meta.size[1] - oy) * grow + pad;
-        if (angle) up = down = Math.max(side, up, down);
-        const reach = angle ? up : side;
-        if (ex + reach < x || ex - reach > x + w || ey + down < y || ey - up > y + h) continue;
-        shown.push(fx);
-        x0 = Math.min(x0, ex - reach);
-        x1 = Math.max(x1, ex + reach);
-        y0 = Math.min(y0, ey - up);
-        y1 = Math.max(y1, ey + down);
+        let side = Math.max(ox, meta.size[0] - ox) * l.grow + pad;
+        let up = oy * l.grow + pad;
+        let down = (meta.size[1] - oy) * l.grow + pad;
+        if (angle) side = up = down = Math.max(side, up, down);
+        if (ex + side < x || ex - side > x + w || ey + down < y || ey - up > y + h) continue;
+        this.shown.push(l);
+        if (l.drawn >= 0 && this.clock - l.drawn < EVERY) continue;
+        side = Math.ceil(side);
+        up = Math.ceil(up);
+        const box = [ex - side, ey - up, Math.min(W, side * 2), Math.min(H, up + Math.ceil(down))];
+        due.push({ l, box });
       }
-    if (!shown.length) return;
-    x0 = Math.floor(Math.max(x0, x));
-    y0 = Math.floor(Math.max(y0, y));
-    const pw = Math.min(W, Math.ceil(Math.min(x1, x + w)) - x0);
-    const ph = Math.min(H, Math.ceil(Math.min(y1, y + h)) - y0);
-    if (pw <= 0 || ph <= 0) return;
+    // New ones first, then whichever has waited longest.
+    due.sort((a, b) => a.l.drawn - b.l.drawn);
+    const end = performance.now() + BUDGET;
+    for (const { l, box } of due) {
+      const { x: ex = 0, y: ey = 0 } = l.fx.options;
+      if (EFFECTS[l.id].drawBack) l.back = paint(l.fx, 'back', l.back, box);
+      l.front = paint(l.fx, 'front', l.front, box);
+      l.ox = ex - box[0];
+      l.oy = ey - box[1];
+      l.drawn = this.clock;
+      if (performance.now() > end) break;
+    }
+  }
 
-    const { frame, images, canvases } = shared();
-    frame.ox = x0;
-    frame.oy = y0;
-    frame.h = ph;
-    frame.color.fill(0, 0, W * ph);
-    frame.light.fill(0, 0, W * ph);
-    for (const fx of shown) fx.draw(frame, layer);
-    canvases.forEach((el, i) => {
-      el.getContext('2d')!.putImageData(images[i], 0, 0, 0, 0, pw, ph);
+  draw(g: CanvasRenderingContext2D, layer: 'back' | 'front'): void {
+    for (const part of ['color', 'light'] as const) {
       // Screen, not plain addition: a bright sky would swallow the shapes.
-      g.globalCompositeOperation = i ? 'screen' : 'source-over';
-      g.drawImage(el, 0, 0, pw, ph, x0, y0, pw, ph);
-    });
+      g.globalCompositeOperation = part === 'light' ? 'screen' : 'source-over';
+      for (const l of this.shown) {
+        const pic = l[layer];
+        const { x = 0, y = 0 } = l.fx.options;
+        if (pic) g.drawImage(pic[part], x - l.ox, y - l.oy);
+      }
+    }
     g.globalCompositeOperation = 'source-over';
   }
 }

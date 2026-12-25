@@ -44,6 +44,9 @@ const GRUDGE = [0xffffff, 0xffd050, 0xff5030];
 const WOOD = [0xb08858, 0x7c5a3a, 0x4a3626];
 const BLOOD = [0xff5060, 0xc01830, 0xffb0a0];
 
+/** Milliseconds of a frame to spend on painting a new room. */
+const ROOM_MS = 5;
+
 interface Ghost {
   s: Sprite;
   x: number;
@@ -100,6 +103,8 @@ export class WorldView {
   private shake = 0;
   private time = 0;
   private flashes: { color: string; k: number }[] = [];
+  /** Darkness over a room of the hunt until the part in sight is painted, then lifting. */
+  private curtain: number;
   /** A cone of light where someone was knocked out. */
   private kos: { x: number; y: number; dx: number; dy: number; age: number; color: number }[] = [];
 
@@ -116,6 +121,7 @@ export class WorldView {
     this.side = theme === 'heaven' ? 'heaven' : 'hell';
     // Light adds up quickly on Heaven's bright sky.
     this.fx = new FxLayer(theme === 'heaven' ? 0.45 : 0.85);
+    this.curtain = world.mode === 'run' ? 1 : 0;
   }
 
   private body(id: number): Body2 {
@@ -906,6 +912,13 @@ export class WorldView {
 
   draw(g: CanvasRenderingContext2D, view: View, props?: Props): void {
     const { cam, world, terrain } = this;
+    // Painting it at once would stop the game, which the other player would notice.
+    const ms = this.curtain === 1 ? ROOM_MS : Infinity;
+    if (!terrain.reach(cam.x - 4, cam.x + view.w / cam.zoom + 4, ms)) {
+      g.fillStyle = '#000';
+      g.fillRect(view.x, view.y, view.w, view.h);
+      return;
+    }
     const { rng } = this.parts;
     const sx = this.shake ? (rng.next() - 0.5) * this.shake : 0;
     const sy = this.shake ? (rng.next() - 0.5) * this.shake : 0;
@@ -923,14 +936,14 @@ export class WorldView {
     g.translate(-cam.x + sx, -cam.y + sy);
 
     this.lights(g, 0.55);
-    terrain.reach(cam.x - 4, cam.x + view.w / cam.zoom + 4);
     g.drawImage(terrain.img, 0, 0, world.map.pxW, world.map.pxH);
     for (const l of terrain.lights)
       if (l.flame) drawLoop(g, 'brazier', this.time + l.x * 0.13, l.x, l.y + 30, 0.7);
     for (const p of world.planks) this.plank(g, p);
     if (props) this.props(g, props);
     const seen = [cam.x - 8, cam.y - 8, view.w / cam.zoom + 16, view.h / cam.zoom + 16] as const;
-    this.fx.draw(g, 'back', ...seen);
+    this.fx.prepare(...seen);
+    this.fx.draw(g, 'back');
     for (const z of world.zones)
       if (z.kind === 'sanctuary' || z.kind === 'fire' || z.age <= z.delay) this.zone(g, z);
     for (const p of world.pickups)
@@ -953,7 +966,7 @@ export class WorldView {
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
     for (const p of terrain.pools) drawPool(g, p.x, p.y, p.w, p.side, this.time);
-    this.fx.draw(g, 'front', ...seen);
+    this.fx.draw(g, 'front');
     this.parts.draw(g);
     this.lights(g, 0.5);
     for (const k of this.kos) this.koBeam(g, k);
@@ -977,6 +990,13 @@ export class WorldView {
     for (const f of this.flashes) {
       g.globalAlpha = f.k;
       g.fillStyle = f.color;
+      g.fillRect(view.x, view.y, view.w, view.h);
+      g.globalAlpha = 1;
+    }
+    if (this.curtain > 0) {
+      this.curtain = Math.max(0, this.curtain - 0.1);
+      g.globalAlpha = this.curtain;
+      g.fillStyle = '#000';
       g.fillRect(view.x, view.y, view.w, view.h);
       g.globalAlpha = 1;
     }

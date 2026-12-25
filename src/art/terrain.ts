@@ -28,8 +28,11 @@ export interface Terrain {
   img: HTMLCanvasElement;
   lights: Light[];
   pools: Pool[];
-  /** Draws what lies between two places, given in units, if it is not there yet. */
-  reach(x0: number, x1: number): void;
+  /**
+   * Draws what lies between two places, given in units, if it is not there yet. Stops after `ms`
+   * milliseconds. Returns whether all of it is there.
+   */
+  reach(x0: number, x1: number, ms?: number): boolean;
   /** Draws one more strip, next to those that were asked for. Returns false once all is done. */
   more(): boolean;
 }
@@ -330,12 +333,17 @@ export function drawTerrain(map: TileMap, theme: Theme, seed: number): Terrain {
     img,
     lights,
     pools,
-    reach(x0, x1) {
-      if (left === 0) return;
+    reach(x0, x1, ms = Infinity) {
+      if (left === 0) return true;
       const a = Math.max(0, Math.floor(x0 / wide));
       const b = Math.min(count - 1, Math.floor(x1 / wide));
-      for (let i = a; i <= b; i++) strip(i);
       near = Math.round((a + b) / 2);
+      const end = performance.now() + ms;
+      for (let i = a; i <= b; i++) {
+        if (!done[i] && performance.now() > end) return false;
+        strip(i);
+      }
+      return true;
     },
     more() {
       let best = -1;
