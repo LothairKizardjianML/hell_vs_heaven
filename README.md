@@ -21,14 +21,16 @@ Then open the address it prints (http://localhost:5173).
 ## How a match goes
 
 1. **Choose a length and a side.** Best of 3, 5 or 7 rounds. For a quicker match, hunts after the first
-   round can last three minutes instead of five. The sides share no weapon and no skill.
+   round can last three minutes instead of five. The sides share no weapon and no spell.
    **Hell** burns: fire piles up on a foe, and a heavy weapon hit makes it all erupt. It hits harder,
-   heals on kills, and its Up + Heavy in the air climbs once per jump. **Heaven** judges: skills leave
+   heals on kills, and its Up + Heavy in the air climbs once per jump. **Heaven** judges: spells leave
    marks, and the third brings down a smite and veils whoever placed it. When a marked monster
    falls, its marks fly on to the next one. It gets one more air jump
    and can glide. Both players may pick the same side.
-2. **Phase 1, five minutes, alone.** Clear rooms, level up, and choose between doors that promise
-   skills, blessings, weapons, relics, a shop or a rest. Some rooms hold a surprise: an
+2. **Phase 1, five minutes, alone.** Each side hunts in the other's land: the damned climb through
+   Heaven, and the ascended go down into Hell. Clear rooms, level up, and choose between doors that
+   say above them what lies behind: a new spell, more power for those you have, a weapon, a relic,
+   gold, a shop or a rest. Some rooms hold a surprise: an
    ambush, cursed gold, a thief to catch, or a knight of the other side who comes to duel you. Elites
    carry one of eight traits, such as armour that only heavy hits break; later on they lead ordinary
    packs too, and may have two. The last two of a pack come looking for you. Foes slain in a row make a
@@ -37,11 +39,8 @@ Then open the address it prints (http://localhost:5173).
    Heavy hits throw monsters: a thrown one knocks over
    whoever it meets and breaks against walls. Each side has a foe of its own: the **Grave Maw** digs its way under
    your feet, and the **Veiled Mourner** brings back the fallen unless a blow breaks its prayer. Every
-   fifth room is a boss. There are four, two from each side, and you meet them all before one comes back. Blessings
-   are more than numbers: swift legs make blows struck at a run hit harder, and extra wings beat down on
-   whoever is below. Two blessings that belong together swear an **oath**, a power of
-   its own. Cards say which oath they lead to. Falling costs time, and half your coins stay where
-   you fell until you go back for them.
+   fifth room is a boss. Falling costs time, and half your coins stay where you fell until you go back
+   for them.
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
    percentage means you fly further, and leaving the screen costs a life. Three lives each, and
    four in a round that settles the whole match. After four minutes, damage rises for everyone.
@@ -50,16 +49,27 @@ Then open the address it prints (http://localhost:5173).
    the other rises, and wounds weigh. In the Belfry, whoever strikes the bell throws their foe back a
    moment later, unless the foe blocks or gets away.
    Now and then a lost soul drifts by. Whoever lands the last blow claims it, which heals a little
-   and makes skills return three times faster for a few seconds.
+   and makes spells return three times faster for a few seconds.
 4. **Next round.** Phase 1 starts again with the characters as they are, against foes that match
    their level. The loser gets coins, and a free power-up when three levels or two rounds behind. They
-   also name one of three **decrees**, a rule that binds both fighters in the next duel: skills that
+   also name one of three **decrees**, a rule that binds both fighters in the next duel: spells that
    return twice as fast, lives that start at 50% damage, stars that fall on the stage, and so on.
    Everyone knows it before the hunt, so there is time to build for it. From this round on, every boss
    slain is a **trophy**: it makes its owner tougher in the next duel, and only there, so each hunt
    counts however strong both characters have become.
    Bosses are tougher now, and each has one of the traits of elites. The third of a hunt is a pair, one
    from each side: they strike in turn, and when one falls, the other rages.
+
+**Bosses.** There are ten, five from each side, met in an order that changes with every match. Each has
+moves that no other has, a voice, and music of its own.
+
+| Hell                           |                                                      | Heaven                       |                                                   |
+| ------------------------------ | ---------------------------------------------------- | ---------------------------- | ------------------------------------------------- |
+| Moloch, the Gatekeeper         | Weight and iron, and a gate of fire that shuts       | Justicar, the First Blade    | Waits behind his blade for whoever strikes it     |
+| Vexa, the Ash Widow            | Never where she was                                  | Seraphine, the Last Choir    | Fills the room with song, except for one place    |
+| Cerberus, the Threefold Hunger | Breathes from two heads; watch the one that is still | Galgaliel, the Thousand Eyes | Turns its gaze around the room; look away in time |
+| Malgrith, the Perched Stone    | A gargoyle to crack before it bursts                 | Agnath, the Seven-Horned     | A holy beast that runs until a wall stops it      |
+| Vharok, the Buried Flame       | A dragon; under his chin he cannot see you           | Raguel, the Sealed Helm      | An archangel in armour with nobody inside         |
 
 **Weapons.** Each side has four, and each weapon does something no other does.
 
@@ -70,6 +80,18 @@ Then open the address it prints (http://localhost:5173).
 | Skullmaul    | Big swings send fire along the ground | Vigil Censer | Swings all around, leaves searing smoke |
 | Ripper Claws | Every hit in a row is stronger        | Choir Bow    | Looses arrows that mark                 |
 
+Each has fifteen blows of its own, on the ground and in the air, and three **strings**: chains of blows
+that keep a foe in the air when every one of them lands. The pause menu writes them out for the weapon
+in your hand, and training teaches them one by one.
+
+**Spells.** Each side has thirteen, laid out in a ring, and you carry three. Level-ups, doors marked
+_New spell_ and altars offer them. A spell never gives plain numbers: speed, health and damage come from
+weapons and relics, which only foes and shops hand out. A spell at its last rank **fuses** with
+either of its neighbours in the ring, once that one is ripe too: Molten Skull and Hellhound become the
+Howler, Judgment and Morning Ray become High Noon. There are twenty-six fused spells. One that has
+nothing left to learn takes up to three **rites**, which change how it is cast: it may be said twice,
+kept for later, or paid for in blood.
+
 **Rarity.** Weapons and relics are common, rare, epic or legendary, and better ones turn up deeper in.
 A weapon gains damage and one more trait with each step.
 
@@ -77,14 +99,10 @@ A weapon gains damage and one more trait with each step.
 nothing until you put them on. A new weapon goes there too if the one in your hand is rarer. When there
 is no room left, something has to be sold.
 
-**Evolution.** A skill at level 5 has more to give. Its next card offers two ways to evolve, and you take
-one: the Meteor Fall becomes a rain of seven, or a single Doomstar; the Halo Throw circles you, or grinds
-through a foe. There are 24 evolutions. Swapping the skill for another loses its evolution.
-
-**Fusion.** Some things belong together. Put a certain relic into a weapon, or two relics into each
+**Forging.** Some things belong together too. Put a certain relic into a weapon, or two relics into each
 other, and they become an **ultimate** item, which cannot be found any other way. It does what both
 parts did, in one slot. A forged weapon also awakens to a power of its own: the scythe throws its
-ghost, the lance calls lightning, the bow looses three arrows at once. There are fourteen fusions, and
+ghost, the lance calls lightning, the bow looses three arrows at once. There are fourteen of them, and
 cards say what each find could become.
 The first one costs 150 souls or halos, and each ultimate item you own adds 200, so that is about one
 a hunt. The computer pays the same.
@@ -103,21 +121,21 @@ and sends shots back. You can jump or dash straight out of it. Soul Chain goes t
 
 New to it? **Training** on the title screen teaches the moves one at a time against a dummy, with your
 own button names, and lets you skip any lesson. The **Proving ground** lets you try any weapon, forged
-ones included, any skill in any evolution and any decree, against a dummy or the computer, for as long
+ones included, any spell, fused or not, and any decree, against a dummy or the computer, for as long
 as you like. The bag button brings the board back up.
 
 ## Controls
 
-| Action                 | Player 1   | Player 2 | Gamepad |
-| ---------------------- | ---------- | -------- | ------- |
-| Move, use doors, drop  | W A S D    | Arrows   | Stick   |
-| Jump                   | Space      | M        | A       |
-| Attack                 | F          | K        | X       |
-| Heavy (hold to charge) | G          | L        | Y       |
-| Block (hold)           | E          | U        | LT, RT  |
-| Dash, dodge            | Left Shift | J        | B       |
-| Skills                 | R, T       | I, O     | Bumpers |
-| Bag, board             | Q          | P        | View    |
+| Action                 | Player 1   | Player 2 | Gamepad    |
+| ---------------------- | ---------- | -------- | ---------- |
+| Move, use doors, drop  | W A S D    | Arrows   | Stick      |
+| Jump                   | Space      | M        | A          |
+| Attack                 | F          | K        | X          |
+| Heavy (hold to charge) | G          | L        | Y          |
+| Block (hold)           | E          | U        | LT         |
+| Dash, dodge            | Left Shift | J        | B          |
+| Spells                 | R, T, Y    | I, O, P  | LB, RB, RT |
+| Bag, board             | Q          | [        | View       |
 
 Keys go by position, so an AZERTY keyboard uses Z Q S D, and A for the bag. Everything can be changed under Controls.
 Escape or Start pauses. Attacks change with the direction you hold. On a controller the d-pad also
@@ -139,7 +157,7 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 
 | Folder         | Holds                                                 |
 | -------------- | ----------------------------------------------------- |
-| `src/content/` | Weapons, skills, upgrades, enemies, rooms, stages     |
+| `src/content/` | Weapons, spells, foes, bosses, rooms, stages          |
 | `src/sim/`     | Physics, combat, enemies, both phases, computer rival |
 | `src/art/`     | Everything drawn                                      |
 | `src/audio/`   | Everything heard                                      |
@@ -166,7 +184,7 @@ element or its side. To give it a voice, add one line to a table:
 | Spell, or a fusion of two  | `SPELLS`                    | `src/audio/spells.ts`   |
 | Something a spell leaves   | `THINGS`                    | `src/audio/spells.ts`   |
 | Weapon                     | `ARMS`                      | `src/audio/cues.ts`     |
-| Foe, by what it is made of | `MATTER`                    | `src/audio/cues.ts`     |
+| Foe or boss, by its matter | `MATTER`                    | `src/audio/cues.ts`     |
 | Shot, zone, explosion      | `FLIGHTS`, `HUMS`, `BURSTS` | `src/audio/cues.ts`     |
 | Any other event            | `EVENTS`                    | `src/audio/cues.ts`     |
 | Room or stage              | `PLACES_BY_NAME`            | `src/audio/ambience.ts` |
@@ -178,7 +196,8 @@ does the same for 40 seconds of a piece. Both write WAV files if a folder is nam
 Checks: `npm test`, `npm run lint`, `npm run typecheck`.
 
 `npx vite-node tools/balance.ts` lets computer players fight thousands of rounds and prints how often
-each side, weapon, skill, passive and relic wins. Run it after changing any number in `src/content`.
+each side, weapon, spell and relic wins. Run it after changing any number in `src/content`.
 
 `npx vite-node tools/pace.ts` lets a bot play phase 1 with a player's buttons and prints rooms, levels,
-upgrades, deaths and coins for each round.
+upgrades, deaths and coins for each round. `npx vite-node tools/bosses.ts` does the same for the ten
+bosses: how long each fight lasts, and what it costs.

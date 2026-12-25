@@ -8,8 +8,8 @@ const MOST = RANKS[RANKS.length - 1];
 export const STREAK = { speed: 0.06, xp: 0.08 } as const;
 
 /** Hell: frames without landing a blow before the streak fades, then frames for each kill lost. */
-const HOLD = 90;
-const FADE = 24;
+const HOLD = 150;
+const FADE = 40;
 /** Heaven: kills lost to a wound, and frames before another one can cost more. */
 const WOUND = 2;
 const MERCY = 90;

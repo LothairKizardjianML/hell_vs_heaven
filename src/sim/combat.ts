@@ -48,6 +48,8 @@ const GRUDGE_TIME = 4 * 60;
 const GRUDGE_DAMAGE = 1.5;
 /** Most health one hit can steal in phase 1, or big late damage would heal everything. */
 const LEECH_CAP = 0.01;
+/** Health that Hell takes from each foe it slays in the hunt. */
+const KILL_HEAL = 5;
 /** Overall strength of the damage-to-launch link. Raise it for shorter matches. */
 const GROWTH = 1.2;
 
@@ -666,7 +668,7 @@ function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
   if (by) {
     by.paid = true;
     by.tally.kills++;
-    if (by.faction === 'hell') heal(w, by, 3);
+    if (by.faction === 'hell') heal(w, by, KILL_HEAL);
     else passMarks(w, e, by);
   }
   for (const item of e.carries) dropGear(w, item, e.x, e.y - e.h / 2);
