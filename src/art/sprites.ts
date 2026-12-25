@@ -1,4 +1,11 @@
-import { drawCharger, drawFlyer, drawHopper, type BeastAnim } from './beasts';
+import {
+  drawCharger,
+  drawDigger,
+  drawFlyer,
+  drawHopper,
+  drawMound,
+  type BeastAnim,
+} from './beasts';
 import { heroLook } from './looks';
 import { sprite, type Sprite } from './pixels';
 import { ANIMS, ANIM_FRAMES, PLANTED, type AnimId } from './poses';
@@ -58,6 +65,14 @@ export function hopperFrame(f: Faction, squash: number, t: number): Sprite {
   const i = frame(t, 6);
   return beast(`h${f}${q}${i}`, () => sprite(drawHopper(f, q / 3, i / 6), 24, 35));
 }
+
+export function diggerFrame(anim: BeastAnim, t: number): Sprite {
+  const i = frame(t, 8);
+  return beast(`d${anim}${i}`, () => sprite(drawDigger(anim, i / 8), 32, 66));
+}
+
+export const moundSprite = (wide: number): Sprite =>
+  beast(`m${wide}`, () => sprite(drawMound(wide), 24, 14));
 
 /** Frames to draw ahead of time, a few at each step. */
 let ahead: (() => void)[] = [];

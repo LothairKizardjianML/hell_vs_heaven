@@ -1,17 +1,21 @@
 import { drawBackdrop } from '../art/backdrop';
-import { text } from '../art/font';
+import { paste } from '../art/pixels';
+import { paragraph, text } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
 import { heroFor, preloadHero, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
+import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
-import { SKILLS } from '../content/skills';
 import { STAGES } from '../content/stages';
-import { PASSIVES, type PassiveId } from '../content/upgrades';
+import { OATHS, PASSIVES, RELICS, type PassiveId } from '../content/upgrades';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
+import { MAP_H, MAP_W, drawMap } from '../render/fixtures';
 import { weaponTitle } from '../render/hud';
-import { drawIcon, panel, rect } from '../render/ui';
-import type { Build } from '../sim/build';
+import { DECREE_COLOR, EVOLVED, TROPHY_COLOR, drawIcon, panel, rect } from '../render/ui';
+import { LAST_STOCKS } from '../sim/arena';
+import { oathsOf, skillName, trophyLabel, type Build } from '../sim/build';
+import { OPENINGS } from '../sim/habits';
 import { ArenaScene } from './arena-scene';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import type { RunTally } from '../sim/series';
@@ -75,6 +79,27 @@ export class VersusScene implements Scene {
       color: 0xffe9a0,
     });
 
+    if (series.decider) {
+      const look = { align: 'center', color: 0xff9a6a } as const;
+      text(g, 'Last round:', 320, 56, look);
+      text(g, `${LAST_STOCKS} lives each`, 320, 67, look);
+    }
+
+    if (series.decree) {
+      const { name, text: rule } = DECREES[series.decree];
+      const look = { align: 'center', color: DECREE_COLOR } as const;
+      paragraph(g, `Decree of ${name}`, 320, 176, 88, look);
+      paragraph(g, rule, 320, 202, 88, { align: 'center', color: 0xe0d4bc });
+    }
+
+    const { expected } = series.habits;
+    if (this.config.solo && this.config.difficulty !== 'easy' && expected) {
+      const look = { align: 'center', color: 0xff9a6a } as const;
+      text(g, `It now expects ${OPENINGS[expected]}.`, 532, 294, look);
+      text(g, 'Something else would surprise it.', 532, 306, { align: 'center', color: 0xc4b8a0 });
+    }
+
+    drawMap(g, stage, 320 - MAP_W / 2, 284 - MAP_H);
     panel(g, 210, 288, 220, stage.note ? 46 : 34, 0xb8a8d0, true);
     text(g, 'Stage', 320, 293, { align: 'center', color: 0xb4a88c });
     text(g, `←  ${stage.name}  →`, 320, 306, { align: 'center', color: 0xffe9a0 });
@@ -99,17 +124,26 @@ export class VersusScene implements Scene {
     g.save();
     g.translate(x + (i ? w - 46 : 46), 108);
     g.scale(i ? -2.5 : 2.5, 2.5);
-    g.drawImage(s.img, -s.ox, -s.oy);
+    paste(g, s);
     g.restore();
-    const tx = x + (i ? 12 : 98);
+    // Beside the far edge of the panel, clear of whatever the champion swings.
+    const tx = x + (i ? 12 : w - 12);
+    const align = i ? 'left' : 'right';
     const name = i === 0 ? 'Player 1' : this.config.solo ? 'Computer' : 'Player 2';
-    text(g, name, tx, 26);
-    text(g, f.name, tx, 38, { scale: 2, color: f.color });
+    text(g, name, tx, 26, { align });
+    text(g, f.name, tx, 38, { align, scale: 2, color: f.color });
     const mastery = Object.values(b.mastery).reduce((a, n) => a + n, 0);
     text(g, `Level ${b.level}${mastery ? `, mastery ${mastery}` : ''}`, tx, 60, {
+      align,
       color: 0xb8ccd4,
     });
-    text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { color: 0xc4b8a0 });
+    text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { align, color: 0xc4b8a0 });
+
+    if (b.trophies)
+      text(g, `${trophyLabel(b.trophies)}: tougher`, tx, 84, {
+        align,
+        color: TROPHY_COLOR,
+      });
 
     const y = 122;
     g.drawImage(weaponArt(b.weapon.cls, b.faction, b.weapon.rarity), x + 12, y - 5, 24, 24);
@@ -117,16 +151,24 @@ export class VersusScene implements Scene {
     b.skills.forEach((k, n) => {
       if (!k) return;
       drawIcon(g, k.id as IconId, x + 14, y + 24 + n * 22);
-      text(g, SKILLS[k.id].name, x + 42, y + 29 + n * 22, { color: 0xe0c8ff });
-      text(g, `Lv ${k.level}`, x + w - 12, y + 29 + n * 22, { align: 'right', color: 0xffe070 });
+      text(g, skillName(k), x + 42, y + 29 + n * 22, { color: k.form ? EVOLVED : 0xe0c8ff });
+      const rank = k.form ? 'Evolved' : `Lv ${k.level}`;
+      text(g, rank, x + w - 12, y + 29 + n * 22, { align: 'right', color: 0xffe070 });
     });
     const ranks = Object.entries(b.passives) as [PassiveId, number][];
     ranks.slice(0, 12).forEach(([id, n], k) => {
       const px = x + 12 + (k % 6) * 40;
-      const py = y + 72 + Math.floor(k / 6) * 21;
+      const py = y + 68 + Math.floor(k / 6) * 21;
       drawIcon(g, id, px, py);
       text(g, `${n}`, px + 20, py + 6, { color: n >= PASSIVES[id].max ? 0xffe070 : 0xd4c8ac });
     });
-    b.relics.slice(0, 12).forEach((r, k) => drawIcon(g, r, x + 12 + k * 19, y + 128));
+    const oaths = oathsOf(b).map((id) => OATHS.find((o) => o.id === id)!.name);
+    if (oaths.length)
+      paragraph(g, `Oaths: ${oaths.join(', ')}`, x + 12, y + 108, w - 24, { color: 0xd8b060 });
+    b.relics.forEach((r, k) => {
+      const rx = x + 12 + k * 80;
+      panel(g, rx, y + 128, 22, 22, RARITY_COLORS[RELICS[r].rarity]);
+      drawIcon(g, r, rx + 2, y + 130);
+    });
   }
 }

@@ -99,6 +99,32 @@ const GLYPHS: Record<string, string> = {
   '^': '4AH0000',
   $: '4FKE5U4',
   '²': 'O8GO000',
+  '`': 'G840000',
+  '@': 'EHNLNGE',
+  _: '000000V',
+  '{': 'C88G88C',
+  '}': 'O88488O',
+  '|': 'GGGGGGG',
+  '~': '009M000',
+  // Letters and signs that have a key of their own on keyboards outside America.
+  '§': 'EGEHE1E',
+  '£': '698S88V',
+  µ: '00HHHJTGG',
+  '°': 'CIIC000',
+  é: '24EHVGE',
+  è: '84EHVGE',
+  à: '84E1FHF',
+  ù: '84HHHHF',
+  ò: '84EHHHE',
+  ç: '00EGGGE4C',
+  ü: 'A0HHHHF',
+  ö: 'A0EHHHE',
+  ä: 'A0E1FHF',
+  å: '4AE1FHF',
+  ø: '00EJLPE',
+  æ: '00Q5FKF',
+  ñ: '9MUHHHH',
+  ß: 'CIISHHM',
 };
 
 const SPACE = 3;
@@ -121,6 +147,9 @@ for (const c of Object.keys(GLYPHS)) {
 
 const glyph = (c: string): Glyph =>
   glyphs.get(c) ?? glyphs.get(c.toUpperCase()) ?? glyphs.get('?')!;
+
+/** Whether the typeface has a character, as it stands. */
+export const hasGlyph = (c: string): boolean => glyphs.has(c);
 
 export function measure(text: string): number {
   let w = 0;
@@ -219,6 +248,9 @@ export function text(
   );
   g.globalAlpha = old;
 }
+
+/** Room that a paragraph takes up at its usual size. */
+export const tall = (str: string, width: number): number => wrap(str, width).length * LINE;
 
 export function paragraph(
   g: CanvasRenderingContext2D,

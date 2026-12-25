@@ -1,14 +1,16 @@
 import { ArenaMatch, COUNTDOWN, STOCKS } from './arena';
+import { openBag, stepBag, type BagView } from './bag';
 import { newBuild } from './build';
 import { SHIELD } from './combat';
+import { refreshStats } from './fighter';
+import { forgePrice, describeItem, fusionsOf } from './items';
+import { Puppet, type Act } from './puppet';
 import { spawnSoul } from './soul';
 import type { Fighter, GameEvent } from './entities';
 import type { Faction } from '../content/factions';
+import { FORGED_ARMS } from '../content/forge';
 import { STAGES } from '../content/stages';
 import { B, type ButtonName } from '../core/buttons';
-
-/** What the dummy does during a lesson. */
-type Dummy = 'stand' | 'hop' | 'swing' | 'guard';
 
 interface Moment {
   me: Fighter;
@@ -25,10 +27,13 @@ export interface Lesson {
   text: string;
   /** Times it has to be done. */
   goal: number;
-  dummy: Dummy;
+  /** What the dummy does meanwhile. */
+  dummy: Act;
   only?: Faction;
   /** Whether a lost soul drifts by. */
   soul?: boolean;
+  /** Whether the relic that fits the player's weapon lies in the bag. */
+  gift?: boolean;
   /** Damage the dummy already carries. */
   percent?: number;
   /** Whether it was done this frame. */
@@ -118,6 +123,30 @@ export const LESSONS: readonly Lesson[] = [
     done: (m) => by(m, 'cast', m.me),
   },
   {
+    title: 'Eruption',
+    text: 'Set the dummy on fire with {Skill1}, then hit it with {Heavy}.',
+    goal: 2,
+    dummy: 'stand',
+    only: 'hell',
+    done: (m) => by(m, 'rupture', m.dummy),
+  },
+  {
+    title: 'Three marks',
+    text: 'Skill hits leave marks. Land {Skill1} until the third one smites.',
+    goal: 2,
+    dummy: 'stand',
+    only: 'heaven',
+    done: (m) => m.events.some((e) => e.type === 'explode' && e.tag === 'verdict'),
+  },
+  {
+    title: 'Fuse two items',
+    text: 'Open your bag with {Bag}, move {Down} and fuse with {Attack}.',
+    goal: 1,
+    dummy: 'stand',
+    gift: true,
+    done: (m) => m.memory.fused === 1,
+  },
+  {
     title: 'Claim a soul',
     text: 'In a duel, lost souls drift by. The last hit claims one, and your skills recharge fast.',
     goal: 1,
@@ -157,9 +186,6 @@ export const fillButtons = (textOf: string, label: (b: ButtonName) => string): s
 
 /** Frames between a lesson done and the next one. */
 const PAUSE = 70;
-/** Frames between the swings of the dummy, and of the warning before each. */
-const SWING_EVERY = 110;
-const SWING_WARN = 34;
 /** Neither fighter carries more damage than this, so nobody flies off by accident. */
 const MOST_PERCENT = 35;
 
@@ -171,8 +197,12 @@ export class Training {
   count = 0;
   /** Counts down after a finished lesson. */
   pause = 0;
+  /** The open bag. The fight stands still behind it. */
+  bag: BagView | null = null;
+  /** Name of what was forged here. */
+  made = '';
   private memory: Record<string, number> = {};
-  private beat = 0;
+  private readonly puppet = new Puppet();
   private prev = 0;
 
   constructor(faction: Faction, seed: number) {
@@ -195,11 +225,11 @@ export class Training {
 
   /** True while the dummy is about to swing. */
   get warning(): boolean {
-    return this.behaviour === 'swing' && this.beat > SWING_EVERY - SWING_WARN;
+    return this.behaviour === 'swing' && this.puppet.warning;
   }
 
   /** Once the lessons are over, the dummy fights back a little. */
-  private get behaviour(): Dummy {
+  private get behaviour(): Act {
     return this.lesson?.dummy ?? 'swing';
   }
 
@@ -219,8 +249,9 @@ export class Training {
 
     const pressed = input & ~this.prev;
     this.prev = input;
+    if (this.stepGift(me, pressed)) return false;
     if (this.behaviour === 'guard' && dummy.state === 'shield') dummy.shield += SHIELD.drain;
-    match.step([input, this.dummyInput(me, dummy)]);
+    match.step([input, this.puppet.think(match.world, me, dummy, this.behaviour)]);
 
     if (this.pause > 0) {
       if (--this.pause === 0) this.next();
@@ -239,37 +270,42 @@ export class Training {
     return true;
   }
 
+  /** Hands out the relic to fuse and runs the bag. Returns true while the bag is open. */
+  private stepGift(me: Fighter, pressed: number): boolean {
+    const { build } = me;
+    if (!this.lesson?.gift || this.pause > 0) return false;
+    if (this.bag) {
+      const done = stepBag(this.bag, build, pressed);
+      if (done && typeof done === 'object') {
+        this.memory.fused = 1;
+        refreshStats(me, 'arena');
+        this.match.world.emit('oath', me.x, me.y - 13, { tag: me.faction });
+        this.made = describeItem(done.made).title;
+      }
+      if (done === 'close' || this.memory.fused) {
+        this.bag = null;
+        // The press that closed it must not also do something in the fight.
+        me.input = 0xffff;
+      }
+      return true;
+    }
+    if (this.memory.fused) return false;
+    // Also makes up for a relic that was sold.
+    if (!fusionsOf(build).length) {
+      build.bag = [{ kind: 'relic', id: FORGED_ARMS[build.weapon.cls].relic }];
+      build.coins = forgePrice(build);
+    }
+    if (!(pressed & B.Bag)) return false;
+    this.bag = openBag();
+    return true;
+  }
+
   private next(): void {
     this.index++;
     this.count = 0;
     this.pause = 0;
-    this.beat = 0;
+    this.puppet.reset();
     this.memory = {};
     this.match.world.soul = null;
-  }
-
-  private dummyInput(me: Fighter, dummy: Fighter): number {
-    const { map } = this.match.world;
-    const mid = map.pxW / 2;
-    const go = (x: number): number => (x > dummy.x ? B.Right : B.Left);
-    if (dummy.state === 'ledge') return this.match.world.frame % 20 === 0 ? B.Up : 0;
-    if (!dummy.grounded && Math.abs(dummy.x - mid) > 190)
-      return go(mid) | (dummy.vy > 1 && this.match.world.frame % 12 === 0 ? B.Jump : 0);
-    if (this.behaviour === 'guard') return B.Block;
-    const dx = me.x - dummy.x;
-    if (this.behaviour === 'hop' && dummy.grounded && Math.abs(dummy.x - mid) <= 70)
-      return this.match.world.frame % 70 < 14 ? B.Jump : 0;
-    if (this.behaviour === 'hop' && !dummy.grounded) return dummy.vy < 0 ? B.Jump : 0;
-    if (this.behaviour !== 'swing' || me.state === 'dead') {
-      if (Math.abs(dummy.x - mid) > 70) return go(mid);
-      // A tap turns it to face the player.
-      return Math.sign(dx) !== dummy.facing && Math.abs(dx) > 8 && dummy.grounded ? go(me.x) : 0;
-    }
-    if (Math.abs(dx) > 34 && !this.warning) return go(me.x);
-    if (Math.abs(dx) > 60) return go(me.x);
-    this.beat++;
-    if (this.beat < SWING_EVERY) return 0;
-    this.beat = 0;
-    return B.Attack | go(me.x);
   }
 }

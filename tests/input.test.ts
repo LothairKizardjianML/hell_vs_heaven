@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hasGlyph } from '../src/art/font';
 import { B } from '../src/core/buttons';
 import { DEFAULT_PAD, mergeKeys, resetKeys, settings } from '../src/core/settings';
 import { Input } from '../src/input/input';
@@ -49,6 +50,7 @@ describe('controller', () => {
       [5, B.Skill2],
       [6, B.Block],
       [7, B.Block],
+      [8, B.Bag],
       [12, B.Up],
       [15, B.Right],
     ];
@@ -177,5 +179,32 @@ describe('saved keys', () => {
     expect(one.Attack).toBe('KeyE');
     expect(one.Block).toBe('');
     expect(DEFAULT_PAD.Block).toEqual([6, 7]);
+  });
+});
+
+describe('names of keys', () => {
+  it('are the signs printed on the keyboard, French ones included', async () => {
+    const azerty = new Map([
+      ['KeyQ', 'a'],
+      ['Semicolon', 'm'],
+      ['Quote', 'ù'],
+      ['Backslash', '`'],
+      ['Digit2', 'é'],
+      ['BracketLeft', '¨'],
+    ]);
+    vi.stubGlobal('navigator', {
+      getGamepads: () => pads,
+      keyboard: { getLayoutMap: () => Promise.resolve(azerty) },
+    });
+    const french = new Input(target as unknown as Window);
+    await Promise.resolve();
+    const names = [...azerty.keys()].map((k) => french.keyName(k));
+    // What the typeface lacks goes by the name of its key.
+    expect(names).toEqual(['A', 'M', 'ù', '`', 'é', 'BracketLeft']);
+  });
+
+  it('can all be written, for any key of an American keyboard', () => {
+    for (let c = 0x21; c < 0x7f; c++)
+      expect(hasGlyph(String.fromCharCode(c)), String.fromCharCode(c)).toBe(true);
   });
 });

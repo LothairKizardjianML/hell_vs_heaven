@@ -21,7 +21,8 @@ export const FACTIONS: Record<Faction, FactionSpec> = {
     champion: 'The Damned',
     motto: 'Burn what you cannot keep.',
     trait: 'Bloodlust',
-    traitText: 'Hits 8% harder, and kills heal. Up + Heavy in the air soars upward, once per jump.',
+    traitText:
+      'Hits harder. Fire piles up on foes until a heavy blow makes it erupt. Kills heal. Up + Heavy in the air soars.',
     color: 0xe0562c,
     pale: 0xf4c4a0,
     dark: 0x3a1412,
@@ -33,7 +34,8 @@ export const FACTIONS: Record<Faction, FactionSpec> = {
     champion: 'The Ascended',
     motto: 'Fall once. Rise forever.',
     trait: 'Grace',
-    traitText: 'One more air jump. Hold jump while falling to glide.',
+    traitText:
+      'Skills mark foes. The third mark smites them and veils you. Marks of the slain fly on. One more air jump, and hold jump to glide.',
     color: 0xe4bc5c,
     pale: 0xf8ecc8,
     dark: 0x3c3220,

@@ -1,16 +1,19 @@
 import { SOUL } from './soul';
 import { swingBox, swingTouches } from './swing';
 import { T, TILE } from './tilemap';
+import { ARMS } from './arms';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
-import { Contact, SHIELD, breakShield, stepBurn } from './combat';
+import { Contact, SHIELD, applyHit, breakShield, heal, stepStatus } from './combat';
+import { DECREE } from './decrees';
 import type { Fighter, FighterState, Hit } from './entities';
-import { SKILL_CASTS } from './skills';
+import { SKILL_CASTS, diveBurst, diveStrike } from './skills';
+import { STREAK } from './streak';
 import type { Mode, World } from './world';
 import { MOVES, type Move, type MoveId } from '../content/weapons';
 import { SKILLS } from '../content/skills';
 import { B } from '../core/buttons';
-import { approach, clamp } from '../core/math';
+import { approach, clamp, overlaps } from '../core/math';
 
 /** Movement constants, in pixels and frames at 60 steps a second. */
 export const MOVE = {
@@ -56,6 +59,7 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     invuln: 0,
     flash: 0,
     burn: null,
+    marks: null,
     build,
     stats,
     hp: stats.maxHp,
@@ -88,6 +92,9 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     struck: new Set(),
     skill: null,
     skillLevel: 1,
+    skillForm: 0,
+    perch: 0,
+    dive: 0,
     cd: [0, 0],
     cdMax: [1, 1],
     stun: 0,
@@ -98,10 +105,19 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     ledgeGrabs: 0,
     shield: SHIELD.max,
     aegis: 0,
+    aegisLevel: 1,
+    aegisForm: 0,
+    streak: 0,
     rage: 0,
     rageLevel: 1,
+    rageForm: 0,
     grudge: 0,
     surge: 0,
+    frenzy: 0,
+    frenzyT: 0,
+    veil: 0,
+    ward: 0,
+    wardT: 0,
     hitCount: 0,
     lastHitBy: 0,
     safeX: x,
@@ -150,14 +166,27 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   if (f.invuln > 0) f.invuln--;
   if (f.flash > 0) f.flash--;
   if (f.dashCd > 0) f.dashCd--;
+  if (f.perch > 0) f.perch--;
+  // Whatever breaks the fall ends the dive.
+  if (!f.fastFall) f.dive = 0;
+  if (f.dive > 0) diveStrike(w, f, f.dive);
   if (f.ledgeCd > 0) f.ledgeCd--;
-  const haste = f.surge > 0 ? SOUL.haste : 1;
+  const haste = (f.surge > 0 ? SOUL.haste : 1) + (w.decree === 'haste' ? DECREE.haste : 0);
   if (f.surge > 0) f.surge--;
-  f.cd = [Math.max(0, f.cd[0] - haste), Math.max(0, f.cd[1] - haste)];
-  if (f.rage > 0) f.rage--;
+  if (f.veil > 0) f.veil--;
+  if (f.frenzyT > 0 && --f.frenzyT === 0) f.frenzy = 0;
+  // Crimson Fervour hurries the skill beside it.
+  const fervour = f.rage > 0 && f.rageForm === 1;
+  const cool = (i: 0 | 1): number =>
+    Math.max(0, f.cd[i] - haste - (fervour && f.build.skills[i]?.id !== 'bloodpact' ? 1 : 0));
+  f.cd = [cool(0), cool(1)];
+  if (f.rage > 0 && --f.rage === 0) SKILL_CASTS.bloodpact.end!(w, f, f.rageLevel, f.rageForm);
   if (f.grudge > 0) f.grudge--;
-  if (f.aegis > 0 && --f.aegis === 0) SKILL_CASTS.aegis.end!(w, f, f.skillLevel);
-  stepBurn(w, f);
+  if (f.aegis > 0 && --f.aegis === 0) {
+    SKILL_CASTS.aegis.end!(w, f, f.aegisLevel, f.aegisForm);
+  }
+  if (f.aegis > 0 && f.aegisForm === 2 && f.aegis % BASTION.every === 0) heal(w, f, BASTION.heal);
+  stepStatus(w, f);
 
   if (f.hitstop > 0) {
     f.hitstop--;
@@ -224,10 +253,17 @@ function land(w: World, f: Fighter, wasGrounded: boolean, fell: number): void {
   if (wasGrounded) return;
   const hard = f.fastFall;
   f.fastFall = false;
+  f.perch = 0;
+  if (hard && f.dive > 0) {
+    diveBurst(w, f, f.dive);
+    f.lag = DIVE.lag[w.mode];
+    setState(f, 'lag');
+  }
+  f.dive = 0;
   if (fell > 2) w.emit('land', f.x, f.y, { n: fell, id: f.id });
   const slamming = f.state === 'attack' && f.move === 'slam' && f.moveT >= currentMove(f).startup;
-  if (slamming || (hard && f.build.relics.includes('boots'))) {
-    const boots = f.build.relics.includes('boots');
+  if (slamming || (hard && f.stats.relics.includes('boots'))) {
+    const boots = f.stats.relics.includes('boots');
     const size = boots && slamming ? 112 : 72;
     w.zone(
       'quake',
@@ -260,12 +296,7 @@ const meleeHit = (
   dir: f.facing,
   heavy,
   source: heavy ? 'zone' : 'melee',
-  element:
-    f.build.weapon.affix === 'burning' || f.stats.burn > 0
-      ? f.faction === 'hell'
-        ? 'fire'
-        : 'holy'
-      : 'none',
+  element: f.stats.burn > 0 ? (f.faction === 'hell' ? 'fire' : 'holy') : 'none',
   attacker: f,
 });
 
@@ -281,7 +312,7 @@ function friction(f: Fighter, n: number): void {
 /** Run and drift. Speed above the limit bleeds off slowly, so momentum carries. */
 function steer(f: Fighter, k = 1): void {
   const dir = axisX(f);
-  const top = f.stats.speed * (f.rage > 0 ? 1.15 : 1);
+  const top = f.stats.speed * (f.rage > 0 ? 1.15 : 1) * (1 + STREAK.speed * f.streak);
   const accel = (f.grounded ? MOVE.groundAccel : MOVE.airAccel) * k;
   if (dir === 0) friction(f, f.grounded ? MOVE.groundFriction : MOVE.airFriction);
   else if (Math.abs(f.vx) > top && Math.sign(f.vx) === dir)
@@ -410,12 +441,59 @@ function tryJump(w: World, f: Fighter): boolean {
   if (f.state === 'dash') f.vx = clamp(f.vx, -MOVE.dashJump, MOVE.dashJump);
   if (f.state !== 'free') setState(f, 'free');
   w.emit(type, f.x, f.y, { id: f.id, tag: f.faction });
+  if (type === 'airjump') downdraft(w, f);
   return true;
+}
+
+/** What the extra wings and the feather do to foes. */
+export const FLIGHT = {
+  /** Reach of a wing beat, to each side and downward, and its damage for each rank. It needs no wind-up, so it is worth less in a duel. */
+  beat: { x: 26, y: 46, dmg: { run: 8, arena: 4 } },
+  feather: { range: 240, speed: 7.5, dmg: 6 },
+} as const;
+
+const sideHit = (f: Fighter, dmg: number, dir: number): Hit => ({
+  dmg,
+  angle: 35,
+  base: 2.6,
+  growth: 0.012,
+  dir,
+  heavy: false,
+  source: 'proc',
+  element: 'none',
+  attacker: f,
+});
+
+/** The beat of extra wings knocks aside whoever is right below. */
+function downdraft(w: World, f: Fighter): void {
+  const rank = f.build.passives.wings ?? 0;
+  if (rank === 0) return;
+  const { beat } = FLIGHT;
+  w.emit('gust', f.x, f.y, { id: f.id, n: rank, tag: f.faction });
+  const dmg = beat.dmg[w.mode] * rank;
+  const below = { x: f.x - beat.x, y: f.y - 4, w: beat.x * 2, h: beat.y };
+  for (const e of [...w.foes(f.team)])
+    if (overlaps(below, boxOf(e)))
+      applyHit(w, e, sideHit(f, dmg, Math.sign(e.x - f.x) || f.facing), e.x, e.y - e.h);
+}
+
+/** Looses a feather at the nearest foe, or straight ahead if there is none. */
+function looseFeather(w: World, f: Fighter): void {
+  const { range, speed, dmg } = FLIGHT.feather;
+  const y = f.y - f.h / 2;
+  const foe = w.nearestFoe(f.team, f.x, y, range);
+  const [dx, dy] = foe ? [foe.x - f.x, foe.y - foe.h / 2 - y] : [f.dashX, f.dashY];
+  const d = Math.hypot(dx, dy) || 1;
+  w.shoot('feather', f.team, f.x, y, (dx / d) * speed, (dy / d) * speed, sideHit(f, dmg, 1), {
+    r: 5,
+    life: Math.ceil(range / speed),
+  });
 }
 
 function tryDash(w: World, f: Fighter): boolean {
   if (f.buf.dash <= 0 || f.dashCd > 0) return false;
-  if (!f.grounded && f.coyote <= 0) {
+  const aloft = !f.grounded && f.coyote <= 0;
+  if (aloft) {
     if (f.dashesLeft <= 0) return false;
     f.dashesLeft--;
   }
@@ -430,13 +508,18 @@ function tryDash(w: World, f: Fighter): boolean {
   f.dashY = dy;
   if (dx !== 0) f.facing = Math.sign(dx);
   f.dashCd = f.stats.dashCooldown + MOVE.dashFrames;
+  if (f.stats.oaths.includes('phantom')) f.veil = VEIL_TIME;
   f.invuln = Math.max(f.invuln, MOVE.dashFrames - 1);
   f.fastFall = false;
   f.struck.clear();
   setState(f, 'dash');
   w.emit('dash', f.x, f.y - f.h / 2, { dir: f.facing, id: f.id, tag: f.faction });
+  if (aloft && f.stats.relics.includes('feather')) looseFeather(w, f);
   return true;
 }
+
+/** Frames after the start of a dash in which the Oath of the Phantom holds. */
+const VEIL_TIME = 60;
 
 function stepDash(w: World, f: Fighter): void {
   f.vx = f.dashX * MOVE.dashSpeed;
@@ -551,6 +634,7 @@ function stepAttack(w: World, f: Fighter): void {
     if (!f.grounded) f.vy = Math.min(f.vy, m.heavy ? 3.4 : 4.8);
   }
 
+  if (f.moveT === m.startup) ARMS[f.moveCls].swing?.(w, f, m);
   if (active) {
     const power = f.charge / MOVE.chargeFrames;
     for (const h of m.windows) {
@@ -575,7 +659,7 @@ function stepAttack(w: World, f: Fighter): void {
     }
   }
   const wave = f.move === 'light3' || f.move === 'heavy';
-  if (f.moveT === m.startup && wave && f.build.relics.includes('echo'))
+  if (f.moveT === m.startup && wave && f.stats.relics.includes('echo'))
     w.shoot(
       'wave',
       f.team,
@@ -622,6 +706,24 @@ function onConnect(w: World, f: Fighter, m: Move): void {
   }
 }
 
+/** Turns the fall after Ascension into a dive, if there is ground to dive to. */
+function startDive(w: World, f: Fighter, level: number, key: 'skill1' | 'skill2'): void {
+  if (f.grounded || w.map.floorBelow(f.x, f.y, DIVE.depth) === null) return;
+  f.buf[key] = 0;
+  f.perch = 0;
+  f.dive = level;
+  f.fastFall = true;
+  f.struck.clear();
+  f.vx = axisX(f) * DIVE.drift;
+  w.emit('dive', f.x, f.y - f.h / 2, { id: f.id, tag: f.faction });
+}
+
+/**
+ * How many tiles down a dive looks for ground, its drift, and the pause after it lands. In a duel
+ * that is long enough to be punished for a miss.
+ */
+export const DIVE = { depth: 16, drift: 2.4, lag: { run: 9, arena: 24 } } as const;
+
 function trySkill(w: World, f: Fighter): boolean {
   for (const slot of [0, 1] as const) {
     const key = slot === 0 ? 'skill1' : 'skill2';
@@ -631,12 +733,16 @@ function trySkill(w: World, f: Fighter): boolean {
       f.buf[key] = 0;
       continue;
     }
-    if (f.cd[slot] > 0) continue;
+    if (f.cd[slot] > 0) {
+      if (s.id === 'ascend' && f.perch > 0) startDive(w, f, s.level, key);
+      continue;
+    }
     f.buf[key] = 0;
     const dir = axisX(f);
     if (dir !== 0) f.facing = dir;
     f.skill = s.id;
     f.skillLevel = s.level;
+    f.skillForm = s.form ?? 0;
     f.cd[slot] = f.cdMax[slot] = Math.round(SKILLS[s.id].cooldown * 60 * f.stats.cooldown);
     f.struck.clear();
     f.fastFall = false;
@@ -651,8 +757,8 @@ function stepSkill(w: World, f: Fighter): void {
   const id = f.skill!;
   const spec = SKILLS[id];
   const cast = SKILL_CASTS[id];
-  if (f.t === spec.cast) cast.fire(w, f, f.skillLevel);
-  if (f.t >= spec.cast && cast.during?.(w, f, f.skillLevel)) {
+  if (f.t === spec.cast) cast.fire(w, f, f.skillLevel, f.skillForm);
+  if (f.t >= spec.cast && cast.during?.(w, f, f.skillLevel, f.skillForm)) {
     // The skill is steering the fighter this frame.
   } else {
     if (f.grounded) friction(f, 0.3);
@@ -679,6 +785,9 @@ function stepStun(w: World, f: Fighter): void {
     setState(f, 'free');
   }
 }
+
+/** What the evolved Aegis mends, and how often. */
+const BASTION = { heal: 4, every: 14 } as const;
 
 const HANG = FIGHTER_H - 5;
 
@@ -759,6 +868,11 @@ function stepLedge(w: World, f: Fighter, pressed: number): void {
   }
 }
 
+/** How near a foe has to be for a bow to be worth drawing. */
+const BOW_REACH = 105;
+
 /** Rough reach of the fighter's basic attack, for computer players. */
 export const reachOf = (f: Fighter): number =>
-  clamp(MOVES[f.build.weapon.cls].light1.trail.r, 20, 60);
+  f.build.weapon.cls === 'bow'
+    ? BOW_REACH
+    : clamp(MOVES[f.build.weapon.cls].light1.trail.r, 20, 60);

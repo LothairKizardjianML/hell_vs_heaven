@@ -1,4 +1,6 @@
+import { starter } from '../content/weapons';
 import { drawBackdrop } from '../art/backdrop';
+import { paste } from '../art/pixels';
 import { paragraph, text } from '../art/font';
 import { glow } from '../art/terrain';
 import { heroFor, rigFrame } from '../art/sprites';
@@ -7,6 +9,7 @@ import { FACTIONS, otherFaction, type Faction } from '../content/factions';
 import { B } from '../core/buttons';
 import { panel, rect } from '../render/ui';
 import type { Difficulty } from '../sim/run';
+import { settings } from '../core/settings';
 import { Series, type BestOf } from '../sim/series';
 import { SCREEN_H, type Game, type Scene } from './game';
 import { RunScene } from './run-scene';
@@ -93,6 +96,7 @@ export class SelectScene implements Scene {
       difficulty: LEVELS[this.level],
       seed: Math.floor(Math.random() * 0x7fffffff),
       seconds: game.runSeconds,
+      short: settings.shortHunts,
       series: new Series(this.bestOf),
     };
     game.go(() => new RunScene(game, config));
@@ -117,15 +121,16 @@ export class SelectScene implements Scene {
 
       const alt = i === 1 && this.pick[0] === this.pick[1];
       const s = rigFrame(
-        heroFor(f.id, alt, { cls: 'blade', rarity: 0, affix: 'none' }),
-        this.ready[i] ? 'win' : 'idle',
+        heroFor(f.id, alt, starter(f.id)),
+        // On guard: a raised weapon would cross the name above.
+        this.ready[i] ? 'crouch' : 'idle',
         time * 0.8,
         true,
       );
       g.save();
       g.translate(160, 224);
       g.scale(i === 0 ? 4 : -4, 4);
-      g.drawImage(s.img, -s.ox, -s.oy);
+      paste(g, s);
       g.restore();
 
       const cpu = this.solo && i === 1;
@@ -137,10 +142,10 @@ export class SelectScene implements Scene {
         text(g, '→', 268 + b, 54, { align: 'center', scale: 2 });
       }
 
-      panel(g, 30, 236, 260, 62, f.color, mine);
-      text(g, f.champion, 160, 243, { align: 'center', color: f.pale });
-      text(g, f.trait, 160, 256, { align: 'center', color: f.color });
-      paragraph(g, f.traitText, 160, 269, 244, { align: 'center', color: 0xe0d4bc });
+      panel(g, 30, 233, 260, 68, f.color, mine);
+      text(g, f.champion, 160, 239, { align: 'center', color: f.pale });
+      text(g, f.trait, 160, 251, { align: 'center', color: f.color });
+      paragraph(g, f.traitText, 160, 264, 244, { align: 'center', color: 0xe0d4bc });
 
       if (cpu) {
         text(g, `Difficulty: ${LEVEL_NAMES[LEVELS[this.level]]}`, 160, 306, {

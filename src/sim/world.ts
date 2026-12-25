@@ -4,6 +4,7 @@ import { stepEnemy } from './enemies';
 import type {
   Enemy,
   Entity,
+  Fallen,
   Fighter,
   GameEvent,
   GameEventType,
@@ -16,10 +17,13 @@ import type {
   ZoneKind,
 } from './entities';
 import { stepFighter } from './fighter';
+import { bellBox, stepBell, strikeBell, type Bell } from './bell';
 import { findPlanks, stepPlanks, type Plank } from './planks';
+import { stepScales, type Scales } from './scales';
 import { soulBox, stepSoul, strikeSoul, type Soul } from './soul';
 import { T, TILE, type TileMap } from './tilemap';
 import { overlaps, type Box } from '../core/math';
+import type { Decree } from '../content/decrees';
 import type { Rng } from '../core/rng';
 
 export type Mode = 'run' | 'arena';
@@ -30,6 +34,9 @@ export interface Ledge {
   /** Direction from the ledge toward the stage. */
   dir: number;
 }
+
+/** Radians per frame. */
+const ORBIT_SPEED = 0.11;
 
 /** Shield strength that each pulse of holy ground gives back. */
 const MEND = 4;
@@ -42,10 +49,17 @@ export class World {
   shots: Shot[] = [];
   zones: Zone[] = [];
   pickups: Pickup[] = [];
+  /** Foes that fell lately, oldest first. */
+  fallen: Fallen[] = [];
   ledges: Ledge[] = [];
   readonly planks: Plank[];
   /** Drifts through the arena now and then. */
   soul: Soul | null = null;
+  /** What makes some stages special. */
+  scales: Scales | null = null;
+  bell: Bell | null = null;
+  /** The rule of this duel, if there is one. */
+  decree: Decree | null = null;
   /** Set once a room is cleared: every pickup flies to the player. */
   vacuum = false;
   private nextId = 1;
@@ -86,7 +100,7 @@ export class World {
   }
 
   *foes(team: number): Generator<Entity> {
-    for (const e of this.enemies) if (e.team !== team && !e.dead) yield e;
+    for (const e of this.enemies) if (e.team !== team && !e.dead && e.state !== 'under') yield e;
     for (const f of this.fighters) if (f.team !== team && f.state !== 'dead') yield f;
   }
 
@@ -119,6 +133,7 @@ export class World {
       const { id } = this.soul;
       if (touches(soulBox(this.soul)) && strikeSoul(this, box, hit)) struck.add(id);
     }
+    if (this.bell && touches(bellBox(this.bell))) strikeBell(this, box, hit);
     let best = Contact.Miss;
     for (const e of [...this.foes(team)]) {
       if (struck.has(e.id) || !overlaps(box, boxOf(e)) || !touches(boxOf(e))) continue;
@@ -158,6 +173,10 @@ export class World {
       ghost: false,
       blast: 0,
       returns: false,
+      orbit: null,
+      again: 0,
+      wait: 0,
+      end: null,
       struck: new Set(),
       dead: false,
       ...extra,
@@ -188,6 +207,9 @@ export class World {
       age: 0,
       every: 0,
       heal: 0,
+      follow: 0,
+      escort: false,
+      end: null,
       team,
       hit,
       owner: null,
@@ -220,6 +242,8 @@ export class World {
     this.enemies = this.enemies.filter((e) => !e.dead);
     stepSoul(this);
     stepPlanks(this);
+    stepScales(this);
+    stepBell(this);
     this.stepShots();
     this.stepZones();
     this.stepPickups();
@@ -227,9 +251,15 @@ export class World {
 
   private stepShots(): void {
     for (const s of this.shots) {
+      if (s.wait > 0) {
+        this.hover(s);
+        continue;
+      }
       s.age++;
       s.vy += s.gravity;
       const owner = s.hit.attacker;
+      if (s.again > 0 && s.age % s.again === 0) s.struck.clear();
+      if (s.orbit && owner) circle(s, s.orbit, owner);
       if (s.returns && owner) {
         // Curves back to whoever threw it, and may cut again on the way.
         const half = s.life / 2;
@@ -273,16 +303,42 @@ export class World {
         if (s.blast > 0)
           this.blast(s.x, s.y, s.blast, s.team, { ...s.hit, source: 'zone', dmg: s.hit.dmg * 0.4 });
         else this.emit('hit', s.x, s.y, { tag: 'fizzle' });
+        s.end?.(s);
       }
     }
     this.shots = this.shots.filter((s) => !s.dead);
+  }
+
+  /** Keeps a shot at its owner's side, then lets it fly at the nearest foe. */
+  private hover(s: Shot): void {
+    const owner = s.hit.attacker;
+    if (!owner || (owner.type === 'fighter' && owner.state === 'dead')) {
+      s.dead = true;
+      return;
+    }
+    s.x += owner.vx;
+    s.y += owner.vy;
+    if (--s.wait > 0) return;
+    const speed = Math.hypot(s.vx, s.vy);
+    const foe = this.nearestFoe(s.team, s.x, s.y, 250, owner.facing);
+    if (foe) {
+      const dx = foe.x - s.x;
+      const dy = foe.y - foe.h / 2 - s.y;
+      const d = Math.hypot(dx, dy) || 1;
+      s.vx = (dx / d) * speed;
+      s.vy = (dy / d) * speed;
+    } else {
+      s.vx = owner.facing * speed;
+      s.vy = 0;
+    }
+    this.emit('shoot', s.x, s.y, { tag: 'holy' });
   }
 
   /** Turns a shot around at an Aegis, a perfect block, or a dash with the Mirror Shard. */
   private reflect(s: Shot, box: Box): boolean {
     for (const f of this.fighters) {
       if (f.team === s.team || f.state === 'dead' || !overlaps(box, boxOf(f))) continue;
-      const mirror = f.state === 'dash' && f.build.relics.includes('mirror');
+      const mirror = f.state === 'dash' && f.stats.relics.includes('mirror');
       const perfect = isPerfect(f) && !s.hit.pull;
       if (f.aegis <= 0 && !mirror && !perfect) continue;
       s.team = f.team;
@@ -290,6 +346,7 @@ export class World {
       s.vx *= -1.2;
       s.vy *= -1.2;
       s.returns = false;
+      s.orbit = null;
       s.age = 0;
       s.struck.clear();
       this.emit('reflect', s.x, s.y, { id: f.id });
@@ -302,6 +359,11 @@ export class World {
     for (const z of [...this.zones]) {
       z.age++;
       if (z.age <= z.delay) continue;
+      if (z.follow > 0) {
+        const foe = this.nearestFoe(z.team, z.x, z.y - 14, 220);
+        if (foe) z.x += Math.max(-z.follow, Math.min(z.follow, foe.x - z.x));
+        z.y = this.map.floorBelow(z.x, z.y - 40, 14) ?? z.y;
+      }
       if (
         z.age === z.delay + 1 &&
         z.kind !== 'blast' &&
@@ -309,11 +371,17 @@ export class World {
         z.kind !== 'fire'
       )
         this.emit('explode', z.x, z.y - 8, { n: z.w / 2, tag: z.kind });
+      if (z.escort && z.owner) {
+        z.x = z.owner.x;
+        z.y = z.owner.y;
+        if (z.owner.state === 'dead') z.life = 0;
+      }
       const box = { x: z.x - z.w / 2, y: z.y - z.h, w: z.w, h: z.h };
       if (this.soul && !z.struck.has(this.soul.id)) {
         const { id } = this.soul;
         if (strikeSoul(this, box, z.hit)) z.struck.set(id, Infinity);
       }
+      strikeBell(this, box, z.hit);
       for (const e of [...this.foes(z.team)]) {
         const next = z.struck.get(e.id);
         if (next !== undefined && (z.every === 0 || z.age < next)) continue;
@@ -333,7 +401,9 @@ export class World {
         z.owner.shield = Math.min(SHIELD.max, z.owner.shield + MEND);
       }
     }
+    const over = this.zones.filter((z) => z.age >= z.delay + z.life);
     this.zones = this.zones.filter((z) => z.age < z.delay + z.life);
+    for (const z of over) z.end?.(z);
   }
 
   private stepPickups(): void {
@@ -362,6 +432,14 @@ export class World {
     }
     this.pickups = this.pickups.filter((p) => !p.dead);
   }
+}
+
+/** Sends a shot along a circle around its owner. */
+function circle(s: Shot, o: { angle: number; r: number }, owner: Entity): void {
+  o.angle += ORBIT_SPEED;
+  s.vx = owner.x + Math.cos(o.angle) * o.r - s.x;
+  s.vy = owner.y - owner.h / 2 + Math.sin(o.angle) * o.r * 0.4 - s.y;
+  if (owner.type === 'fighter' && owner.state === 'dead') s.dead = true;
 }
 
 /** Corners of solid ground that a falling fighter can hang from. */

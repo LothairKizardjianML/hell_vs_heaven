@@ -106,6 +106,17 @@ const SOUNDS = {
       .tone({ type: 'triangle', from: 1500, to: 2300, time: 0.14, vol: 0.16 })
       .tone({ from: 900, to: 1800, time: 0.08, vol: 0.06 }),
   burn: (v) => v.hiss({ time: 0.1, from: 2400, to: 900, vol: 0.06 }),
+  rupture: (v) =>
+    v
+      .hiss({ time: 0.5, filter: 'lowpass', from: 3200, to: 60, vol: 0.55 })
+      .tone({ type: 'sawtooth', from: 110, to: 30, time: 0.42, vol: 0.3 }),
+  mark: (v) => v.tone({ type: 'sine', from: 1175, time: 0.3, vol: 0.09 }),
+  mark2: (v) => v.notes([1175, 1480], 0.05, 0.34, 'sine', 0.09),
+  verdict: (v) =>
+    v
+      .notes([392, 587, 784, 1175], 0.01, 0.8, 'sine', 0.12)
+      .hiss({ time: 0.3, filter: 'highpass', from: 2600, to: 6000, vol: 0.2 }),
+  ward: (v) => v.notes([784, 988], 0.06, 0.36, 'sine', 0.08),
   block: (v) => v.notes([880, 1320, 1760], 0.02, 0.22, 'triangle', 0.14),
   shield: (v) => v.tone({ type: 'sine', from: 300, to: 520, time: 0.1, vol: 0.12 }),
   guard: (v) =>
@@ -208,10 +219,27 @@ const SOUNDS = {
       .tone({ type: 'triangle', from: 220, to: 330, time: 1.1, vol: 0.1 }),
   soulhit: (v) => v.tone({ type: 'sine', from: 1250, to: 640, time: 0.16, vol: 0.16 }),
   soulgone: (v) => v.notes([880, 659, 440], 0.12, 0.4, 'sine', 0.09),
+  streak: (v) =>
+    v
+      .notes([330, 494, 659], 0.05, 0.28, 'triangle', 0.13)
+      .hiss({ time: 0.22, from: 500, to: 2400, vol: 0.1, q: 2 }),
   claim: (v) =>
     v
       .notes([523, 784, 1047, 1319, 1568], 0.05, 0.5, 'triangle', 0.17)
       .hiss({ time: 0.5, filter: 'highpass', from: 1200, to: 6000, vol: 0.16 }),
+  bellhit: (v) =>
+    v
+      .tone({ type: 'triangle', from: 1180, to: 1140, time: 0.5, vol: 0.14 })
+      .tone({ type: 'sine', from: 2790, to: 2700, time: 0.22, vol: 0.08 })
+      .hiss({ time: 0.05, filter: 'highpass', from: 3000, vol: 0.2 }),
+  toll: (v) =>
+    v
+      .tone({ type: 'sine', from: 196, to: 194, time: 3.2, vol: 0.5 })
+      .tone({ type: 'sine', from: 98, to: 97, time: 2.6, vol: 0.34 })
+      .tone({ type: 'triangle', from: 466, to: 462, time: 1.9, vol: 0.14 })
+      .tone({ type: 'sine', from: 784, to: 778, time: 1.3, vol: 0.12 })
+      .hiss({ time: 0.3, filter: 'lowpass', from: 2400, to: 200, vol: 0.3 }),
+  bellready: (v) => v.notes([784, 1175], 0.09, 0.5, 'sine', 0.08),
   buy: (v) => v.notes([988, 1319, 1568], 0.05, 0.14, 'square', 0.06),
   deny: (v) =>
     v
@@ -221,6 +249,36 @@ const SOUNDS = {
   select: (v) => v.notes([660, 990], 0.05, 0.12, 'square', 0.07),
   back: (v) => v.notes([500, 330], 0.05, 0.1, 'square', 0.06),
   tick: (v) => v.tone({ from: 1000, time: 0.05, vol: 0.12 }),
+  dive: (v) =>
+    v
+      .hiss({ time: 0.22, filter: 'bandpass', from: 2600, to: 500, vol: 0.3 })
+      .tone({ type: 'sine', from: 980, to: 260, time: 0.2, vol: 0.16 }),
+  clash: (v) =>
+    v
+      .hiss({ time: 0.16, filter: 'lowpass', from: 2200, to: 180, vol: 0.5 })
+      .tone({ type: 'sine', from: 140, to: 52, time: 0.2, vol: 0.42 })
+      .tone({ type: 'triangle', from: 620, to: 240, time: 0.07, vol: 0.14 }),
+  slam: (v) =>
+    v
+      .hiss({ time: 0.4, filter: 'lowpass', from: 1300, to: 60, vol: 0.62 })
+      .tone({ type: 'sine', from: 104, to: 32, time: 0.36, vol: 0.5 }),
+  dig: (v) =>
+    v
+      .hiss({ time: 0.22, filter: 'lowpass', from: 360, to: 90, vol: 0.4 })
+      .tone({ type: 'sine', from: 64, to: 46, time: 0.2, vol: 0.2 }),
+  unearth: (v) =>
+    v
+      .hiss({ time: 0.42, filter: 'lowpass', from: 1700, to: 90, vol: 0.55 })
+      .tone({ type: 'sawtooth', from: 74, to: 190, time: 0.2, vol: 0.2 })
+      .tone({ type: 'sawtooth', from: 190, to: 58, time: 0.34, vol: 0.18, at: 0.16 }),
+  prayer: (v) =>
+    v
+      .notes([220, 262, 330, 415], 0.26, 0.9, 'sine', 0.09)
+      .tone({ type: 'triangle', from: 110, to: 165, time: 1.3, vol: 0.08 }),
+  raise: (v) =>
+    v
+      .notes([415, 523, 659], 0.02, 0.9, 'sine', 0.11)
+      .hiss({ time: 0.6, from: 400, to: 2400, vol: 0.12, q: 2 }),
   gong: (v) =>
     v
       .tone({ type: 'sine', from: 98, to: 92, time: 2.6, vol: 0.5 })

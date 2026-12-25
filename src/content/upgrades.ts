@@ -18,7 +18,8 @@ export interface PassiveSpec {
   id: PassiveId;
   name: Record<Faction, string>;
   max: number;
-  text: string;
+  /** One text, or one for each side where they differ. */
+  text: string | Record<Faction, string>;
 }
 
 const passives: PassiveSpec[] = [
@@ -53,7 +54,12 @@ const passives: PassiveSpec[] = [
     max: 5,
     text: '-8% skill cooldowns',
   },
-  { id: 'wings', name: { hell: 'Bat Wings', heaven: 'Third Wing' }, max: 2, text: '+1 air jump' },
+  {
+    id: 'wings',
+    name: { hell: 'Bat Wings', heaven: 'Third Wing' },
+    max: 2,
+    text: '+1 air jump. Air jumps strike foes below',
+  },
   {
     id: 'guard',
     name: { hell: 'Bone Plate', heaven: 'Blessed Mail' },
@@ -64,9 +70,17 @@ const passives: PassiveSpec[] = [
     id: 'brand',
     name: { hell: 'Hellbrand', heaven: 'Holy Mark' },
     max: 3,
-    text: 'Hits burn for more damage',
+    text: {
+      hell: 'Weapon hits burn. More ranks burn hotter',
+      heaven: 'Weapon hits mark foes. More ranks, harsher verdicts',
+    },
   },
-  { id: 'force', name: { hell: 'Brutality', heaven: 'Smiting' }, max: 5, text: '+8% launch power' },
+  {
+    id: 'force',
+    name: { hell: 'Brutality', heaven: 'Smiting' },
+    max: 5,
+    text: '+8% launch power. Thrown monsters crash harder',
+  },
   {
     id: 'dashing',
     name: { hell: 'Smokestep', heaven: 'Lightstep' },
@@ -86,6 +100,83 @@ export const PASSIVES = Object.fromEntries(passives.map((p) => [p.id, p])) as Re
   PassiveSpec
 >;
 export const PASSIVE_IDS = passives.map((p) => p.id);
+
+export const passiveText = (id: PassiveId, f: Faction): string => {
+  const { text } = PASSIVES[id];
+  return typeof text === 'string' ? text : text[f];
+};
+
+export type OathId = 'execution' | 'contagion' | 'bulwark' | 'phantom' | 'skyfall' | 'hunger';
+
+export interface OathSpec {
+  id: OathId;
+  name: string;
+  text: string;
+  /** The two passives it takes, and how many ranks of each. */
+  needs: readonly [readonly [PassiveId, number], readonly [PassiveId, number]];
+}
+
+/** Powers sworn by themselves once two passives that belong together are owned. */
+export const OATHS: readonly OathSpec[] = [
+  {
+    id: 'execution',
+    name: 'Execution',
+    text: 'Critical hits deal 25% more damage.',
+    needs: [
+      ['might', 2],
+      ['precision', 2],
+    ],
+  },
+  {
+    id: 'contagion',
+    name: 'Contagion',
+    text: 'Your hits deal 10% more to burning or marked foes.',
+    needs: [
+      ['leech', 2],
+      ['brand', 1],
+    ],
+  },
+  {
+    id: 'bulwark',
+    name: 'Bulwark',
+    text: 'Your shield loses 40% less. Blocked blows hurt back.',
+    needs: [
+      ['vigor', 2],
+      ['guard', 2],
+    ],
+  },
+  {
+    id: 'phantom',
+    name: 'Phantom',
+    text: 'The first weapon hit within 1s of a dash deals +40%.',
+    needs: [
+      ['swift', 2],
+      ['dashing', 1],
+    ],
+  },
+  {
+    id: 'skyfall',
+    name: 'Skyfall',
+    text: 'Weapon hits in the air deal +25%.',
+    needs: [
+      ['wings', 1],
+      ['force', 2],
+    ],
+  },
+  {
+    id: 'hunger',
+    name: 'Hunger',
+    text: 'Skill hits take 0.4s off your cooldowns.',
+    needs: [
+      ['haste', 2],
+      ['fortune', 1],
+    ],
+  },
+];
+
+/** The oath a passive belongs to. */
+export const oathOf = (id: PassiveId): OathSpec =>
+  OATHS.find((o) => o.needs.some(([p]) => p === id))!;
 
 /** Small upgrades without a limit, offered once a pool of cards runs dry. */
 export type MasteryId = 'power' | 'body' | 'focus';
@@ -109,13 +200,19 @@ export type RelicId =
   | 'thorns'
   | 'feather'
   | 'titan'
-  | 'glass';
+  | 'glass'
+  | ForgedRelicId;
+
+/** Made of two relics. Each does what both of them did, and a little more. */
+export type ForgedRelicId = 'cataclysm' | 'crown' | 'moth' | 'choir' | 'lasthour' | 'colossus';
 
 export interface RelicSpec {
   id: RelicId;
   name: string;
   rarity: number;
   text: string;
+  /** The two relics that forge it, for those that never drop. */
+  of?: readonly [RelicId, RelicId];
 }
 
 const relics: RelicSpec[] = [
@@ -126,7 +223,7 @@ const relics: RelicSpec[] = [
     rarity: 1,
     text: 'After you take a hit, your next heavy hit within 4s deals +50%.',
   },
-  { id: 'fang', name: 'Vampire Fang', rarity: 1, text: 'Every 8th hit restores health.' },
+  { id: 'fang', name: 'Vampire Fang', rarity: 0, text: 'Every 8th hit restores health.' },
   {
     id: 'hourglass',
     name: 'Cracked Hourglass',
@@ -137,7 +234,7 @@ const relics: RelicSpec[] = [
   {
     id: 'boots',
     name: 'Meteor Boots',
-    rarity: 1,
+    rarity: 0,
     text: 'Slams and fast falls land with a shockwave.',
   },
   { id: 'mirror', name: 'Mirror Shard', rarity: 1, text: 'Dashing through shots sends them back.' },
@@ -150,21 +247,70 @@ const relics: RelicSpec[] = [
   {
     id: 'thorns',
     name: 'Crown of Thorns',
-    rarity: 1,
-    text: 'Attackers take 30% of the damage they deal.',
+    rarity: 0,
+    text: 'Whoever hurts you takes a third of it.',
   },
-  { id: 'feather', name: 'Weightless Feather', rarity: 1, text: '+1 air dash.' },
+  {
+    id: 'feather',
+    name: 'Weightless Feather',
+    rarity: 0,
+    text: '+1 air dash. Air dashes loose a feather at the nearest foe.',
+  },
   {
     id: 'titan',
     name: 'Titan Marrow',
-    rarity: 2,
+    rarity: 1,
     text: '+15% damage, harder to launch, a bit slower.',
   },
   { id: 'glass', name: 'Glass Idol', rarity: 3, text: '+30% damage dealt, +15% damage taken.' },
+  {
+    id: 'cataclysm',
+    name: 'Cataclysm Core',
+    rarity: 4,
+    text: 'Heavy hits explode, slams and fast falls send out a shockwave. +8% launch power.',
+    of: ['ember', 'boots'],
+  },
+  {
+    id: 'crown',
+    name: 'Crown of the Leech',
+    rarity: 4,
+    text: 'Every 8th hit heals, whoever hurts you takes a third of it. +3% lifesteal.',
+    of: ['fang', 'thorns'],
+  },
+  {
+    id: 'moth',
+    name: 'Silver Moth',
+    rarity: 4,
+    text: 'Dashes send shots back, air dashes loose a feather. +1 air dash, +8% move speed.',
+    of: ['mirror', 'feather'],
+  },
+  {
+    id: 'choir',
+    name: 'Thunder Choir',
+    rarity: 4,
+    text: 'Every 7th hit calls lightning, big swings throw a cutting wave. +8% crit chance.',
+    of: ['bell', 'echo'],
+  },
+  {
+    id: 'lasthour',
+    name: 'The Last Hour',
+    rarity: 4,
+    text: 'Heavy hits cut cooldowns, and deal +50% after you are hit. -10% skill cooldowns.',
+    of: ['horn', 'hourglass'],
+  },
+  {
+    id: 'colossus',
+    name: 'Glass Colossus',
+    rarity: 4,
+    text: '+45% damage dealt, harder to launch, a bit slower. +7% damage taken.',
+    of: ['titan', 'glass'],
+  },
 ];
 
 export const RELICS = Object.fromEntries(relics.map((r) => [r.id, r])) as Record<
   RelicId,
   RelicSpec
 >;
-export const RELIC_IDS = relics.map((r) => r.id);
+/** Those that can be found. */
+export const RELIC_IDS = relics.filter((r) => !r.of).map((r) => r.id);
+export const FORGED_RELICS = relics.filter((r) => r.of);

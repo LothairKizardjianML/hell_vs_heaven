@@ -1,11 +1,41 @@
-import type { Enemy, Entity, Fighter, Hit } from './entities';
+import { ARMS } from './arms';
+import type { Enemy, EnemyKind, Entity, Fighter, Hit } from './entities';
 import type { World } from './world';
+import { DECREE, avenging } from './decrees';
+import { HERALD, drink, lastWords, shelteredBy, soak } from './traits';
 import { B } from '../core/buttons';
+import { marksAnyway } from '../content/weapons';
 import { DEG, clamp } from '../core/math';
 
 /** Scale from weapon damage to arena percent. */
 export const ARENA_DAMAGE = 0.6;
 const CRIT = 1.6;
+/** What each oath is worth. */
+const OATH = {
+  execution: 1.25,
+  contagion: 1.1,
+  bulwark: 0.6,
+  /** Share of a blocked blow that goes back to whoever dealt it. */
+  spite: 0.45,
+  phantom: 1.4,
+  skyfall: 1.25,
+  /** Frames taken off cooldowns. */
+  hunger: 24,
+} as const;
+/** Hell: burning hits pile up cinders, and a heavy weapon hit sets them all off. */
+export const CINDERS = 3;
+const RUPTURE = { base: 6, each: 4, r: 32 } as const;
+/**
+ * Heaven: the third mark brings down a verdict, which veils whoever placed it. It falls harder in a
+ * hunt, where foes seldom live long enough to be marked three times.
+ */
+export const MARKS = 3;
+const VERDICT = { dmg: 6.5, dmgRun: 22, more: 3, ward: 4, wardRun: 8, wardTime: 5 * 60 } as const;
+/** Frames before the same foe can be marked again, and how long marks last. */
+const MARK_GAP = 18;
+const MARK_TIME = 6 * 60;
+/** How far the marks of the slain fly to find another foe. */
+export const MARK_FLIGHT = 180;
 /** Martyr's Horn: how long a hit is remembered, and what the answer deals. */
 const GRUDGE_TIME = 4 * 60;
 const GRUDGE_DAMAGE = 1.5;
@@ -73,7 +103,20 @@ function block(w: World, t: Fighter, hit: Hit, dmg: number, x: number, y: number
     }
     return;
   }
-  const cost = dmg * ARENA_DAMAGE * (hit.heavy ? SHIELD.heavy : 1);
+  if (a && close && t.stats.oaths.includes('bulwark'))
+    applyHit(
+      w,
+      a,
+      { ...hit, dmg: dmg * OATH.spite, attacker: null, source: 'proc', soft: true },
+      a.x,
+      a.y - a.h / 2,
+    );
+  const cost =
+    dmg *
+    ARENA_DAMAGE *
+    (hit.heavy ? SHIELD.heavy : 1) *
+    (t.stats.oaths.includes('bulwark') ? OATH.bulwark : 1) *
+    (w.decree === 'ruin' ? DECREE.ruin : 1);
   t.shield -= cost;
   if (t.shield <= 0) {
     breakShield(w, t);
@@ -91,6 +134,25 @@ function block(w: World, t: Fighter, hit: Hit, dmg: number, x: number, y: number
     a.hitstop = stop;
     a.vx -= hit.dir * 1.2;
   }
+}
+
+/** Mirror of Wrath sends light back at whoever struck the Aegis. */
+function answer(w: World, f: Fighter, at: Entity): void {
+  const dx = at.x - f.x;
+  const dy = at.y - at.h / 2 - (f.y - 15);
+  const d = Math.hypot(dx, dy) || 1;
+  const light: Hit = {
+    dmg: 9,
+    angle: 40,
+    base: 3,
+    growth: 0.026,
+    dir: Math.sign(dx) || 1,
+    heavy: false,
+    source: 'shot',
+    element: 'holy',
+    attacker: f,
+  };
+  w.shoot('lance', f.team, f.x, f.y - 15, (dx / d) * 9, (dy / d) * 9, light, { life: 40 });
 }
 
 /** A light blow glances off an invader, who answers at once. */
@@ -147,6 +209,8 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   let dmg = hit.dmg;
   let crit = false;
   let kb = 1;
+  /** What the arena leaves of all damage. */
+  let scale = 1;
   /** A guard was broken. */
   let opened = false;
   if (attacker) {
@@ -154,13 +218,19 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
     kb = attacker.stats.kb;
     if (attacker.rage > 0)
       dmg *= attacker.rageLevel >= 5 ? 1.5 : attacker.rageLevel >= 3 ? 1.35 : 1.25;
-    if (attacker.grudge > 0 && hit.heavy && hit.source === 'melee') {
+    if (attacker.grudge > 0 && hit.heavy && byArm(hit)) {
       dmg *= GRUDGE_DAMAGE;
       attacker.grudge = 0;
     }
+    if (direct) dmg *= oathDamage(attacker, t, hit);
+    if (direct && avenging(w, attacker)) {
+      dmg *= DECREE.vengeance.dmg;
+      kb *= DECREE.vengeance.kb;
+    }
+    if (hit.source === 'melee') dmg *= ARMS[attacker.moveCls].power?.(w, attacker, t) ?? 1;
     if (direct && w.rng.chance(attacker.stats.crit)) {
       crit = true;
-      dmg *= CRIT;
+      dmg *= CRIT * (attacker.stats.oaths.includes('execution') ? OATH.execution : 1);
       kb *= 1.08;
     }
   }
@@ -169,6 +239,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
     if (t.aegis > 0 && hit.source !== 'burn') {
       w.emit('block', x, y, { id: t.id });
       if (a && hit.source === 'melee') a.hitstop = 8;
+      if (a && direct && !hit.soft && t.aegisForm === 1) answer(w, t, a);
       return Contact.Block;
     }
     // Hooks drag a foe out from behind a shield.
@@ -177,12 +248,23 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       return Contact.Block;
     }
     dmg *= t.stats.taken;
+    if (t.ward > 0) {
+      const soaked = Math.min(t.ward, dmg);
+      t.ward -= soaked;
+      dmg -= soaked;
+      if (t.ward <= 0) {
+        w.emit('ward', t.x, t.y - t.h / 2, { id: t.id, tag: 'gone' });
+        ARMS[t.build.weapon.cls].unveiled?.(w, t);
+      }
+    }
     if (w.mode === 'arena') {
-      dmg *= ARENA_DAMAGE;
+      scale = ARENA_DAMAGE;
+      dmg *= scale;
       t.percent = Math.min(999, t.percent + dmg);
     } else t.hp -= dmg;
     if (attacker) t.lastHitBy = attacker.id;
-    if (hit.source !== 'burn' && t.build.relics.includes('horn')) t.grudge = GRUDGE_TIME;
+    if (a?.type === 'enemy' && direct) drink(w, a);
+    if (hit.source !== 'burn' && t.stats.relics.includes('horn')) t.grudge = GRUDGE_TIME;
   } else {
     if (t.state === 'guard' && direct && (a ? Math.sign(a.x - t.x) : -hit.dir) !== -t.facing) {
       if (!hit.heavy && !hit.pull) {
@@ -191,7 +273,10 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       }
       opened = true;
     }
-    t.hp -= dmg;
+    if (shelteredBy(w, t)) dmg *= HERALD.taken;
+    const plated = t.plate > 0;
+    t.hp -= soak(t, hit, dmg);
+    if (plated && t.plate <= 0) opened = true;
   }
 
   if (attacker) attacker.tally.dealt += dmg;
@@ -199,7 +284,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
 
   if (!hit.soft) {
     if (t.type === 'fighter') launchFighter(w, t, hit, kb);
-    else staggerEnemy(t, hit, kb, dmg);
+    else if (t.plate <= 0) staggerEnemy(t, hit, kb, dmg);
     const stop = Math.round(clamp((hit.heavy ? 6 : 3) + dmg * 0.18 + (crit ? 3 : 0), 2, 12));
     t.hitstop = Math.max(t.hitstop, stop);
     if (a && hit.source === 'melee') a.hitstop = stop;
@@ -222,17 +307,32 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   });
 
   if (attacker) onHitEffects(w, attacker, t, hit, dmg, direct);
-  if (t.type === 'fighter' && a && hit.source === 'melee' && t.build.relics.includes('thorns'))
+  if (t.type === 'fighter' && a && direct && t.stats.relics.includes('thorns'))
     applyHit(
       w,
       a,
-      { ...hit, dmg: dmg * 0.3, attacker: null, source: 'proc', soft: true },
+      { ...hit, dmg: (dmg * THORNS) / scale, attacker: null, source: 'proc', soft: true },
       a.x,
       a.y - a.h / 2,
     );
 
   if (t.type === 'enemy' && t.hp <= 0) killEnemy(w, t, attacker);
   return Contact.Hit;
+}
+
+/** Share of a blow that the Crown of Thorns hands back. */
+const THORNS = 1 / 3;
+
+const byArm = (hit: Hit): boolean => hit.source === 'melee' || hit.arm === true;
+
+/** Extra damage from the attacker's oaths, apart from critical hits. */
+function oathDamage(a: Fighter, t: Entity, hit: Hit): number {
+  const { oaths } = a.stats;
+  let k = 1;
+  if (oaths.includes('contagion') && (t.burn || t.marks)) k *= OATH.contagion;
+  if (a.veil > 0 && byArm(hit)) k *= OATH.phantom;
+  if (oaths.includes('skyfall') && byArm(hit) && !a.grounded) k *= OATH.skyfall;
+  return k;
 }
 
 const isSideEffect = (hit: Hit): boolean =>
@@ -277,6 +377,24 @@ function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
   t.grounded = false;
 }
 
+/**
+ * Foes thrown at this speed knock others over, for as long as they keep up the least of it. Damage
+ * follows speed, and grows once more with launch power, so that counts in a hunt as well.
+ */
+export const HURL = {
+  start: 3,
+  min: 2.2,
+  dmg: 3.6,
+  /** Heavy hits throw farther. */
+  heavy: 1.7,
+  /** What the thrown one keeps of its speed after a clash, and what it hands on. */
+  keep: 0.45,
+  pass: 0.75,
+  /** Speed that breaks a foe against a wall, and how long that dazes it. */
+  wall: 2.6,
+  daze: 14,
+} as const;
+
 function staggerEnemy(t: Enemy, hit: Hit, kb: number, dmg: number): void {
   t.poise += dmg * (hit.heavy ? 1.6 : 1);
   const limit =
@@ -287,7 +405,7 @@ function staggerEnemy(t: Enemy, hit: Hit, kb: number, dmg: number): void {
         : 0;
   if (t.poise < limit) return;
   t.poise = 0;
-  const speed = (hit.base * kb) / t.mass;
+  const speed = (hit.base * kb * (hit.heavy ? HURL.heavy : 1)) / t.mass;
   let dir = hit.dir;
   if (hit.pull && hit.attacker) {
     dir = Math.sign(hit.attacker.x - t.x) || 1;
@@ -301,6 +419,10 @@ function staggerEnemy(t: Enemy, hit: Hit, kb: number, dmg: number): void {
   t.state = 'stun';
   t.t = 0;
   t.stun = t.kind === 'boss' ? 34 : Math.floor(12 + speed * 3);
+  // Its own attack is over, so the list of those it struck can serve the throw.
+  t.struck.clear();
+  t.hurler =
+    Math.hypot(t.vx, t.vy) >= HURL.start && hit.attacker?.type === 'fighter' ? hit.attacker : null;
 }
 
 function onHitEffects(
@@ -314,23 +436,22 @@ function onHitEffects(
   if (!direct) return;
   a.tally.hits++;
   a.hitCount++;
-  const { relics } = a.build;
+  const { relics } = a.stats;
+  if (byArm(hit)) a.veil = 0;
+  // The cut of a dash is no skill.
+  if (a.stats.oaths.includes('hunger') && !byArm(hit) && a.state !== 'dash')
+    a.cd = [Math.max(0, a.cd[0] - OATH.hunger), Math.max(0, a.cd[1] - OATH.hunger)];
   // Blood Pact lasts as long as the blows keep landing, up to a point.
   if (a.rage > 0 && hit.source === 'melee')
     a.rage = Math.max(a.rage, Math.min(a.rage + PACT_GAIN, PACT_MAX));
-  const leech = a.stats.leech + (a.rage > 0 ? 0.08 : 0);
+  const leech = a.stats.leech + (a.rage > 0 ? (a.rageForm === 2 ? 0.18 : 0.08) : 0);
   if (leech > 0) {
     const most = w.mode === 'run' ? a.stats.maxHp * LEECH_CAP : Infinity;
     heal(w, a, Math.min(dmg * leech, most));
   }
-  if (a.stats.burn > 0 || hit.burns)
-    t.burn = {
-      ticks: 5,
-      // Every hit relights it, so in the arena it has to stay a small extra.
-      dmg: 1.3 * Math.max(1, a.stats.burn) * (w.mode === 'arena' ? 0.36 : 1),
-      t: 0,
-      from: a,
-    };
+  if (a.faction === 'hell') sear(w, a, t, hit);
+  else if (a.stats.burn > 0 || hit.source !== 'melee') addMark(w, a, t, hit.dooms);
+  if (hit.source === 'melee') ARMS[a.moveCls].land?.(w, a, t, hit);
 
   const element = a.faction === 'hell' ? 'fire' : 'holy';
   const proc = (d: number, base: number): Hit => ({
@@ -344,7 +465,7 @@ function onHitEffects(
     element,
     attacker: a,
   });
-  if (hit.heavy && hit.source === 'melee') {
+  if (hit.heavy && byArm(hit)) {
     if (relics.includes('ember')) w.blast(t.x, t.y - t.h / 2, 30, a.team, proc(14, 2.8));
     if (relics.includes('hourglass'))
       a.cd = [Math.max(0, a.cd[0] - 150), Math.max(0, a.cd[1] - 150)];
@@ -354,8 +475,115 @@ function onHitEffects(
     w.zone('bolt', a.team, t.x, t.y, 26, 150, proc(9, 2.2), { delay: 8, life: 7 });
 }
 
+/** Hell's fire: burning hits deepen the burn, and a heavy blow makes all of it erupt. */
+function sear(w: World, a: Fighter, t: Entity, hit: Hit): void {
+  if (t.burn && hit.heavy && hit.source === 'melee') {
+    const { stacks } = t.burn;
+    t.burn = null;
+    w.emit('rupture', t.x, t.y - t.h / 2, { n: stacks, id: t.id });
+    w.blast(t.x, t.y - t.h / 2, RUPTURE.r, a.team, {
+      dmg: RUPTURE.base + RUPTURE.each * stacks,
+      angle: 65,
+      base: 2.6,
+      growth: 0.02,
+      dir: hit.dir,
+      heavy: false,
+      source: 'proc',
+      element: 'fire',
+      attacker: a,
+    });
+    return;
+  }
+  const lit = hit.source === 'melee' && ARMS[a.moveCls].burns?.(a, hit);
+  if (a.stats.burn <= 0 && !hit.burns && !lit) return;
+  const stacks = hit.dooms ? CINDERS : Math.min(CINDERS, (t.burn?.stacks ?? 0) + 1);
+  t.burn = {
+    stacks,
+    ticks: 5,
+    // Every hit relights it, so in the arena it has to stay a small extra.
+    dmg: 1.3 * (0.6 + 0.2 * stacks) * Math.max(1, a.stats.burn) * (w.mode === 'arena' ? 0.5 : 1),
+    t: 0,
+    from: a,
+  };
+}
+
+/** Heaven's light: marks gather on a foe, and the last one is the verdict. */
+export function addMark(w: World, a: Fighter, t: Entity, all = false): void {
+  if (!all && t.marks && t.marks.t < MARK_GAP) return;
+  const n = all ? MARKS : (t.marks?.n ?? 0) + 1;
+  if (n < MARKS) {
+    t.marks = { n, t: 0 };
+    w.emit('mark', t.x, t.y - t.h / 2, { n, id: t.id });
+    return;
+  }
+  t.marks = null;
+  w.zone(
+    'verdict',
+    a.team,
+    t.x,
+    t.y,
+    30,
+    150,
+    {
+      dmg:
+        (w.mode === 'run' ? VERDICT.dmgRun : VERDICT.dmg) +
+        // The first rank is what lets a weapon mark. The bow does so anyway, and gains by it here.
+        VERDICT.more * Math.max(0, a.stats.burn - (marksAnyway(a.build.weapon.cls) ? 0 : 1)),
+      angle: 75,
+      base: 2.4,
+      growth: 0.02,
+      dir: a.facing,
+      heavy: false,
+      source: 'proc',
+      element: 'holy',
+      attacker: a,
+    },
+    { delay: 9, life: 6 },
+  );
+  addVeil(w, a);
+}
+
+/** Marks are not lost with whoever bore them: they fly on to the next foe, and add up there. */
+function passMarks(w: World, e: Enemy, by: Fighter): void {
+  if (!e.marks) return;
+  const next = w.nearestFoe(by.team, e.x, e.y - e.h / 2, MARK_FLIGHT);
+  if (!next) return;
+  w.emit('pass', e.x, e.y - e.h / 2, { n: e.marks.n, id: next.id });
+  const n = e.marks.n + (next.marks?.n ?? 0);
+  e.marks = null;
+  if (n >= MARKS) addMark(w, by, next, true);
+  else next.marks = { n, t: 0 };
+}
+
+/** Veils a fighter in light, unless a stronger veil is still up. */
+export function addVeil(w: World, f: Fighter, share = 1): void {
+  const ward = (w.mode === 'run' ? VERDICT.wardRun : VERDICT.ward) * share;
+  if (f.ward <= 0) w.emit('ward', f.x, f.y - f.h / 2, { id: f.id });
+  f.ward = Math.max(f.ward, ward);
+  f.wardT = VERDICT.wardTime;
+}
+
+/** Experience for each kind of foe. */
+const XP: Record<EnemyKind, number> = {
+  grunt: 8,
+  hopper: 7,
+  flyer: 8,
+  caster: 10,
+  charger: 11,
+  brute: 18,
+  digger: 12,
+  mourner: 12,
+  invader: 45,
+  boss: 90,
+};
+
 function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
   e.dead = true;
+  lastWords(w, e);
+  if (!e.raised && !e.small && e.thief === 0 && e.kind !== 'boss' && e.kind !== 'invader') {
+    const { kind, x, y, maxHp, dmg } = e;
+    w.fallen.push({ kind, x, y, maxHp, dmg, at: w.frame });
+  }
   w.emit(e.kind === 'boss' ? 'bosskill' : 'kill', e.x, e.y - e.h / 2, {
     tag: e.faction,
     n: e.w,
@@ -364,21 +592,22 @@ function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
   if (by) {
     by.tally.kills++;
     if (by.faction === 'hell') heal(w, by, 3);
+    else passMarks(w, e, by);
   }
-  const xp =
-    { grunt: 8, hopper: 7, flyer: 8, caster: 10, charger: 11, brute: 18, invader: 45, boss: 90 }[
-      e.kind
-    ] * (e.elite ? 2 : 1);
+  if (e.raised) return;
+  const xp = XP[e.kind] * (e.elite ? 2 : e.small ? 0.5 : 1);
   const orbs = clamp(Math.round(xp / 4), 2, 14);
   for (let i = 0; i < orbs; i++) w.drop('xp', e.x, e.y - e.h / 2, xp / orbs);
   const coins = (e.kind === 'boss' ? 10 : e.elite ? 5 : w.rng.int(1, 2)) * e.loot;
   for (let i = 0; i < coins; i++) w.drop('coin', e.x, e.y - e.h / 2, 5);
-  if (w.rng.chance(e.kind === 'boss' || e.kind === 'invader' ? 1 : 0.09))
+  if (w.rng.chance(e.kind === 'boss' || e.kind === 'invader' ? 1 : e.elite ? 0.4 : 0.09))
     w.drop('heart', e.x, e.y - e.h / 2, 18);
 }
 
-/** Runs a burn on any entity. */
-export function stepBurn(w: World, t: Entity): void {
+/** Runs what clings to an entity: fire, marks and veil. */
+export function stepStatus(w: World, t: Entity): void {
+  if (t.marks && ++t.marks.t > MARK_TIME) t.marks = null;
+  if (t.type === 'fighter' && t.wardT > 0 && --t.wardT === 0) t.ward = 0;
   const b = t.burn;
   if (!b) return;
   if (++b.t % 20 !== 0) return;

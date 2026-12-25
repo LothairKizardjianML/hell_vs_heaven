@@ -1,6 +1,8 @@
 import { dither, noise } from './noise';
-import { Pix, sprite, type Ramp, type Sprite } from './pixels';
+import { DENSITY, Pix, dim, sprite, type Ramp, type Sprite } from './pixels';
+import { weaponIcon } from './rig';
 import type { Faction } from '../content/factions';
+import { ULTIMATE } from '../content/weapons';
 import type { RoomType } from '../sim/run';
 
 const cache = new Map<string, Sprite>();
@@ -13,9 +15,10 @@ function once(key: string, make: () => Sprite): Sprite {
 const FIRE: Ramp = [0xc02a10, 0xff7a20, 0xffe070];
 const HOLY: Ramp = [0xe8a830, 0xffe890, 0xffffff];
 
-export type SlashTint = 'plain' | 'fire' | 'holy';
+export type SlashTint = 'ash' | 'steel' | 'fire' | 'holy';
 const SLASH: Record<SlashTint, [number, number, number]> = {
-  plain: [0xffffff, 0xd8dcf4, 0x8c90b8],
+  ash: [0xf4d8b8, 0xb06448, 0x542430],
+  steel: [0xffffff, 0xd8dcf4, 0x8c90b8],
   fire: [0xfff0b0, 0xff8a30, 0xb8281c],
   holy: [0xffffff, 0xfff0a0, 0xe0a030],
 };
@@ -28,14 +31,16 @@ export function slash(from: number, to: number, r: number, k: number, tint: Slas
   const step = Math.min(5, Math.floor(k * 6));
   return once(`s${from}|${to}|${r}|${step}|${tint}`, () => {
     const size = Math.ceil(r) + 4;
-    const p = new Pix(size * 2, size * 2);
+    const p = new Pix(size * 2, size * 2, DENSITY);
     const head = Math.min(1, 0.45 + step * 0.22);
     const tail = Math.max(0, step * 0.2 - 0.25);
     const [hot, mid, low] = SLASH[tint];
-    for (let y = 0; y < size * 2; y++)
-      for (let x = 0; x < size * 2; x++) {
-        const dx = x - size;
-        const dy = size - y;
+    // Hell's cuts are torn, Heaven's are clean.
+    const torn = tint === 'ash' || tint === 'fire' ? 1.1 : 0.3;
+    for (let py = 0; py < p.h; py++)
+      for (let px = 0; px < p.w; px++) {
+        const dx = (px + 0.5) / DENSITY - size - 0.5;
+        const dy = size + 0.5 - (py + 0.5) / DENSITY;
         const d = Math.hypot(dx, dy);
         if (d > r || d < r * 0.35) continue;
         let a = (Math.atan2(dy, dx) * 180) / Math.PI;
@@ -50,8 +55,16 @@ export function slash(from: number, to: number, r: number, k: number, tint: Slas
         const inside = r - d;
         if (inside > width) continue;
         const q = inside / Math.max(1, width);
-        if (step > 3 && dither(x, y) < (step - 3) * 0.3) continue;
-        p.set(x, y, q < 0.3 ? hot : q < 0.65 ? mid : low);
+        // Streaks run along the sweep, and it breaks up as it fades.
+        const streak = (noise(d * 1.1, along * 5, 4096, 51) - 0.5) * torn;
+        if (
+          dither(px, py) <
+          (step > 3 ? (step - 3) * 0.3 : 0) +
+            Math.max(0, q - 0.75 + (torn > 1 ? streak * 0.7 : 0)) * 2
+        )
+          continue;
+        const v = q + streak;
+        p.dot(dx + size, size - dy, v < 0.28 ? hot : v < 0.62 ? mid : low);
       }
     return sprite(p, size, size);
   });
@@ -60,7 +73,7 @@ export function slash(from: number, to: number, r: number, k: number, tint: Slas
 export function stab(r: number, k: number, tint: SlashTint): Sprite {
   const step = Math.min(4, Math.floor(k * 5));
   return once(`t${r}|${step}|${tint}`, () => {
-    const p = new Pix(Math.ceil(r) + 14, 20);
+    const p = new Pix(Math.ceil(r) + 14, 20, DENSITY);
     const [hot, mid, low] = SLASH[tint];
     const x0 = 4 + step * r * 0.16;
     p.limb(x0, 10, r - 2, 10, 0.6, 4 - step * 0.7, low);
@@ -81,14 +94,19 @@ export type ShotArt =
   | 'bighalo'
   | 'wave'
   | 'shock'
-  | 'feather';
+  | 'feather'
+  | 'reaper';
 
 /** Shots point right and are turned to face their flight. */
 export function shotArt(kind: ShotArt, side: Faction, t: number): Sprite {
   const i = Math.floor(t) % 4;
+  if (kind === 'reaper')
+    return once(`p${kind}${side}`, () =>
+      sprite(weaponIcon('scythe', side, ULTIMATE, DENSITY), 14, 14),
+    );
   return once(`p${kind}${side}${i}`, () => {
     const hot = side === 'hell' ? FIRE : HOLY;
-    const p = new Pix(48, 40);
+    const p = new Pix(48, 40, DENSITY);
     const x = 26;
     const y = 20;
     const wob = [0, 1.2, 0, -1.2][i];
@@ -188,7 +206,7 @@ export function shotArt(kind: ShotArt, side: Faction, t: number): Sprite {
 export function soulArt(t: number): Sprite {
   const i = Math.floor(t) % 6;
   return once(`soul${i}`, () => {
-    const p = new Pix(32, 40);
+    const p = new Pix(32, 40, DENSITY);
     const c: Ramp = [0x4a6cc8, 0x9cc8ff, 0xf4fbff];
     for (const [dx, len] of [
       [-6, 9],
@@ -209,7 +227,7 @@ export function soulArt(t: number): Sprite {
 export function flame(side: Faction, t: number, size: number): Sprite {
   const i = Math.floor(t) % 6;
   return once(`f${side}${i}${size}`, () => {
-    const p = new Pix(24, 32);
+    const p = new Pix(24, 32, DENSITY);
     const c = side === 'hell' ? FIRE : HOLY;
     const lick = (dx: number, h: number, r: number, col: number): void => {
       const s = Math.sin(i * 1.05 + dx * 2) * 2;
@@ -227,45 +245,83 @@ export function flame(side: Faction, t: number, size: number): Sprite {
 export function portal(side: Faction, t: number): Sprite {
   const i = Math.floor(t) % 6;
   return once(`d${side}${i}`, () => {
-    const p = new Pix(48, 60);
-    const frame: Ramp =
-      side === 'hell' ? [0x2c1420, 0x5a2c3a, 0x9a5058] : [0x98a8d4, 0xdce6fa, 0xffffff];
-    const glowC = side === 'hell' ? [0x5a0c18, 0xb02818, 0xff7a28] : [0x4a90e0, 0x9cd0ff, 0xf0faff];
-    for (let y = 4; y < 58; y++)
-      for (let x = 6; x < 42; x++) {
+    const p = new Pix(48, 60, DENSITY);
+    const hell = side === 'hell';
+    const frame: Ramp = hell ? [0x1c1418, 0x40363a, 0x7c6a66] : [0x605a54, 0x988e7e, 0xd4c8ac];
+    const gilt: Ramp = [0x6c4c20, 0xb88c3c, 0xf4d888];
+    const glowC = hell
+      ? [0x2a0808, 0x6e1812, 0xb83a14, 0xf07a24]
+      : [0x5c4a28, 0xa88440, 0xe4c060, 0xfbeab0];
+    for (let py = 0; py < p.h; py++)
+      for (let px = 0; px < p.w; px++) {
+        const x = px / DENSITY;
+        const y = py / DENSITY;
+        if (y < 4 || y >= 58 || Math.abs(x - 24) > 17) continue;
         const nx = (x - 24) / 15;
         const ny = y < 22 ? (y - 22) / 17 : 0;
         const d = Math.hypot(nx, ny);
-        if (d > 1.18) continue;
-        if (d > 0.98) p.set(x, y, frame[x < 24 ? 1 : x > 38 ? 0 : 2]);
-        else {
-          const v =
-            noise(x / 5 + Math.sin(y / 6 + i) * 0.8, (y + i * 10) / 10, 6, 3) +
-            (1 - d) * 0.5 +
-            (dither(x, y) - 0.5) * 0.3;
-          p.set(x, y, v > 0.95 ? glowC[2] : v > 0.6 ? glowC[1] : glowC[0]);
-        }
+        if (d > 0.98) continue;
+        const v =
+          noise(x / 4 + Math.sin(y / 6 + i) * 0.8, (y + i * 10) / 10, 6, 3) * 2.6 +
+          (1 - d) * 1.2 +
+          (dither(px, py) - 0.5) * 0.8 -
+          0.6;
+        p.dot(x - 0.25, y - 0.25, glowC[Math.max(0, Math.min(3, Math.floor(v)))]);
       }
-    if (side === 'hell') {
-      p.limb(8, 14, 2, 3, 2.6, 0.5, [0x9a8468, 0xd9c8a0, 0xfff4d2]);
-      p.limb(40, 14, 46, 3, 2.6, 0.5, [0x9a8468, 0xd9c8a0, 0xfff4d2]);
-    } else {
-      p.ring(24, 3, 9, 2, 0xe8a830, 0xfff0a0);
-      p.rect(5, 54, 6, 4, 0xf0b63a);
-      p.rect(37, 54, 6, 4, 0xf0b63a);
+    // The arch, stone by stone.
+    p.grain = 'stone';
+    for (const s of [-1, 1])
+      for (let n = 0; n < 6; n++)
+        p.limb(
+          24 + s * 16.4,
+          24 + n * 6,
+          24 + s * 16.4,
+          27.4 + n * 6,
+          2.3,
+          2.3,
+          n % 2 ? frame : dim(frame, 0.88),
+        );
+    for (let n = 0; n <= 8; n++) {
+      const q = Math.PI + (n / 8) * Math.PI;
+      const [x, y] = [24 + Math.cos(q) * 16.4, 22 + Math.sin(q) * 18.2];
+      p.ellipse(x, y, 3.1, 2.9, n % 2 ? frame : dim(frame, 0.88));
     }
-    p.outline(side === 'hell' ? 0x12060c : 0x5a6aa0);
+    p.limb(5, 57, 11, 57, 1.4, 1.4, frame);
+    p.limb(37, 57, 43, 57, 1.4, 1.4, frame);
+    if (hell) {
+      p.grain = 'bone';
+      const bone: Ramp = [0x6c5a48, 0xb09c7c, 0xe8d8b4];
+      for (const s of [-1, 1]) {
+        p.limb(24 + s * 15, 13, 24 + s * 21, 9, 2.2, 1.6, bone);
+        p.limb(24 + s * 21, 9, 24 + s * 22, 1.5, 1.6, 0.1, bone);
+      }
+      p.grain = 'skin';
+      p.ellipse(24, 4.4, 3.2, 3, bone);
+      p.ellipse(22.8, 4.6, 0.8, 0.8, 0x140608);
+      p.ellipse(25.2, 4.6, 0.8, 0.8, 0x140608);
+    } else {
+      p.grain = 'steel';
+      p.ring(24, 3, 8, 1.8, gilt[1], gilt[2]);
+      for (const n of [-2, -1, 0, 1, 2])
+        p.limb(24 + n * 3, 4, 24 + n * 4.4, 1 + Math.abs(n), 0.5, 0.1, gilt);
+      for (const s of [-1, 1]) p.limb(24 + s * 13.6, 24, 24 + s * 19, 24, 0.7, 0.7, gilt);
+    }
+    p.outline(hell ? 0x0e0608 : 0x2a2420);
     return sprite(p, 24, 58);
   });
 }
 
 export function chestArt(side: Faction, open: boolean): Sprite {
   return once(`c${side}${open}`, () => {
-    const p = new Pix(36, 34);
-    const wood: Ramp =
-      side === 'hell' ? [0x2c1420, 0x5a2a34, 0x904c4c] : [0xa8b4dc, 0xe4ecfc, 0xffffff];
-    const trim: Ramp =
-      side === 'hell' ? [0x9a5010, 0xe08a2c, 0xffd070] : [0xa8701c, 0xf0b83c, 0xfff0a0];
+    const p = new Pix(36, 34, DENSITY);
+    const hell = side === 'hell';
+    const wood: Ramp = hell ? [0x20141a, 0x4a3230, 0x80604e] : [0x5c5850, 0xa09884, 0xe4d8b8];
+    const trim: Ramp = hell ? [0x4c2c14, 0x9c6428, 0xe0a860] : [0x6c4c20, 0xb88c3c, 0xf4d888];
+    const band = (x0: number, y0: number, x1: number, y1: number): void => {
+      p.grain = 'steel';
+      p.limb(x0, y0, x1, y1, 0.8, 0.8, trim);
+    };
+    p.grain = hell ? 'wood' : 'stone';
     p.poly(
       [
         [6, 18],
@@ -275,9 +331,13 @@ export function chestArt(side: Faction, open: boolean): Sprite {
       ],
       wood,
     );
-    p.rect(6, 18, 25, 2, trim[1]);
-    p.rect(6, 30, 25, 2, trim[0]);
-    for (const x of [8, 27]) p.rect(x, 18, 2, 14, trim[1]);
+    for (const y of [22, 26]) p.line(7, y, 29, y, wood[0]);
+    band(6.6, 18.6, 29.6, 18.6);
+    band(7.4, 31, 28.8, 31);
+    for (const x of [8.4, 27.6]) {
+      band(x, 19, x, 31);
+      for (const y of [20.5, 25, 29.5]) p.dot(x, y, trim[2]);
+    }
     if (open) {
       p.poly(
         [
@@ -288,24 +348,29 @@ export function chestArt(side: Faction, open: boolean): Sprite {
         ],
         [wood[0], wood[0], wood[1]],
       );
-      p.rect(5, 11, 27, 2, trim[1]);
-      p.rect(8, 14, 21, 4, 0xffe890);
-      p.rect(12, 13, 13, 2, 0xffffff);
+      band(5.6, 4, 30.4, 4);
+      band(6, 12, 30, 12);
+      p.limb(8, 15.4, 28, 15.4, 1.9, 1.9, 0xffe08a);
+      p.limb(12, 15, 24, 15, 0.9, 0.9, 0xffffff);
     } else {
+      p.grain = hell ? 'wood' : 'stone';
       p.poly(
         [
-          [7, 9],
-          [29, 9],
+          [8, 8],
+          [28, 8],
           [31, 17],
           [5, 17],
         ],
         wood,
       );
-      p.rect(5, 16, 27, 2, trim[2]);
-      p.rect(16, 14, 5, 7, trim[1]);
-      p.rect(18, 17, 1, 2, 0x201018);
+      p.line(6.6, 12.4, 29.4, 12.4, wood[0]);
+      band(5.4, 17, 30.6, 17);
+      for (const x of [9.6, 26.4]) band(x, 8.6, x - (x < 18 ? 1.4 : -1.4), 16.4);
+      p.ellipse(18, 18, 2.4, 3, trim);
+      p.ellipse(18, 17.4, 0.7, 0.7, 0x140a0c);
+      p.line(18, 17.6, 18, 19.6, 0x140a0c);
     }
-    p.outline(side === 'hell' ? 0x12060c : 0x3a4070);
+    p.outline(hell ? 0x0e0608 : 0x2a2420);
     return sprite(p, 18, 32);
   });
 }
@@ -313,7 +378,7 @@ export function chestArt(side: Faction, open: boolean): Sprite {
 export function pickupArt(kind: 'xp' | 'coin' | 'heart', side: Faction, t: number): Sprite {
   const i = Math.floor(t) % 4;
   return once(`k${kind}${side}${i}`, () => {
-    const p = new Pix(14, 16);
+    const p = new Pix(14, 16, DENSITY);
     if (kind === 'xp') {
       const c: Ramp =
         side === 'hell' ? [0x9a1840, 0xff4a70, 0xffc0d0] : [0x1a70c0, 0x50c8ff, 0xe0f8ff];
@@ -377,11 +442,14 @@ export function drawPool(
     side === 'hell' ? ['#a82410', '#f0601c', '#ffd060'] : ['#e8b850', '#ffe8a0', '#ffffff'];
   g.fillStyle = deep;
   g.fillRect(x, y + 2, w, 13);
-  for (let i = 0; i < w; i += 2) {
-    const h = Math.sin((x + i) * 0.12 + time * 2.4) * 1.6 + Math.sin((x + i) * 0.31 - time * 3.1);
+  const at = (i: number): number =>
+    Math.round((Math.sin(i * 0.12 + time * 2.4) * 1.6 + Math.sin(i * 0.31 - time * 3.1)) * 2) / 2;
+  for (let i = 0; i < w; i++) {
+    const h = y + at(x + i);
+    const thick = 4 + Math.sin((x + i) * 0.23 + time) * 2;
     g.fillStyle = mid;
-    g.fillRect(x + i, Math.round(y + h), 2, 6);
+    g.fillRect(x + i, h, 1, Math.round(thick * 2) / 2);
     g.fillStyle = top;
-    g.fillRect(x + i, Math.round(y + h), 2, 1);
+    g.fillRect(x + i, h, 1, 0.5 + (((x + i) * 7) % 11 < 3 ? 0.5 : 0));
   }
 }

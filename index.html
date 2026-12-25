@@ -17,6 +17,14 @@
         display: grid;
         place-items: center;
       }
+      #loading {
+        position: fixed;
+        color: #b8a478;
+        font:
+          20px Georgia,
+          serif;
+        letter-spacing: 0.3em;
+      }
       canvas {
         display: block;
         outline: none;
@@ -25,6 +33,7 @@
   </head>
   <body>
     <canvas id="game" tabindex="0" aria-label="Hell vs Heaven game"></canvas>
+    <div id="loading">Loading</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -11,6 +11,7 @@ export const PAD_ACTIONS = [
   'Block',
   'Skill1',
   'Skill2',
+  'Bag',
 ] as const;
 export type PadAction = (typeof PAD_ACTIONS)[number];
 /** Standard gamepad button numbers. An action may sit on several. */
@@ -24,6 +25,8 @@ export interface Settings {
   rumble: boolean;
   /** Whether training was opened before, so the title can stop pointing to it. */
   trained: boolean;
+  /** Whether phase 1 is shorter from the second round on. */
+  shortHunts: boolean;
   /** Physical key codes for each player, so they sit in the same place on any layout. */
   keys: [Bindings, Bindings];
   /** Shared by every controller. */
@@ -38,6 +41,7 @@ export const DEFAULT_PAD: PadBindings = {
   Block: [6, 7],
   Skill1: [4],
   Skill2: [5],
+  Bag: [8],
 };
 
 export const DEFAULT_KEYS: [Bindings, Bindings] = [
@@ -53,6 +57,7 @@ export const DEFAULT_KEYS: [Bindings, Bindings] = [
     Skill1: 'KeyR',
     Skill2: 'KeyT',
     Block: 'KeyE',
+    Bag: 'KeyQ',
   },
   {
     Left: 'ArrowLeft',
@@ -66,6 +71,7 @@ export const DEFAULT_KEYS: [Bindings, Bindings] = [
     Skill1: 'KeyI',
     Skill2: 'KeyO',
     Block: 'KeyU',
+    Bag: 'KeyP',
   },
 ];
 
@@ -77,6 +83,7 @@ const defaults = (): Settings => ({
   shake: true,
   rumble: true,
   trained: false,
+  shortHunts: false,
   keys: [{ ...DEFAULT_KEYS[0] }, { ...DEFAULT_KEYS[1] }],
   pad: structuredClone(DEFAULT_PAD),
 });
@@ -111,6 +118,7 @@ function load(): Settings {
       shake: saved.shake ?? base.shake,
       rumble: saved.rumble ?? base.rumble,
       trained: saved.trained ?? base.trained,
+      shortHunts: saved.shortHunts ?? base.shortHunts,
       keys: mergeKeys(saved.keys),
       pad: { ...base.pad, ...saved.pad },
     };

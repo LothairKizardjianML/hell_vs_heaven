@@ -59,5 +59,15 @@ function start(): void {
   if (import.meta.env.DEV) Object.assign(window, { game });
 }
 
-if (params.has('gallery')) showGallery(canvas);
-else start();
+if (params.has('gallery')) {
+  document.getElementById('loading')?.remove();
+  showGallery(canvas);
+} else {
+  // Painting the skies takes a moment, so the page gets to show that it is loading first.
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      start();
+      document.getElementById('loading')?.remove();
+    }),
+  );
+}

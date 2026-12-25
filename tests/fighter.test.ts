@@ -113,7 +113,9 @@ describe('fighter attacks', () => {
     const [plain] = heavy(0);
     const [angry, left] = heavy(200);
     expect(plain).toBeGreaterThan(0);
-    expect(angry).toBeCloseTo(plain * 1.5, 1);
+    // Hellfang's fire burns the same either way.
+    expect(angry / plain).toBeGreaterThan(1.45);
+    expect(angry / plain).toBeLessThanOrEqual(1.5);
     expect(left).toBe(0);
   });
 
@@ -162,6 +164,7 @@ describe('fighter attacks', () => {
       foe.percent = 80;
       f.stats.crit = 0;
       f.build.relics = relics;
+      f.stats = { ...f.stats, relics };
       w.fighters.push(foe);
       for (let i = 0; i < 70; i++) w.step([i < 2 ? B.Heavy : 0, 0]);
       return foe.x - f.x;
@@ -174,6 +177,7 @@ describe('fighter attacks', () => {
       const { w, f } = flatWorld('arena');
       const foe = newFighter(w, 1, newBuild('heaven'), f.x + 110, 160);
       f.build.relics = relics;
+      f.stats = { ...f.stats, relics };
       w.fighters.push(foe);
       for (let i = 0; i < 50; i++) w.step([i < 2 ? B.Heavy | B.Right : 0, 0]);
       return foe.percent;

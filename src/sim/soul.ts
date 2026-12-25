@@ -1,4 +1,4 @@
-import type { Fighter, Hit } from './entities';
+import { counts, type Fighter, type Hit } from './entities';
 import type { World } from './world';
 import { overlaps, type Box } from '../core/math';
 import { STAGE_FLOOR } from '../content/stages';
@@ -39,9 +39,6 @@ export const soulBox = (s: Soul): Box => ({
   w: SOUL.r * 2,
   h: SOUL.r * 2,
 });
-
-/** Damage and side effects of older hits do not count, only real blows. */
-const counts = (hit: Hit): boolean => hit.source !== 'burn' && hit.source !== 'proc';
 
 export function spawnSoul(w: World): Soul {
   const dir = w.rng.chance(0.5) ? 1 : -1;

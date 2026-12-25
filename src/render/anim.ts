@@ -3,6 +3,7 @@ import type { Sprite } from '../art/pixels';
 import type { AnimId } from '../art/poses';
 import {
   chargerFrame,
+  diggerFrame,
   flyerFrame,
   heroFor,
   hopperFrame,
@@ -10,12 +11,12 @@ import {
   prepare,
   rigFrame,
 } from '../art/sprites';
-import type { Faction } from '../content/factions';
+import { otherFaction, type Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
 import { SKILLS } from '../content/skills';
 import type { MoveId, Weapon } from '../content/weapons';
-import { MOVES } from '../content/weapons';
-import { INVADER_WINDUP } from '../sim/enemies';
+import { MOVES, starter } from '../content/weapons';
+import { INVADER_WINDUP, PRAYER } from '../sim/enemies';
 import type { Enemy, Fighter } from '../sim/entities';
 
 const MOVE_ANIM: Record<MoveId, AnimId> = {
@@ -63,10 +64,10 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
       const m = MOVES[f.moveCls][f.move];
       let id = MOVE_ANIM[f.move];
       if (
-        f.moveCls === 'spear' &&
+        (f.moveCls === 'lance' || f.moveCls === 'bow') &&
         (id === 'light1' || id === 'light2' || id === 'light3' || id === 'heavy')
       )
-        id = 'stab';
+        id = f.moveCls === 'bow' ? 'cast' : 'stab';
       const t =
         f.move === 'slam'
           ? Math.min(1, f.moveT / (m.startup * 2))
@@ -113,7 +114,7 @@ const BOSS_ANIM: Record<string, AnimId> = {
   spiral: 'cast',
 };
 
-const INVADER_BLADE: Weapon = { cls: 'blade', rarity: 2, affix: 'none' };
+const invaderArm = (f: Faction): Weapon => ({ ...starter(f), rarity: 2 });
 
 /** Gets the foes of one side ready while the first room is still calm. The boss comes later on. */
 export function prepareFoes(faction: Faction): void {
@@ -121,10 +122,14 @@ export function prepareFoes(faction: Faction): void {
   prepare(FOE_LOOKS.grunt[faction], [...common, 'light3']);
   prepare(FOE_LOOKS.caster[faction], [...common, 'cast']);
   prepare(FOE_LOOKS.brute[faction], [...common, 'heavy']);
+  if (faction === 'heaven') prepare(FOE_LOOKS.mourner.heaven, [...common, 'raise', 'cast']);
+  // The other side's bosses come as well, after those of this one.
   const boss = [...new Set(Object.values(BOSS_ANIM))];
-  prepare(FOE_LOOKS.boss[faction], [...common, ...boss]);
-  prepare(FOE_LOOKS.boss2[faction], [...common, ...boss]);
-  prepare(heroFor(faction === 'hell' ? 'heaven' : 'hell', true, INVADER_BLADE), [
+  for (const side of [faction, otherFaction(faction)]) {
+    prepare(FOE_LOOKS.boss[side], [...common, ...boss]);
+    prepare(FOE_LOOKS.boss2[side], [...common, ...boss]);
+  }
+  prepare(heroFor(otherFaction(faction), true, invaderArm(otherFaction(faction))), [
     ...common,
     'light1',
     'light2',
@@ -147,6 +152,8 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
   switch (e.kind) {
     case 'charger':
       return chargerFrame(e.faction, beast, e.state === 'strike' ? time * 3 : stride / 40);
+    case 'digger':
+      return diggerFrame(beast, time * (e.state === 'windup' ? 3 : 0.7) + e.id * 0.3);
     case 'flyer':
       return flyerFrame(e.faction, beast, time * 1.6 + e.id * 0.3);
     case 'hopper': {
@@ -161,7 +168,7 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
       return hopperFrame(e.faction, squash, time);
     }
     case 'invader': {
-      const look = heroFor(e.faction, true, INVADER_BLADE);
+      const look = heroFor(e.faction, true, invaderArm(e.faction));
       const thrust = e.pattern === 'thrust';
       const swing: AnimId = thrust ? 'stab' : e.pattern === 'crush' ? 'heavy' : 'light1';
       if (e.state === 'windup')
@@ -187,10 +194,20 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
           ? (BOSS_ANIM[e.pattern] ?? 'heavy')
           : e.kind === 'caster'
             ? 'cast'
-            : e.kind === 'brute'
-              ? 'heavy'
-              : 'light3';
-      const wind = e.kind === 'boss' ? 30 : e.kind === 'brute' ? 36 : e.kind === 'caster' ? 34 : 21;
+            : e.kind === 'mourner'
+              ? e.pattern === 'raise'
+                ? 'raise'
+                : 'cast'
+              : e.kind === 'brute'
+                ? 'heavy'
+                : 'light3';
+      const wind = {
+        grunt: 21,
+        caster: 34,
+        brute: 36,
+        mourner: e.pattern === 'raise' ? PRAYER.raise * 0.5 : PRAYER.smite,
+        boss: 30,
+      }[e.kind];
       if (e.state === 'windup')
         return rigFrame(look, swing, Math.min(0.34, (0.34 * e.t) / (wind * 0.6)));
       if (e.state === 'strike') return rigFrame(look, swing, Math.min(0.75, 0.42 + e.t * 0.025));

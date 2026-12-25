@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { PASSIVES } from '../src/content/upgrades';
 import { Rng } from '../src/core/rng';
-import { newBuild, type Build } from '../src/sim/build';
-import { RivalRun, RunSession, startDepth } from '../src/sim/run';
-import { COMEBACK_GAP, LENGTHS, Series } from '../src/sim/series';
+import { STAGES } from '../src/content/stages';
+import { ArenaMatch, LAST_STOCKS } from '../src/sim/arena';
+import {
+  TROPHY,
+  arenaStats,
+  computeStats,
+  newBuild,
+  rollChoices,
+  type Build,
+} from '../src/sim/build';
+import { RivalRun, RunSession, startDepth, takeCard } from '../src/sim/run';
+import { COMEBACK_GAP, LENGTHS, Series, huntShare, matchMinutes } from '../src/sim/series';
 
 const fight = { dealt: 10, kills: 3, bestCombo: 2, hits: 5 };
 const run = { rooms: 4, kills: 20, deaths: 1 };
@@ -15,7 +24,81 @@ function pair(a: number, b: number): [Build, Build] {
   return out;
 }
 
+describe('trophies', () => {
+  /** Slays the boss that is in the room, or a made-up one. */
+  const slay = (s: RunSession): void => {
+    s.world.emit('bosskill', 0, 0, {});
+    s.update(0);
+    s.world.drain();
+  };
+
+  it('come from bosses, but only once a duel has been fought', () => {
+    const first = new RunSession('hell', 5);
+    slay(first);
+    expect(first.build.trophies).toBe(0);
+    const later = new RunSession('hell', 6, 0, first.build);
+    slay(later);
+    expect(later.build.trophies).toBe(1);
+    expect(later.news?.title).toBe('Trophy');
+  });
+
+  it('are gone with the next hunt', () => {
+    const b = newBuild('heaven');
+    b.trophies = 3;
+    expect(new RunSession('heaven', 5, 0, b).build.trophies).toBe(0);
+    const rival = new RivalRun('hell', 5, 'hard');
+    rival.update(1);
+    expect(rival.build.trophies).toBe(0);
+    rival.nextRound();
+    rival.update(1);
+    expect(rival.build.trophies).toBeGreaterThan(0);
+    rival.nextRound();
+    expect(rival.build.trophies).toBe(0);
+  });
+
+  it('toughen in the arena and nowhere else', () => {
+    const [plain, proud] = pair(5, 5).map((b, i) => ({
+      ...b,
+      faction: 'hell' as const,
+      trophies: i * 2,
+    }));
+    expect(arenaStats(proud).weight).toBeCloseTo(
+      arenaStats(plain).weight * (1 + 2 * TROPHY.weight),
+    );
+    expect(arenaStats(proud).taken).toBeCloseTo(arenaStats(plain).taken * TROPHY.taken ** 2);
+    expect(computeStats(proud)).toEqual(computeStats(plain));
+  });
+
+  it('are as far apart for a strong hunter as for a weak one', () => {
+    for (const level of [1, 6, 9, 14]) {
+      const b = newBuild('hell');
+      b.level = level;
+      const s = new RunSession('hell', 5, 0, b);
+      const doors: number[] = [];
+      for (let i = 0; i < 12; i++) {
+        s['clear']();
+        if (s.portals[0].type === 'boss') doors.push(s.visited + 1);
+        s['enter'](s.portals[0].type);
+      }
+      expect(doors).toEqual([5, 10]);
+    }
+  });
+});
+
 describe('Series', () => {
+  it('knows the round that settles it', () => {
+    const s = new Series(5);
+    const seen: boolean[] = [];
+    for (const w of [0, 0, 1, 1] as const) {
+      seen.push(s.decider);
+      s.addFight(w, [fight, fight]);
+    }
+    expect(seen).toEqual([false, false, false, false]);
+    expect(s.decider).toBe(true);
+    const m = new ArenaMatch(STAGES[0], pair(5, 5), 1, null, LAST_STOCKS);
+    expect(m.world.fighters.map((f) => f.stocks)).toEqual([4, 4]);
+  });
+
   it('ends as soon as one side has most of the rounds', () => {
     for (const n of LENGTHS) {
       const s = new Series(n);
@@ -79,6 +162,28 @@ describe('later rounds', () => {
     expect(next.visited).toBe(1);
   });
 
+  it('can shorten every hunt but the first, and the match with them', () => {
+    expect([1, 2, 7].map((r) => huntShare(r, false))).toEqual([1, 1, 1]);
+    expect(huntShare(1, true)).toBe(1);
+    expect(huntShare(2, true) * 5).toBeCloseTo(3);
+    for (const n of LENGTHS) {
+      const [least, most] = matchMinutes(n, false);
+      expect(least).toBeLessThan(most);
+      expect(matchMinutes(n, true)[1]).toBeLessThan(most);
+    }
+  });
+
+  it('gives the computer less from a shorter hunt', () => {
+    const gained = (share: number): number => {
+      const r = new RivalRun('hell', 4, 'normal');
+      r.update(1);
+      r.nextRound(share);
+      r.update(1);
+      return r.visited;
+    };
+    expect(gained(0.6)).toBeLessThan(gained(1));
+  });
+
   it('starts deeper for a stronger character', () => {
     const [low, high] = pair(3, 15);
     expect(startDepth(newBuild('hell'))).toBe(0);
@@ -86,12 +191,15 @@ describe('later rounds', () => {
   });
 
   it('lets the computer spend its consolation coins', () => {
-    const ranks = (coins: number): number => {
+    const ranks = (gift: number): number => {
       const r = new RivalRun('hell', 3, 'easy');
       r.update(1);
-      r.build.coins = coins;
+      const saved = r.build.coins;
+      r.build.coins += gift;
       r.nextRound();
-      expect(r.build.coins).toBeLessThan(75);
+      // What it put aside for the forge is left alone.
+      expect(r.build.coins).toBeGreaterThanOrEqual(saved);
+      expect(r.build.coins).toBeLessThan(saved + 75);
       const { passives, skills } = r.build;
       const sum = Object.values(passives).reduce((a, b) => a + b, 0);
       return sum + skills.reduce((a, s) => a + (s?.level ?? 0), 0);
@@ -116,6 +224,24 @@ describe('later rounds', () => {
       for (const [id, n] of Object.entries(r.build.passives))
         expect(n).toBeLessThanOrEqual(PASSIVES[id as keyof typeof PASSIVES].max);
       for (const s of r.build.skills) expect(s!.level).toBeLessThanOrEqual(5);
+    }
+  });
+});
+
+describe('the cards the computer takes', () => {
+  it('never cost it an evolved skill, and leave nothing without room', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const b = newBuild('hell');
+      b.level = 12;
+      b.skills = [
+        { id: 'firebolt', level: 5, form: 1 },
+        { id: 'rush', level: 5, form: 2 },
+      ];
+      const rng = new Rng(seed);
+      for (let n = 0; n < 6; n++) takeCard(b, rollChoices(b, 'level', rng, 12), rng);
+      expect(b.skills.map((k) => k?.id)).toEqual(['firebolt', 'rush']);
+      expect(b.skills.every((k) => k?.form)).toBe(true);
+      expect(b.spill).toBeNull();
     }
   });
 });

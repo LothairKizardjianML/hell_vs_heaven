@@ -1,3 +1,4 @@
+import { hasGlyph } from '../art/font';
 import { B, BUTTON_NAMES, type ButtonName } from '../core/buttons';
 import { PAD_ACTIONS, settings, type PadAction } from '../core/settings';
 import {
@@ -294,7 +295,7 @@ export class Input {
   keyName(code: string): string {
     if (NAMES[code]) return NAMES[code];
     const seen = this.layout?.get(code);
-    if (seen && /^[\x21-\x7e]$/.test(seen)) return seen.toUpperCase();
+    if (seen && hasGlyph(seen)) return /^[a-z]$/.test(seen) ? seen.toUpperCase() : seen;
     return code.replace(/^(Key|Digit)/, '').replace('Numpad', 'Num ');
   }
 }

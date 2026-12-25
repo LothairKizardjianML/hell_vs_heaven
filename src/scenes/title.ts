@@ -2,26 +2,28 @@ import { drawBackdrop } from '../art/backdrop';
 import { text } from '../art/font';
 import { logo } from '../art/logo';
 import { fbm } from '../art/noise';
-import { Pix, mix, type Sprite } from '../art/pixels';
+import { Pix, mix, paste, type Sprite } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { band, menuList } from '../render/ui';
 import { drawLoop } from '../render/fx-layer';
 import { FIRE, HOLY, vignette } from '../render/world-view';
-import { LENGTHS } from '../sim/series';
+import { LENGTHS, matchMinutes } from '../sim/series';
 import { Particles } from '../render/particles';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
 import { ControlsPage, SettingsPage } from './menus';
+import { SandboxScene } from './sandbox';
 import { SelectScene } from './select';
 import { TrainingScene } from './training';
 import { FACTIONS, type Faction } from '../content/factions';
 import type { WeaponClass } from '../content/weapons';
-import { settings } from '../core/settings';
+import { saveSettings, settings } from '../core/settings';
 
 const ITEMS = [
   '1 player vs computer',
   '2 players, split screen',
   'Training',
+  'Proving ground',
   'Controls',
   'Settings',
 ];
@@ -116,7 +118,8 @@ export class TitleScene implements Scene {
     play('select');
     if (this.sel < 2) this.mode = this.sel === 0;
     else if (this.sel === 2) this.side = 0;
-    else this.page = this.sel === 3 ? new ControlsPage(game) : new SettingsPage(game);
+    else if (this.sel === 3) game.go(() => new SandboxScene(game));
+    else this.page = this.sel === 4 ? new ControlsPage(game) : new SettingsPage(game);
   }
 
   private chooseSide(side: number): void {
@@ -142,6 +145,11 @@ export class TitleScene implements Scene {
       this.length = (this.length + (nav.down ? 1 : LENGTHS.length - 1)) % LENGTHS.length;
       play('move');
     }
+    if (nav.left || nav.right) {
+      settings.shortHunts = !settings.shortHunts;
+      saveSettings();
+      play('move');
+    }
     if (nav.back) {
       this.mode = null;
       play('back');
@@ -156,16 +164,16 @@ export class TitleScene implements Scene {
   private ledge(g: CanvasRenderingContext2D, time: number): void {
     g.drawImage(bridge(), 0, SCREEN_H - BRIDGE_H);
     const pose = (side: Faction, cls: WeaponClass): Sprite =>
-      rigFrame(heroFor(side, false, { cls, rarity: 1, affix: 'none' }), 'idle', time * 0.6, true);
+      rigFrame(heroFor(side, false, { cls, rarity: 1, affixes: [] }), 'idle', time * 0.6, true);
     const foot = SCREEN_H - BRIDGE_H + 22;
     drawLoop(g, 'brazier', time, 52, foot, 0.7);
-    const demon = pose('hell', 'hammer');
-    g.drawImage(demon.img, 150 - demon.ox, foot - demon.oy);
-    const angel = pose('heaven', 'spear');
+    const demon = pose('hell', 'scythe');
+    paste(g, demon, 150, foot);
+    const angel = pose('heaven', 'lance');
     g.save();
     g.translate(490, foot);
     g.scale(-1, 1);
-    g.drawImage(angel.img, -angel.ox, -angel.oy);
+    paste(g, angel);
     g.restore();
   }
 
@@ -211,10 +219,19 @@ export class TitleScene implements Scene {
         time,
         26,
       );
-      text(g, `First to win ${(n + 1) / 2}. You keep your character between rounds.`, 320, 290, {
+      const [least, most] = matchMinutes(n, settings.shortHunts);
+      const later = settings.shortHunts ? '3 minutes' : '5 minutes';
+      text(g, `←  Hunts after the first round: ${later}  →`, 320, 284, {
         align: 'center',
-        color: 0xe0d4bc,
+        color: 0xffe0b0,
       });
+      text(
+        g,
+        `First to win ${(n + 1) / 2}, about ${least} to ${most} minutes. You keep your character.`,
+        320,
+        299,
+        { align: 'center', color: 0xe0d4bc },
+      );
       const { input } = this.game;
       text(g, `${input.okLabel()} to choose, ${input.backLabel()} to go back`, 320, 316, {
         align: 'center',
@@ -237,7 +254,7 @@ export class TitleScene implements Scene {
         color: 0xa89c84,
       });
     } else {
-      menuList(g, ITEMS, this.sel, 320, 186, time, 25);
+      menuList(g, ITEMS, this.sel, 320, 182, time, 22);
       const hint = settings.trained
         ? 'Arrows and Enter, or a gamepad'
         : 'New here? Start with Training';

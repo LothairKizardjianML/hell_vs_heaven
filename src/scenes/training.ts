@@ -5,6 +5,7 @@ import { FACTIONS, type Faction } from '../content/factions';
 import { settings, saveSettings } from '../core/settings';
 import { clamp } from '../core/math';
 import { rumbleFor } from '../input/rumble';
+import { drawBag } from '../render/bag';
 import { drawArenaHud } from '../render/hud';
 import { drawPips, panel } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
@@ -72,11 +73,17 @@ export class TrainingScene implements Scene {
     }
     text(g, `${training.index + 1} / ${training.lessons.length}`, 140, 15, { color: 0xb4a88c });
     const ok = training.pause > 0;
-    text(g, ok ? 'Well done!' : lesson.title, 320, 14, {
-      align: 'center',
-      scale: 2,
-      color: ok ? 0x9cff9c : 0xffe0b0,
-    });
+    text(
+      g,
+      ok ? (lesson.gift ? `Forged: ${training.made}` : 'Well done!') : lesson.title,
+      320,
+      14,
+      {
+        align: 'center',
+        scale: 2,
+        color: ok ? 0x9cff9c : 0xffe0b0,
+      },
+    );
     if (lesson.goal > 1)
       drawPips(g, 484, 15, Math.min(training.count, lesson.goal), lesson.goal, 0x9cff9c);
     // The stick has one name for every direction, so the way to push it is spelled out.
@@ -90,6 +97,8 @@ export class TrainingScene implements Scene {
       color: 0xa89c84,
       alpha: clamp(1 - training.pause / 20, 0, 1),
     });
+    if (training.bag)
+      drawBag(g, VIEW, training.bag, match.world.fighters[0].build, game.input, 0, game.time);
     this.pause.draw(g);
   }
 }

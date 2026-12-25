@@ -1,13 +1,25 @@
 import { drawBackdrop } from '../art/backdrop';
+import { paste } from '../art/pixels';
 import { text } from '../art/font';
 import { heroFor, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
+import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
 import { B } from '../core/buttons';
 import { Rng } from '../core/rng';
-import { drawChoices, drawPips, panel, rect } from '../render/ui';
+import {
+  DECREE_COLOR,
+  TROPHY_COLOR,
+  drawChoices,
+  drawDecrees,
+  drawPips,
+  panel,
+  rect,
+} from '../render/ui';
 import { applyChoice, describeChoice, type Build, type Choice } from '../sim/build';
-import { Series, type Comeback } from '../sim/series';
+import { wisest } from '../sim/decrees';
+import { takeCard } from '../sim/run';
+import type { Comeback } from '../sim/series';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import { RunScene } from './run-scene';
 
@@ -22,6 +34,8 @@ export class IntermissionScene implements Scene {
   private readonly winner: 0 | 1;
   /** The card taken, once there is one. */
   private taken: Choice | null = null;
+  /** Frame on which the cards now on screen came up. */
+  private shown = REVEAL;
   private sel = 1;
   private t = 0;
 
@@ -34,14 +48,18 @@ export class IntermissionScene implements Scene {
     this.builds = series.builds!;
     this.winner = series.history[series.history.length - 1];
     this.gift = series.comeback(rng);
-    if (solo && this.gift.player === 1 && this.gift.cards.length)
-      this.taken = Series.autoPick(this.builds[1], this.gift.cards, rng);
+    if (solo && this.gift.player === 1) {
+      if (this.gift.cards.length) this.taken = takeCard(this.builds[1], this.gift.cards, rng);
+      series.decree = wisest(this.gift.decrees, this.builds[1], this.builds[0], rng);
+    }
     game.track('menu');
     play('clear');
   }
 
-  private get choosing(): boolean {
-    return this.gift.cards.length > 0 && this.taken === null;
+  /** What the loser still has to choose: the free power-up first, then the decree. */
+  private get choosing(): 'card' | 'decree' | null {
+    if (this.gift.cards.length > 0 && this.taken === null) return 'card';
+    return this.config.series.decree === null ? 'decree' : null;
   }
 
   update(): void {
@@ -50,7 +68,7 @@ export class IntermissionScene implements Scene {
     const { input } = game;
     if (this.t < REVEAL) return;
     if (this.choosing) {
-      if (this.t < REVEAL + PICK_LOCK) return;
+      if (this.t < this.shown + PICK_LOCK) return;
       // Only the player who lost gets to choose.
       const mine = input.pressed[config.solo ? 0 : gift.player];
       const { nav } = input;
@@ -61,14 +79,20 @@ export class IntermissionScene implements Scene {
         play('move');
       }
       if (mine & (B.Attack | B.Jump) || (config.solo && nav.ok)) {
-        this.taken = gift.cards[this.sel];
-        applyChoice(this.builds[gift.player], this.taken);
-        this.t = REVEAL;
-        play('levelup');
+        if (this.choosing === 'card') {
+          this.taken = gift.cards[this.sel];
+          applyChoice(this.builds[gift.player], this.taken);
+          play('levelup');
+        } else {
+          config.series.decree = gift.decrees[this.sel];
+          play('gong');
+        }
+        this.sel = 1;
+        this.shown = this.t;
       }
       return;
     }
-    if (input.nav.ok && this.t > REVEAL + 15) {
+    if (input.nav.ok && this.t > this.shown + 15) {
       play('gong');
       game.go(() => new RunScene(game, config));
     }
@@ -110,9 +134,10 @@ export class IntermissionScene implements Scene {
       g.save();
       g.translate(x + (i ? 186 : 54), 212);
       g.scale(i ? -3 : 3, 3);
-      g.drawImage(s.img, -s.ox, -s.oy);
+      paste(g, s);
       g.restore();
-      const tx = x + (i ? 76 : 164);
+      // Near the edge, clear of whatever the champion swings.
+      const tx = x + (i ? 44 : 196);
       text(g, this.name(i), tx, 88, { align: 'center' });
       text(g, `${series.wins[i]}`, tx, 104, { align: 'center', scale: 6, color: f.color });
       drawPips(g, tx, 160, series.wins[i], series.target, f.color);
@@ -133,27 +158,34 @@ export class IntermissionScene implements Scene {
         align: 'center',
         color: 0x9cffa0,
       });
+    if (series.decree && this.t > 30) {
+      const { name, text: rule } = DECREES[series.decree];
+      text(g, `${this.name(gift.player)} decrees ${name}: ${rule}`, 320, 272, {
+        align: 'center',
+        color: DECREE_COLOR,
+      });
+    }
     if (this.t < REVEAL) return;
     if (this.choosing) {
       const p = this.config.solo ? 0 : gift.player;
       const hint = `${input.moveLabel(p)} to move, ${this.config.solo ? input.okLabel() : input.label(p, 'Attack')} to take`;
-      drawChoices(
-        g,
-        { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H },
-        `${this.name(gift.player)}: free power-up`,
-        gift.cards,
-        this.sel,
-        this.t - REVEAL,
-        b,
-        hint,
-      );
+      const view = { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H };
+      const age = this.t - this.shown;
+      const who = this.name(gift.player);
+      if (this.choosing === 'card')
+        drawChoices(g, view, `${who}: free power-up`, gift.cards, this.sel, age, b, hint);
+      else drawDecrees(g, view, `${who} decrees the next duel`, gift.decrees, this.sel, age, hint);
       return;
     }
-    text(g, `Round ${series.round}: both characters keep everything they have`, 320, 284, {
+    text(g, `Round ${series.round}: both characters keep everything they have`, 320, 288, {
       align: 'center',
       color: 0xe0d4bc,
     });
-    text(g, `${input.okLabel()} to go on`, 320, 316, {
+    text(g, 'Every boss you slay is a trophy: tougher in the next duel, and only there', 320, 301, {
+      align: 'center',
+      color: TROPHY_COLOR,
+    });
+    text(g, `${input.okLabel()} to go on`, 320, 320, {
       align: 'center',
       scale: 2,
       color: 0xffffff,

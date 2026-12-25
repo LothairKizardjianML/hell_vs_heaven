@@ -2,21 +2,50 @@ import type { Box } from '../core/math';
 import { sweepBounds } from '../sim/swing';
 import type { Faction } from './factions';
 import type { Rng } from '../core/rng';
+import { FORGED_ARMS } from './forge';
 
-export type WeaponClass = 'blade' | 'spear' | 'hammer' | 'claws';
-export const WEAPON_CLASSES: readonly WeaponClass[] = ['blade', 'spear', 'hammer', 'claws'];
+/** The first four belong to Hell, the others to Heaven. No side can wield the other's. */
+export type WeaponClass =
+  'hellfang' | 'scythe' | 'maul' | 'claws' | 'blade' | 'lance' | 'censer' | 'bow';
+export const ARSENAL: Record<Faction, readonly WeaponClass[]> = {
+  hell: ['hellfang', 'scythe', 'maul', 'claws'],
+  heaven: ['blade', 'lance', 'censer', 'bow'],
+};
+export const WEAPON_CLASSES: readonly WeaponClass[] = [...ARSENAL.hell, ...ARSENAL.heaven];
 
-export type Affix = 'none' | 'burning' | 'leeching' | 'swift' | 'keen';
+export const isWeaponClass = (id: string): id is WeaponClass =>
+  (WEAPON_CLASSES as readonly string[]).includes(id);
+
+/** What everyone starts with. */
+export const starter = (f: Faction): Weapon => ({ cls: ARSENAL[f][0], rarity: 0, affixes: [] });
+
+export type Affix = 'burning' | 'leeching' | 'swift' | 'keen' | 'heavy' | 'warding';
 
 export interface Weapon {
   cls: WeaponClass;
-  /** 0 common, 1 rare, 2 epic, 3 legendary. */
+  /** Index into RARITY_NAMES. */
   rarity: number;
-  affix: Affix;
+  /** One for each step of rarity above common. The first gives the weapon its epithet. */
+  affixes: readonly Affix[];
 }
 
-export const RARITY_NAMES = ['Common', 'Rare', 'Epic', 'Legendary'] as const;
-export const RARITY_COLORS = [0xc9c2d6, 0x5fb4ff, 0xc77bff, 0xffb52e] as const;
+export const RARITY_NAMES = ['Common', 'Rare', 'Epic', 'Legendary', 'Ultimate'] as const;
+export const RARITY_COLORS = [0xc9c2d6, 0x5fb4ff, 0xc77bff, 0xffb52e, 0xff4e3a] as const;
+/** The last rarity never drops. Such things have to be forged from others. */
+export const ULTIMATE = 4;
+/** Extra damage of a weapon by rarity. */
+export const RARITY_POWER = [0, 0.15, 0.3, 0.45, 0.52] as const;
+
+/** Draws a rarity below ultimate. Better ones grow likelier with depth. */
+export function rollRarity(rng: Rng, depth: number): number {
+  const luck = Math.min(2.4, 1 + depth * 0.06);
+  const weights = [40, 34 * luck, 16 * luck ** 2, 4.5 * luck ** 3];
+  let roll = rng.next() * weights.reduce((a, b) => a + b, 0);
+  return Math.max(
+    0,
+    weights.findIndex((w) => (roll -= w) < 0),
+  );
+}
 
 /** What one stretch of active frames deals. */
 export interface HitWindow {
@@ -84,72 +113,142 @@ interface ClassSpec {
   open: number;
   finish: number;
   stab: boolean;
-  names: Record<Faction, string>;
-  blurb: string;
+  /** Angles of sweeps that differ from the usual ones. */
+  sweeps?: Partial<Record<MoveId, readonly [number, number]>>;
+  name: string;
+  /** What it does that no other weapon does. */
+  power: string;
 }
 
 export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
-  blade: {
-    label: 'Blade',
-    reach: 30,
-    pace: 1,
-    dmg: 0.97,
+  hellfang: {
+    label: 'Greatsword',
+    reach: 31,
+    pace: 1.02,
+    dmg: 1.02,
     kb: 1,
     thick: 24,
     open: 1.05,
-    finish: 0.85,
+    finish: 0.9,
     stab: false,
-    names: { hell: 'Hellfang', heaven: 'Dawnblade' },
-    blurb: 'Balanced reach and speed',
+    name: 'Hellfang',
+    power: 'Third combo hits and heavy hits set foes on fire',
   },
-  spear: {
-    label: 'Spear',
-    reach: 42,
-    pace: 1.02,
-    dmg: 1.02,
-    kb: 1.05,
-    thick: 20,
-    open: 0.95,
-    finish: 1.25,
-    stab: true,
-    names: { hell: 'Trident of Dis', heaven: 'Seraph Lance' },
-    blurb: 'Longest reach, narrow hits',
-  },
-  hammer: {
-    label: 'Hammer',
-    reach: 35,
+  scythe: {
+    label: 'Scythe',
+    reach: 40,
     pace: 1.14,
-    dmg: 1.04,
-    kb: 1.04,
-    thick: 30,
-    open: 0.7,
-    finish: 1.45,
+    dmg: 0.91,
+    kb: 1,
+    thick: 26,
+    open: 0.9,
+    finish: 1.2,
     stab: false,
-    names: { hell: 'Skullmaul', heaven: 'Gavel of Dawn' },
-    blurb: 'Slow, crushing launches',
+    sweeps: { light1: [130, -45], light3: [140, -75], heavy: [155, -80], low: [-85, 5] },
+    name: 'Harvester',
+    power: 'Cuts deeper the more a foe is hurt, up to +30%',
+  },
+  maul: {
+    label: 'Maul',
+    reach: 34,
+    pace: 1.14,
+    dmg: 1.05,
+    kb: 1.05,
+    thick: 30,
+    open: 0.75,
+    finish: 1.4,
+    stab: false,
+    name: 'Skullmaul',
+    power: 'Third combo hits and heavy hits send fire along the ground',
   },
   claws: {
     label: 'Claws',
     reach: 25,
     pace: 0.89,
-    dmg: 0.98,
+    dmg: 1.03,
     kb: 1,
     thick: 24,
-    open: 1.5,
-    finish: 0.72,
+    open: 1.4,
+    finish: 0.75,
     stab: false,
-    names: { hell: 'Ripper Claws', heaven: 'Twin Rays' },
-    blurb: 'Short reach, relentless speed',
+    name: 'Ripper Claws',
+    power: 'Each hit in a row deals 4% more, up to +24%',
+  },
+  blade: {
+    label: 'Sword',
+    reach: 30,
+    pace: 0.98,
+    dmg: 1.03,
+    kb: 1,
+    thick: 24,
+    open: 1.05,
+    finish: 0.85,
+    stab: false,
+    name: 'Dawnblade',
+    power: 'Third combo hits and heavy hits that land veil you',
+  },
+  lance: {
+    label: 'Lance',
+    reach: 42,
+    pace: 1.03,
+    dmg: 1,
+    kb: 1.12,
+    thick: 20,
+    open: 0.95,
+    finish: 1.2,
+    stab: true,
+    name: 'Seraph Lance',
+    power: 'Hits with the tip deal 25% more and mark',
+  },
+  censer: {
+    label: 'Censer',
+    reach: 34,
+    pace: 1.12,
+    dmg: 0.79,
+    kb: 0.9,
+    thick: 26,
+    open: 0.9,
+    finish: 1.15,
+    stab: false,
+    sweeps: { light3: [180, -180], air: [180, -180], heavy: [200, -160], low: [-110, 20] },
+    name: 'Vigil Censer',
+    power: 'Swings all around. Heavy swings leave searing smoke that marks',
+  },
+  bow: {
+    label: 'Bow',
+    reach: 13,
+    pace: 1.1,
+    dmg: 0.69,
+    kb: 0.84,
+    thick: 20,
+    open: 1,
+    finish: 0.8,
+    stab: true,
+    name: 'Choir Bow',
+    power: 'Looses arrows that mark. Heavy arrows go through foes',
   },
 };
 
-export const AFFIX_TEXT: Record<Affix, { name: string; text: string }> = {
-  none: { name: '', text: '' },
-  burning: { name: 'Searing', text: 'Hits burn' },
+export const AFFIXES: Record<Affix, { name: string; text: string }> = {
+  burning: { name: 'Searing', text: 'hits burn' },
   leeching: { name: 'Thirsting', text: '+5% lifesteal' },
   swift: { name: 'Swift', text: '+10% move speed' },
   keen: { name: 'Keen', text: '+12% crit chance' },
+  heavy: { name: 'Brutal', text: '+10% launch power' },
+  warding: { name: 'Warding', text: '-6% damage taken' },
 };
+const AFFIX_IDS = Object.keys(AFFIXES) as Affix[];
+
+/** Fire for Hell and light for Heaven, by the same affix. */
+export const affixText = (w: Weapon, a: Affix): string =>
+  a !== 'burning' || !ARSENAL.heaven.includes(w.cls)
+    ? AFFIXES[a].text
+    : marksAnyway(w.cls)
+      ? 'harsher verdicts'
+      : 'hits mark';
+
+/** Whether every hit of a weapon marks, with or without Holy Mark. */
+export const marksAnyway = (cls: WeaponClass): boolean => cls === 'bow';
 
 function buildMoves(c: ClassSpec): Record<MoveId, Move> {
   const f = (n: number): number => Math.max(2, Math.round(n * c.pace));
@@ -161,9 +260,11 @@ function buildMoves(c: ClassSpec): Record<MoveId, Move> {
     /** Centre and size of the hit area. Sweeps ignore it and hit where their arc is drawn. */
     area: Box,
     hit: { dmg: number; angle: number; base: number; growth: number },
-    trail: Trail,
+    usual: Trail,
     extra: Partial<Move> = {},
   ): Move => {
+    const [from, to] = c.sweeps?.[id] ?? [usual.from, usual.to];
+    const trail = { ...usual, from, to };
     const s = f(startup);
     const a = Math.max(3, f(active));
     return {
@@ -333,15 +434,24 @@ export const MOVES = Object.fromEntries(
   WEAPON_CLASSES.map((k) => [k, buildMoves(WEAPON_SPECS[k])]),
 ) as Record<WeaponClass, Record<MoveId, Move>>;
 
-export function weaponName(w: Weapon, faction: Faction): string {
-  const base = WEAPON_SPECS[w.cls].names[faction];
-  return w.affix === 'none' ? base : `${AFFIX_TEXT[w.affix].name} ${base}`;
+export function weaponName(w: Weapon): string {
+  if (w.rarity === ULTIMATE) return FORGED_ARMS[w.cls].name;
+  const base = WEAPON_SPECS[w.cls].name;
+  return w.affixes.length ? `${AFFIXES[w.affixes[0]].name} ${base}` : base;
 }
 
-export function rollWeapon(rng: Rng, depth: number, avoid?: WeaponClass): Weapon {
-  const roll = rng.next() + depth * 0.035;
-  const rarity = roll > 1.12 ? 3 : roll > 0.82 ? 2 : roll > 0.4 ? 1 : 0;
-  const cls = rng.pick(WEAPON_CLASSES.filter((c) => c !== avoid));
-  const affix = rarity === 0 ? 'none' : rng.pick(['burning', 'leeching', 'swift', 'keen'] as const);
-  return { cls, rarity, affix };
+/** What a weapon does, in the words of its cards. */
+export function weaponText(w: Weapon): string {
+  const extra = [
+    ...(w.rarity ? [`+${Math.round(RARITY_POWER[w.rarity] * 100)}% damage`] : []),
+    ...w.affixes.map((a) => affixText(w, a)),
+  ];
+  const forged = w.rarity === ULTIMATE ? ` ${FORGED_ARMS[w.cls].text}.` : '';
+  return `${WEAPON_SPECS[w.cls].power}.${forged}${extra.length ? ` ${extra.join(', ')}.` : ''}`;
+}
+
+export function rollWeapon(rng: Rng, depth: number, side: Faction, avoid?: WeaponClass): Weapon {
+  const rarity = rollRarity(rng, depth);
+  const cls = rng.pick(ARSENAL[side].filter((c) => c !== avoid));
+  return { cls, rarity, affixes: rng.shuffle(AFFIX_IDS).slice(0, rarity) };
 }

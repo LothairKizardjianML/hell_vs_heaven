@@ -21,9 +21,12 @@ Hell is a burnt keep under a black sun. Heaven is a golden city at dusk, just as
 6. **Shape says the side.** Hell: horns, hooks, ragged cloth. Heaven: wings, points, thin rings. A
    silhouette in one colour must still name its side.
 7. **Scale tells the story.** Backdrops hold buildings far too large for the people in them.
-8. **One pixel size** in play. Only the arena camera zooms, and portraits in menus are enlarged by
-   whole steps.
-9. **White is for contact**, for one to three frames.
+8. **One pixel size** in play: two pixels to each unit of the world (`DENSITY` in
+   `src/art/pixels.ts`), for characters, foes, terrain and skies alike. Only the arena camera zooms,
+   and portraits in menus are enlarged by whole steps.
+9. **Surfaces have a grain.** Plate, mail, cloth, hair, skin, stone, bone and wood each have their
+   own pattern, which follows the limb it is on. Flat areas of one colour are for menus.
+10. **White is for contact**, for one to three frames.
 
 ## Palettes
 
@@ -66,3 +69,12 @@ fights add drums and full choir. Every part is synthesised in `src/audio/music.t
   recoloured with the ramps above. Its licence and notices are kept beside the code.
 - [Taste Skill](https://github.com/Leonxlnx/taste-skill) (MIT) helped set the rules: one visual
   language, one light, silhouette first, three depths.
+
+## Two sides, two hands
+
+- **Hell is torn.** Its cuts are ragged, in ash and ember. Its powers are thrown, spilled and left to
+  burn on the ground, and foes carry them as small flames.
+- **Heaven is drawn.** Its cuts are clean, in steel and pale gold. Its powers hover, turn and fall in
+  straight lines, and foes carry them as four-pointed stars.
+- **Forged things look like nothing else:** black iron with a molten edge for Hell, blue star metal
+  for Heaven, and relics that show both of their halves along a glowing seam.

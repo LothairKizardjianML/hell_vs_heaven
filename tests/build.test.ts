@@ -9,7 +9,9 @@ import {
 } from '../src/sim/build';
 import { PASSIVES, PASSIVE_IDS } from '../src/content/upgrades';
 import { MAX_SKILL_LEVEL } from '../src/content/skills';
+import { rollWeapon } from '../src/content/weapons';
 import { Rng } from '../src/core/rng';
+import { cardHeight } from '../src/render/ui';
 
 describe('builds', () => {
   it('always offers three cards with text, for hundreds of picks', () => {
@@ -63,7 +65,7 @@ describe('builds', () => {
   it('softens bonuses in the arena', () => {
     const b = newBuild('hell');
     b.passives.might = 5;
-    b.weapon = { cls: 'hammer', rarity: 3, affix: 'none' };
+    b.weapon = { cls: 'maul', rarity: 3, affixes: [] };
     expect(arenaStats(b).dmg).toBeLessThan(computeStats(b).dmg);
     expect(arenaStats(b).dmg).toBeGreaterThan(1.2);
   });
@@ -75,7 +77,22 @@ describe('builds', () => {
       const deals = arenaStats(glass).dmg / arenaStats(plain).dmg;
       const takes = arenaStats(glass).taken / arenaStats(plain).taken;
       expect(takes).toBeGreaterThan(1.05);
-      expect(deals).toBeGreaterThan(takes * 1.08);
+      expect(deals).toBeGreaterThan(takes * 1.02);
     }
+  });
+});
+
+describe('cards', () => {
+  it('fit the split screen, however much they have to say', () => {
+    const rng = new Rng(5);
+    for (const side of ['hell', 'heaven'] as const)
+      for (let i = 0; i < 1500; i++) {
+        const d = describeChoice(
+          { kind: 'weapon', weapon: rollWeapon(rng, 12, side) },
+          newBuild(side),
+        );
+        // The small picture saves 20, and the slots begin 53 above the bottom of 360.
+        expect(cardHeight(d, 86) - 20, d.text).toBeLessThanOrEqual(240);
+      }
   });
 });

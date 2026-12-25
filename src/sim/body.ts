@@ -1,4 +1,4 @@
-import { oneWay, T, TILE, type TileMap } from './tilemap';
+import { oneWay, T, TILE, type Shelf, type TileMap } from './tilemap';
 import type { Box } from '../core/math';
 
 /** A moving box. `x` is its horizontal centre and `y` is its feet. */
@@ -33,6 +33,8 @@ export const makeBody = (x: number, y: number, w: number, h: number): Body => ({
 export const boxOf = (b: Body): Box => ({ x: b.x - b.w / 2, y: b.y - b.h, w: b.w, h: b.h });
 
 const EPS = 1e-4;
+/** Height that a walking body steps up onto a moving shelf. */
+const STEP = 4;
 const MAX_STEP = 6;
 /** How far a jump may be nudged sideways to slip past a ceiling corner. */
 const CORNER = 5;
@@ -57,7 +59,7 @@ export function onPlatformOnly(map: TileMap, b: Body): boolean {
     if (t === T.Solid) return false;
     if (t === T.Platform) platform = true;
   }
-  return platform;
+  return platform || map.shelves.some((s) => Math.abs(s.y - b.y) < 1 && above(b, s));
 }
 
 export function touchesHazard(map: TileMap, b: Body): boolean {
@@ -76,7 +78,9 @@ export function groundAhead(map: TileMap, b: Body, dir: number): boolean {
   const tx = Math.floor((b.x + dir * (b.w / 2 + 3)) / TILE);
   const ty = Math.floor((b.y + 2) / TILE);
   const t = map.get(tx, ty);
-  return t === T.Solid || oneWay(t);
+  if (t === T.Solid || oneWay(t)) return true;
+  const x = b.x + dir * (b.w / 2 + 3);
+  return map.shelves.some((s) => Math.abs(s.y - b.y) < 2 && x > s.x && x < s.x + s.w);
 }
 
 /**
@@ -84,6 +88,7 @@ export function groundAhead(map: TileMap, b: Body, dir: number): boolean {
  * tile, so that fast bodies cannot pass through walls.
  */
 export function moveBody(map: TileMap, b: Body): void {
+  const lift = b.grounded ? STEP : EPS;
   b.grounded = false;
   b.wall = 0;
   b.ceil = false;
@@ -110,7 +115,7 @@ export function moveBody(map: TileMap, b: Body): void {
 
     if (dy > 0) {
       const ny = b.y + dy;
-      const top = landingTop(map, b, ny);
+      const top = landingTop(map, b, ny, lift);
       if (top !== null) {
         b.y = top;
         b.vy = 0;
@@ -129,10 +134,22 @@ export function moveBody(map: TileMap, b: Body): void {
     }
   }
   // A body at rest on the floor stays grounded on frames without gravity.
-  if (!b.grounded && b.vy >= 0 && landingTop(map, b, b.y + 0.5) !== null) b.grounded = true;
+  if (!b.grounded && b.vy >= 0 && landingTop(map, b, b.y + 0.5, EPS) !== null) b.grounded = true;
 }
 
-function landingTop(map: TileMap, b: Body, ny: number): number | null {
+const above = (b: Body, s: Shelf): boolean => b.x + b.w / 2 > s.x && b.x - b.w / 2 < s.x + s.w;
+
+/** Height of whatever stops the feet on their way down to `ny`, or null. */
+function landingTop(map: TileMap, b: Body, ny: number, lift: number): number | null {
+  const tile = tileTop(map, b, ny);
+  let best = tile ?? Infinity;
+  if (b.drop <= 0)
+    for (const s of map.shelves)
+      if (b.y <= s.y + lift && ny > s.y + EPS && above(b, s)) best = Math.min(best, s.y);
+  return best === Infinity ? null : best;
+}
+
+function tileTop(map: TileMap, b: Body, ny: number): number | null {
   const ty = Math.floor((ny - EPS) / TILE);
   const top = ty * TILE;
   const x1 = Math.floor((b.x + b.w / 2 - EPS) / TILE);

@@ -21,8 +21,10 @@ export interface MatchConfig {
   factions: [Faction, Faction];
   difficulty: Difficulty;
   seed: number;
-  /** Length of phase 1. */
+  /** Length of a full phase 1. */
   seconds: number;
+  /** Whether phase 1 is shorter from the second round on. */
+  short: boolean;
   /** Score and characters, carried from round to round. */
   series: Series;
 }

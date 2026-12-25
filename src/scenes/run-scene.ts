@@ -3,6 +3,7 @@ import { ANIM_FRAMES, type AnimId } from '../art/poses';
 import { heroFor, prepare, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { prepareFoes } from '../render/anim';
+import { drawBag } from '../render/bag';
 import { drawRunHud } from '../render/hud';
 import { clock, drawChoices, drawPips, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
@@ -10,7 +11,7 @@ import { rumbleFor } from '../input/rumble';
 import { FACTIONS } from '../content/factions';
 import type { Weapon } from '../content/weapons';
 import type { Build, ChoicePool } from '../sim/build';
-import type { RunTally } from '../sim/series';
+import { huntShare, type RunTally } from '../sim/series';
 import { RivalRun, RunSession } from '../sim/run';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import { PauseMenu } from './menus';
@@ -48,13 +49,14 @@ export class RunScene implements Scene {
     // Every round has rooms of its own.
     const seed = config.seed + (series.round - 1) * 7717;
     game.input.solo = solo;
-    this.total = this.left = config.seconds * 60;
+    const share = huntShare(series.round, config.short);
+    this.total = this.left = Math.round(config.seconds * share) * 60;
     this.sessions = (solo ? [0] : [0, 1]).map(
       (i) => new RunSession(factions[i], seed, i, series.builds?.[i]),
     );
     if (solo && !series.rival)
       series.rival = new RivalRun(factions[1], config.seed, config.difficulty);
-    else series.rival?.nextRound();
+    else series.rival?.nextRound(share);
     this.rival = series.rival;
     const w = SCREEN_W / this.sessions.length;
     this.views = this.sessions.map((_, i) => ({ x: i * w, y: 0, w, h: SCREEN_H }));
@@ -111,7 +113,7 @@ export class RunScene implements Scene {
         this.worlds[i] = this.makeView(i);
         this.setTrack();
       }
-      if (s.pick) return;
+      if (s.pick || s.bag) return;
       rumbleFor(input, i as 0 | 1, s.world, s.fighter);
       this.worlds[i].step(this.views[i]);
     });
@@ -155,11 +157,12 @@ export class RunScene implements Scene {
         prompt: s.prompt,
         key: input.label(player, 'Up'),
       });
-      drawRunHud(g, s, v, input, player, this.worlds[i], time);
+      const age = this.total - this.left;
+      drawRunHud(g, s, v, input, player, this.worlds[i], time, this.config.series.decree, age);
       if (s.pick) {
         const keys = `${input.moveLabel(player)} to move, ${input.label(player, 'Attack')} to take`;
         drawChoices(g, v, TITLES[s.pick.pool], s.pick.cards, s.pick.sel, s.pick.t, s.build, keys);
-      }
+      } else if (s.bag) drawBag(g, v, s.bag, s.build, input, player, time);
     });
     if (this.sessions.length > 1) {
       rect(g, 318, 0, 4, SCREEN_H, 0x0a060e);

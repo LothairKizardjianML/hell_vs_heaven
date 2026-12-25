@@ -4,6 +4,8 @@ A 1v1 game in two phases. Pick a side, spend five minutes building a champion in
 platformer, then settle it in a platform fighter.
 
 Play against the computer, or against a friend on one keyboard, with gamepads, or a mix of both.
+The computer remembers how you attack, except on easy: always open the same way and it starts to wait
+for it, and says so before the next duel. Change your ways and it is caught off guard.
 
 ## Run it
 
@@ -18,22 +20,79 @@ Then open the address it prints (http://localhost:5173).
 
 ## How a match goes
 
-1. **Choose a length and a side.** Best of 3, 5 or 7 rounds. Hell hits 8% harder, heals on kills, and
-   its Up + Heavy in the air climbs once per jump. Heaven gets one more air jump and can glide. Both
-   players may pick the same side.
+1. **Choose a length and a side.** Best of 3, 5 or 7 rounds. For a quicker match, hunts after the first
+   round can last three minutes instead of five. The sides share no weapon and no skill.
+   **Hell** burns: fire piles up on a foe, and a heavy weapon hit makes it all erupt. It hits harder,
+   heals on kills, and its Up + Heavy in the air climbs once per jump. **Heaven** judges: skills leave
+   marks, and the third brings down a smite and veils whoever placed it. When a marked monster
+   falls, its marks fly on to the next one. It gets one more air jump
+   and can glide. Both players may pick the same side.
 2. **Phase 1, five minutes, alone.** Clear rooms, level up, and choose between doors that promise
    skills, blessings, weapons, relics, a shop or a rest. Some rooms hold a surprise: an
-   ambush, cursed gold, a thief to catch, or a knight of the other side who comes to duel you. Every
-   fifth room is one of two bosses. Falling costs time, and half your coins stay where you fell until
-   you go back for them.
+   ambush, cursed gold, a thief to catch, or a knight of the other side who comes to duel you. Elites
+   carry one of eight traits, such as armour that only heavy hits break; later on they lead ordinary
+   packs too, and may have two. The last two of a pack come looking for you. Foes slain in a row make a
+   **streak**, which quickens your feet and brings more experience, and each side keeps it in its own
+   way: Hell's _Slaughter_ fades when you stop striking, and Heaven's _Unscathed_ pays for every wound.
+   Heavy hits throw monsters: a thrown one knocks over
+   whoever it meets and breaks against walls. Each side has a foe of its own: the **Grave Maw** digs its way under
+   your feet, and the **Veiled Mourner** brings back the fallen unless a blow breaks its prayer. Every
+   fifth room is a boss. There are four, two from each side, and you meet them all before one comes back. Two blessings that belong together swear an **oath**, a power of
+   its own. Cards say which oath they lead to. Falling costs time, and half your coins stay where
+   you fell until you go back for them.
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
-   percentage means you fly further, and leaving the screen costs a life. Three lives each. After
-   four minutes, damage rises for everyone.
-   There are four stages. On the Broken Causeway, the bridge in the middle gives way underfoot.
+   percentage means you fly further, and leaving the screen costs a life. Three lives each, and
+   four in a round that settles the whole match. After four minutes, damage rises for everyone.
+   There are six stages, and three of them take part in the fight. On the Broken Causeway, the bridge
+   in the middle gives way underfoot. The Scales of Minos have two pans over the void: one sinks as
+   the other rises, and wounds weigh. In the Belfry, whoever strikes the bell throws their foe back a
+   moment later, unless the foe blocks or gets away.
    Now and then a lost soul drifts by. Whoever lands the last blow claims it, which heals a little
    and makes skills return three times faster for a few seconds.
 4. **Next round.** Phase 1 starts again with the characters as they are, against foes that match
-   their level. The loser gets coins, and a free power-up when at least three levels behind.
+   their level. The loser gets coins, and a free power-up when three levels or two rounds behind. They
+   also name one of three **decrees**, a rule that binds both fighters in the next duel: skills that
+   return twice as fast, lives that start at 50% damage, stars that fall on the stage, and so on.
+   Everyone knows it before the hunt, so there is time to build for it. From this round on, every boss
+   slain is a **trophy**: it makes its owner tougher in the next duel, and only there, so each hunt
+   counts however strong both characters have become.
+   Bosses are tougher now, and each has one of the traits of elites. The third of a hunt is a pair, one
+   from each side: they strike in turn, and when one falls, the other rages.
+
+**Weapons.** Each side has four, and each weapon does something no other does.
+
+| Hell         | Power                                 | Heaven       | Power                                   |
+| ------------ | ------------------------------------- | ------------ | --------------------------------------- |
+| Hellfang     | Big hits set foes on fire             | Dawnblade    | Big hits veil its owner                 |
+| Harvester    | Cuts deeper the more a foe is hurt    | Seraph Lance | Its tip hits harder and marks           |
+| Skullmaul    | Big swings send fire along the ground | Vigil Censer | Swings all around, leaves searing smoke |
+| Ripper Claws | Every hit in a row is stronger        | Choir Bow    | Looses arrows that mark                 |
+
+**Rarity.** Weapons and relics are common, rare, epic or legendary, and better ones turn up deeper in.
+A weapon gains damage and one more trait with each step.
+
+**The bag.** You wield one weapon and wear three relics. Four more things fit in the bag, where they do
+nothing until you put them on. A new weapon goes there too if the one in your hand is rarer. When there
+is no room left, something has to be sold.
+
+**Evolution.** A skill at level 5 has more to give. Its next card offers two ways to evolve, and you take
+one: the Meteor Fall becomes a rain of seven, or a single Doomstar; the Halo Throw circles you, or grinds
+through a foe. There are 24 evolutions. Swapping the skill for another loses its evolution.
+
+**Fusion.** Some things belong together. Put a certain relic into a weapon, or two relics into each
+other, and they become an **ultimate** item, which cannot be found any other way. It does what both
+parts did, in one slot. A forged weapon also awakens to a power of its own: the scythe throws its
+ghost, the lance calls lightning, the bow looses three arrows at once. There are fourteen fusions, and
+cards say what each find could become.
+The first one costs 150 souls or halos, and each ultimate item you own adds 200, so that is about one
+a hunt. The computer pays the same.
+
+**Melting.** Once the weapon in your hand is ultimate, other weapons still matter: for 100 coins, one
+from the bag melts into it and leaves it a trait of your choice, up to four in all. The rarer the
+weapon you melt, the more traits there are to choose from.
+
+**The shop.** Rarer things cost more. If nothing suits you, pay at the last stall for a fresh set of
+goods; each new set in the same visit costs a little more.
 
 **Blocking.** Hold block on the ground for a bubble that takes hits for you. It shrinks while held and
 with every hit, heavy ones most of all, and refills when lowered. If it breaks you are helpless for a
@@ -41,7 +100,9 @@ while, though mashing buttons helps. Raised at the last moment it costs nothing,
 and sends shots back. You can jump or dash straight out of it. Soul Chain goes through it.
 
 New to it? **Training** on the title screen teaches the moves one at a time against a dummy, with your
-own button names, and lets you skip any lesson.
+own button names, and lets you skip any lesson. The **Proving ground** lets you try any weapon, forged
+ones included, any skill in any evolution and any decree, against a dummy or the computer, for as long
+as you like. The bag button brings the board back up.
 
 ## Controls
 
@@ -54,8 +115,9 @@ own button names, and lets you skip any lesson.
 | Block (hold)           | E          | U        | LT, RT  |
 | Dash, dodge            | Left Shift | J        | B       |
 | Skills                 | R, T       | I, O     | Bumpers |
+| Bag, board             | Q          | P        | View    |
 
-Keys go by position, so an AZERTY keyboard uses Z Q S D. Everything can be changed under Controls.
+Keys go by position, so an AZERTY keyboard uses Z Q S D, and A for the bag. Everything can be changed under Controls.
 Escape or Start pauses. Attacks change with the direction you hold. On a controller the d-pad also
 moves, and the right stick is a heavy attack in the direction it points.
 

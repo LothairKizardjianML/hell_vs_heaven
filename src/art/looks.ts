@@ -1,5 +1,5 @@
 import type { Ramp } from './pixels';
-import type { Look } from './rig';
+import { ARM_OF, type Look } from './rig';
 import type { Faction } from '../content/factions';
 import type { Weapon } from '../content/weapons';
 
@@ -86,7 +86,7 @@ export function heroLook(faction: Faction, alt: boolean, weapon: Weapon): Look {
     pads: true,
     chest: 'plate',
     cape: hell,
-    weapon: weapon.cls,
+    weapon: ARM_OF[weapon.cls],
     faction,
     rarity: weapon.rarity,
   };
@@ -101,8 +101,31 @@ const PLAIN = {
   weaponScale: 1,
 } as const;
 
+const MOURNER: Look = {
+  ...PLAIN,
+  head: 'veiled',
+  // Arms of old bronze, so that a prayer shows against the veil.
+  skin: [0x4c3614, 0x94702e, 0xe0b864],
+  cloth: [0x3c3a44, 0x6c6a72, 0xb0aca4],
+  trim: [0x6c4818, 0xb88838, 0xf4d480],
+  hair: [0x6e6a68, 0xb4ac9c, 0xf0e6cc],
+  boots: [0x3c3a44, 0x6c6a72, 0xb0aca4],
+  wing: [0, 0, 0],
+  eye: 0xffe9a0,
+  line: 0x20202e,
+  skirt: 'robe',
+  pads: false,
+  leg: [5.4, 5.4, 1.5],
+  arm: [6.6, 7, 1.3],
+  torso: [7, 3, 2.8],
+  headR: 4.6,
+  frame: [80, 80, 40, 58],
+  weapon: 'none',
+  faction: 'heaven',
+};
+
 export const FOE_LOOKS: Record<
-  'grunt' | 'caster' | 'brute' | 'boss' | 'boss2',
+  'grunt' | 'caster' | 'brute' | 'mourner' | 'boss' | 'boss2',
   Record<Faction, Look>
 > = {
   grunt: {
@@ -132,6 +155,8 @@ export const FOE_LOOKS: Record<
     heaven: {
       ...PLAIN,
       head: 'zealot',
+      weave: 'mail',
+      hide: 'cloth',
       skin: [0x6c5a4c, 0xac9478, 0xdcc8a4],
       cloth: [0x5c5850, 0x9c9484, 0xdcd0b4],
       trim: [0xa8701c, 0xe8b040, 0xffeca0],
@@ -226,6 +251,8 @@ export const FOE_LOOKS: Record<
     heaven: {
       ...PLAIN,
       head: 'golem',
+      hide: 'stone',
+      weave: 'stone',
       chest: 'plate',
       skin: [0x5c5850, 0xa09884, 0xe4d8b8],
       cloth: [0x545048, 0x948c7a, 0xd4c8a8],
@@ -246,6 +273,8 @@ export const FOE_LOOKS: Record<
       faction: 'heaven',
     },
   },
+  // Heaven alone has mourners.
+  mourner: { hell: MOURNER, heaven: MOURNER },
   boss: {
     hell: {
       ...PLAIN,
