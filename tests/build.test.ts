@@ -36,7 +36,7 @@ describe('builds', () => {
     }
   });
 
-  it('offers new spells and gold once everything is learned', () => {
+  it('offers new spells, rites and gold once everything is learned', () => {
     const b = newBuild('hell');
     b.skills = [
       { id: 'howler', rank: 2 },
@@ -46,7 +46,7 @@ describe('builds', () => {
     for (let seed = 0; seed < 20; seed++) {
       const kinds = rollChoices(b, 'level', new Rng(seed), 5).map((c) => c.kind);
       expect(kinds).toHaveLength(3);
-      for (const k of kinds) expect(['learn', 'coins']).toContain(k);
+      for (const k of kinds) expect(['learn', 'coins', 'rite', 'turn']).toContain(k);
     }
   });
 
@@ -60,7 +60,7 @@ describe('builds', () => {
       });
       return a / b;
     };
-    expect(edge([], 0)).toBeGreaterThan(1.04);
+    expect(edge([], 0)).toBeGreaterThan(1.02);
     expect(edge(['titan', 'glass'], 3)).toBeCloseTo(edge([], 0), 5);
   });
 

@@ -88,13 +88,15 @@ export class Ears {
     private readonly side: string,
     /** Share of the sound this picture may make. Less in split screen. */
     private readonly loud = 1,
+    /** Whose land this is. */
+    private readonly realm = side,
   ) {
-    this.place = placeOf('fight', side);
+    this.place = placeOf('fight', realm);
   }
 
   /** Says where this is: the kind of a room, or the name of a stage. */
   enter(name: string): void {
-    this.place = placeOf(name, this.side);
+    this.place = placeOf(name, this.realm);
     const { hall, beds, far } = PLACES_BY_NAME[this.place];
     hurry('sound', [...Object.keys(beds), ...Object.keys(far)]);
     hurry('hall', [hall]);
@@ -151,7 +153,8 @@ export class Ears {
   private hear(e: GameEvent): void {
     // Digging is told many times a second.
     if (e.type === 'dig' && e.n === 0 && this.world.frame % 14 >= 7) return;
-    for (const s of cues(e, this.world, this.side)) this.say(s, e.x, e.y);
+    for (const s of cues(e, this.world, e.type === 'lava' ? this.realm : this.side))
+      this.say(s, e.x, e.y);
     const dip = DUCKS[e.type === 'explode' ? e.tag : e.type];
     if (dip) duck(this.split ? Math.max(0.35, dip[0]) : dip[0], dip[1], dip[2]);
     if (e.type === 'hit' && e.tag !== 'burn' && e.tag !== 'fizzle') this.wound(e);
@@ -164,7 +167,7 @@ export class Ears {
     const foe = this.world.enemies.find((o) => o.id === e.id);
     const who = foe
       ? speakerOf(foe)
-      : { kind: e.tag, side: this.side as Speaker['side'], variant: 0 };
+      : { kind: e.tag, side: this.realm as Speaker['side'], variant: 0 };
     // A prayer for the dead is an event of its own.
     if (foe?.kind === 'mourner' && foe.pattern === 'raise') return;
     this.say({ ...voice(who, 'warn', foe?.pattern) }, e.x, e.y);

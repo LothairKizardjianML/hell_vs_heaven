@@ -178,10 +178,12 @@ export class WorldView {
     /** Share of the sound this view may make. Less in split screen. */
     loud = 1,
     private readonly place: PlaceId = theme === 'heaven' ? 'terraces' : 'march',
+    /** The side of whoever hunts here. The land itself is the other's. */
+    private readonly own: 'hell' | 'heaven' = theme === 'heaven' ? 'heaven' : 'hell',
   ) {
     this.terrain = drawTerrain(world.map, place, seed);
     this.side = theme === 'heaven' ? 'heaven' : 'hell';
-    this.ears = new Ears(world, this.side, loud);
+    this.ears = new Ears(world, this.own, loud, this.side);
     // Light adds up quickly on Heaven's bright sky.
     this.fx = new FxLayer(theme === 'heaven' ? 0.45 : 0.85);
     this.curtain = world.mode === 'run' ? 1 : 0;
@@ -1106,7 +1108,7 @@ export class WorldView {
       if (p.age > 0)
         this.put(
           g,
-          pickupArt(p.kind, this.side, this.time * 8),
+          pickupArt(p.kind, this.own, this.time * 8),
           p.body.x,
           p.body.y + Math.sin(this.time * 5 + p.body.x) * 1.5,
         );

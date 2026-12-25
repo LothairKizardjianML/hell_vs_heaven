@@ -66,7 +66,7 @@ export class RunScene implements Scene {
     this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
     this.sessions.forEach((s, i) => preloadHero(heroFor(s.faction, this.isAlt(i), s.build.weapon)));
     this.weapons = this.sessions.map((s) => s.build.weapon);
-    for (const side of new Set(this.sessions.map((s) => s.faction))) prepareFoes(side);
+    for (const side of new Set(this.sessions.map((s) => s.realm))) prepareFoes(side);
     this.setTrack();
   }
 
@@ -79,11 +79,12 @@ export class RunScene implements Scene {
     const alt = [this.isAlt(i), this.isAlt(i)];
     const v = new WorldView(
       s.world,
-      s.faction,
+      s.realm,
       this.config.seed + s.room * 101,
       alt,
       this.sessions.length > 1 ? 0.75 : 1,
-      huntPlace(s.faction, s.type, s.room),
+      huntPlace(s.realm, s.type, s.room),
+      s.faction,
     );
     v.snap(this.views[i]);
     v.ears.enter(s.type);
@@ -95,7 +96,7 @@ export class RunScene implements Scene {
     const boss = room?.world.enemies.find((e) => e.kind === 'boss');
     // With one player on each side the two themes take turns.
     const turn = Math.floor((this.total - this.left) / (60 * 45)) % this.sessions.length;
-    this.game.track(boss ? bossTrack(boss) : this.sessions[turn].faction);
+    this.game.track(boss ? bossTrack(boss) : this.sessions[turn].realm);
   }
 
   update(): void {

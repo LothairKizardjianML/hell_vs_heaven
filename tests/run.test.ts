@@ -124,7 +124,8 @@ describe('bosses', () => {
     const first = reach(new RunSession('hell', 5), 5);
     expect(first.world.enemies).toHaveLength(1);
     expect(first.world.enemies[0].traits).toEqual([]);
-    expect(first.news?.title).toBe('Moloch');
+    // Hell hunts in Heaven's land, so Heaven's lord comes first.
+    expect(first.news?.title).toBe('Justicar');
     for (let seed = 1; seed <= 20; seed++) {
       const s = reach(new RunSession('hell', seed, 0, newBuild('hell')), 5);
       const [a] = s.world.enemies[0].traits;
@@ -141,7 +142,7 @@ describe('bosses', () => {
     const [a, b] = s.world.enemies;
     expect(s.world.enemies.map((e) => e.kind)).toEqual(['boss', 'boss']);
     expect(new Set([a.faction, b.faction]).size).toBe(2);
-    expect(s.news?.title).toBe('Justicar and Moloch');
+    expect(s.news?.title).toBe('Moloch and Justicar');
     const { trophies } = s.build;
     s.world.emit('bosskill', a.x, a.y, {});
     a.dead = true;

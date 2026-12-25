@@ -166,7 +166,7 @@ export function prepareFoes(faction: Faction): void {
     prepare(FOES.boss[side], [...common, ...boss]);
     prepare(FOES.boss2[side], [...common, ...boss]);
   }
-  prepare(heroFor(otherFaction(faction), true, invaderArm(otherFaction(faction))), [
+  prepare(heroFor(faction, true, invaderArm(faction)), [
     ...common,
     'light1',
     'light2',

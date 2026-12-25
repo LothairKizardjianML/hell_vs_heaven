@@ -31,7 +31,7 @@ import { imbue, pickTraits } from './traits';
 import { World } from './world';
 import { ENEMIES, bossName } from '../content/enemies';
 import { RITES_MOST, seasoned } from '../content/rites';
-import { otherFaction, type Faction } from '../content/factions';
+import { otherFaction, realmOf, type Faction } from '../content/factions';
 import { SKILLS, isFused, topRank, type SkillId } from '../content/skills';
 import { AFFIXES, affixText, rollWeapon } from '../content/weapons';
 import { FORGED_ARMS } from '../content/forge';
@@ -251,9 +251,9 @@ export function buildRoom(rng: Rng, chunks: number): RoomLayout {
   return layout;
 }
 
-/** The boss a player meets after `met` others: those of their own side, then the other side's. */
-export const bossAfter = (side: Faction, met: number): [Faction, 0 | 1] => [
-  met % 4 < 2 ? side : otherFaction(side),
+/** The boss met after `met` others: those of the realm that is hunted in, then those of the other. */
+export const bossAfter = (realm: Faction, met: number): [Faction, 0 | 1] => [
+  met % 4 < 2 ? realm : otherFaction(realm),
   met % 2 ? 1 : 0,
 ];
 /** Extra health of bosses in later hunts, so that their trophies have to be earned. */
@@ -299,6 +299,8 @@ export class RunSession {
   twist: Twist | null = null;
   /** How the twist of this room turned out, once it has. */
   outcome = '';
+  /** The side whose land this is, and whose creatures live here. */
+  readonly realm: Faction;
   private ambush = 0;
   /** Frames before an invader arrives. */
   private invasion = 0;
@@ -346,6 +348,7 @@ export class RunSession {
     readonly slot = 0,
     carry: Build | null = null,
   ) {
+    this.realm = realmOf(faction);
     this.build = carry ?? newBuild(faction);
     this.build.trophies = 0;
     this.streak = new Streak(faction);
@@ -504,7 +507,7 @@ export class RunSession {
 
   /** Places the boss of a room. In later hunts it has a trait, and the third one is a pair. */
   private guard(layout: RoomLayout, rng: Rng, depth: number): void {
-    const { world, build, faction } = this;
+    const { world, build, realm } = this;
     const at = layout.ground[0];
     const add = (side: Faction, variant: 0 | 1, x: number): Enemy => {
       const e = newEnemy(world, 'boss', side, x, at.y, depth, false, variant);
@@ -519,7 +522,7 @@ export class RunSession {
     const short = (e: Enemy): string[] => bossName(e.faction, e.variant).split(', ');
     if (this.later && this.visited === PAIR.room) {
       const v = build.met++ % 2 ? 1 : 0;
-      const pair = [add(faction, v, at.x), add(otherFaction(faction), v, at.x - 7 * TILE)];
+      const pair = [add(realm, v, at.x), add(otherFaction(realm), v, at.x - 7 * TILE)];
       for (const e of pair) {
         e.hp = e.maxHp *= PAIR.health;
         spoils(e);
@@ -531,7 +534,7 @@ export class RunSession {
       };
       return;
     }
-    const boss = add(...bossAfter(faction, build.met++), at.x);
+    const boss = add(...bossAfter(realm, build.met++), at.x);
     if (this.later) {
       imbue(boss, pickTraits(rng, 'boss', 1, this.ordeals));
       this.ordeals.push(...boss.traits);
@@ -550,7 +553,7 @@ export class RunSession {
     const { world } = this;
     const horde = this.type === 'horde';
     const pool = (Object.keys(ENEMIES) as EnemyKind[]).filter(
-      (k) => ENEMIES[k].from <= depth && (ENEMIES[k].side ?? this.faction) === this.faction,
+      (k) => ENEMIES[k].from <= depth && (ENEMIES[k].side ?? this.realm) === this.realm,
     );
     const bag = pool.flatMap((k) => Array<EnemyKind>(ENEMIES[k].weight).fill(k));
     const ground = rng.shuffle(layout.ground);
@@ -579,7 +582,7 @@ export class RunSession {
       if (!at) continue;
       // Extra foes on the same spot stand a little apart.
       const x = at.x + (i >= spots.length ? rng.range(-10, 10) : 0);
-      const e = newEnemy(world, kind, this.faction, x, at.y, depth, elites-- > 0);
+      const e = newEnemy(world, kind, this.realm, x, at.y, depth, elites-- > 0);
       if (e.elite) {
         imbue(e, pickTraits(rng, kind, elite && depth >= TWO_TRAITS_FROM ? 2 : 1, taken));
         taken.push(...e.traits);
@@ -598,20 +601,20 @@ export class RunSession {
       }
     if (this.twist === 'thief') {
       const at = ground[ground.length - 1];
-      const thief = newEnemy(world, 'grunt', this.faction, at.x, at.y, depth);
+      const thief = newEnemy(world, 'grunt', this.realm, at.x, at.y, depth);
       thief.thief = THIEF_TIME;
       thief.loot = THIEF_LOOT;
       world.enemies.push(thief);
     }
   }
 
-  /** A knight of the other side steps in, close enough to be seen but not to strike. */
+  /** The champion of the realm steps in, close enough to be seen but not to strike. */
   private invade(): void {
     const { world, fighter: f, room } = this;
     this.invasion = 0;
     const far = (p: { x: number }): number => Math.abs(Math.abs(p.x - f.x) - 130);
     const at = [...this.layoutExit.ground].sort((a, b) => far(a) - far(b))[0];
-    const side = this.faction === 'hell' ? 'heaven' : 'hell';
+    const side = this.realm;
     const knight = newEnemy(world, 'invader', side, at.x, at.y, room);
     knight.loot = INVADER_LOOT;
     knight.facing = f.x > at.x ? 1 : -1;
@@ -636,7 +639,7 @@ export class RunSession {
     for (let i = 0; i < this.ambush; i++) {
       const at = spots[i % spots.length];
       const x = at.x + (i >= spots.length ? world.rng.range(-10, 10) : 0);
-      world.enemies.push(newEnemy(world, world.rng.pick(kinds), this.faction, x, at.y, this.room));
+      world.enemies.push(newEnemy(world, world.rng.pick(kinds), this.realm, x, at.y, this.room));
     }
     this.ambush = 0;
     this.outcome = 'Here they come!';

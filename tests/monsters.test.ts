@@ -169,7 +169,7 @@ describe('the foes of each side', () => {
     expect(share('hell')).toEqual(share('heaven'));
   });
 
-  it('keeps the special ones to their own side, and few in one room', () => {
+  it('keeps the special ones to their own land, which the other side hunts in, and few in one room', () => {
     const met: Record<Faction, Set<EnemyKind>> = { hell: new Set(), heaven: new Set() };
     for (const side of ['hell', 'heaven'] as const)
       for (let seed = 0; seed < 40; seed++) {
@@ -181,10 +181,10 @@ describe('the foes of each side', () => {
         }
         for (const [k, n] of count) expect(n).toBeLessThanOrEqual(ENEMIES[k].most ?? Infinity);
       }
-    expect(met.hell.has('digger')).toBe(true);
-    expect(met.hell.has('mourner')).toBe(false);
-    expect(met.heaven.has('mourner')).toBe(true);
-    expect(met.heaven.has('digger')).toBe(false);
+    expect(met.heaven.has('digger')).toBe(true);
+    expect(met.heaven.has('mourner')).toBe(false);
+    expect(met.hell.has('mourner')).toBe(true);
+    expect(met.hell.has('digger')).toBe(false);
   });
 });
 

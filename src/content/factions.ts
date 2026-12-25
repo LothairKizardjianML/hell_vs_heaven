@@ -43,4 +43,7 @@ export const FACTIONS: Record<Faction, FactionSpec> = {
   },
 };
 
+/** Whose land a side hunts in: each invades the other's. */
+export const realmOf = (f: Faction): Faction => (f === 'hell' ? 'heaven' : 'hell');
+
 export const otherFaction = (f: Faction): Faction => (f === 'hell' ? 'heaven' : 'hell');

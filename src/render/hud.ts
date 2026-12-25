@@ -357,7 +357,7 @@ function drawTraits(g: G, s: RunSession, v: View): void {
   const { enemies } = s.world;
   const kinds = [...new Set(enemies.map((e) => e.kind))].flatMap((k) => {
     const { hint, names } = ENEMIES[k];
-    return hint ? [{ name: names[s.faction], text: hint, color: 0xe8c890 }] : [];
+    return hint ? [{ name: names[s.realm], text: hint, color: 0xe8c890 }] : [];
   });
   const traits = [
     ...kinds,

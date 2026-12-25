@@ -3,7 +3,7 @@ import { drawPlace, huntPlace, paintAhead } from '../art/place';
 import { heroFor } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { DECREES } from '../content/decrees';
-import { FACTIONS } from '../content/factions';
+import { FACTIONS, realmOf } from '../content/factions';
 import { B } from '../core/buttons';
 import { Rng } from '../core/rng';
 import {
@@ -54,7 +54,7 @@ export class IntermissionScene implements Scene {
       series.decree = wisest(this.gift.decrees, this.builds[1], this.builds[0], rng);
     }
     game.track('menu');
-    const sides = this.builds.map((b) => huntPlace(b.faction, '', 1));
+    const sides = this.builds.map((b) => huntPlace(realmOf(b.faction), '', 1));
     paintAhead('gate', ...sides);
     play('clear');
   }
