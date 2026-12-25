@@ -4,6 +4,7 @@ import { weaponArt, type IconId } from '../art/icons';
 import { mix, paste } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
 import { ENEMIES, SECOND_BOSS } from '../content/enemies';
+import { DECREES, type Decree } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
 import { TRAITS } from '../content/traits';
 import { RARITY_COLORS, weaponName } from '../content/weapons';
@@ -21,7 +22,17 @@ import {
   type RunSession,
   type ShopItem,
 } from '../sim/run';
-import { band, bar, cardColor, choiceArt, drawIcon, drawSkill, panel, rect } from './ui';
+import {
+  DECREE_COLOR,
+  band,
+  bar,
+  cardColor,
+  choiceArt,
+  drawIcon,
+  drawSkill,
+  panel,
+  rect,
+} from './ui';
 import type { View, WorldView } from './world-view';
 
 type G = CanvasRenderingContext2D;
@@ -73,6 +84,9 @@ export function drawRunHud(
   player: 0 | 1,
   wv: WorldView,
   time: number,
+  decree: Decree | null,
+  /** Frames since the hunt began. */
+  age: number,
 ): void {
   const f = s.fighter;
   const b = s.build;
@@ -103,6 +117,13 @@ export function drawRunHud(
   const right = v.x + v.w - (split && player === 0 ? 42 : 8);
   text(g, `Room ${s.room}`, right, 9, { align: 'right', color: fac.pale });
   text(g, ROOM_LABELS[s.type], right, 20, { align: 'right', color: 0xb4a88c });
+  if (decree) {
+    const { name, text: rule } = DECREES[decree];
+    // The score hangs in the middle at this height.
+    const edge = right - (split && player === 0 ? 8 : 0);
+    text(g, `Decree of ${name}`, edge, 42, { align: 'right', color: DECREE_COLOR });
+    if (!s.pick) announce(g, v, age, `Decree of ${name}`, `Next duel: ${rule}`, DECREE_COLOR);
+  }
 
   const boss = s.world.enemies.find((e) => e.kind === 'boss');
   if (boss) {

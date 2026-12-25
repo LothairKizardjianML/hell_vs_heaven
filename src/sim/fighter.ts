@@ -5,6 +5,7 @@ import { ARMS } from './arms';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
 import { Contact, SHIELD, breakShield, heal, stepStatus } from './combat';
+import { DECREE } from './decrees';
 import type { Fighter, FighterState, Hit } from './entities';
 import { SKILL_CASTS } from './skills';
 import type { Mode, World } from './world';
@@ -162,7 +163,7 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   if (f.flash > 0) f.flash--;
   if (f.dashCd > 0) f.dashCd--;
   if (f.ledgeCd > 0) f.ledgeCd--;
-  const haste = f.surge > 0 ? SOUL.haste : 1;
+  const haste = (f.surge > 0 ? SOUL.haste : 1) + (w.decree === 'haste' ? DECREE.haste : 0);
   if (f.surge > 0) f.surge--;
   if (f.veil > 0) f.veil--;
   if (f.frenzyT > 0 && --f.frenzyT === 0) f.frenzy = 0;

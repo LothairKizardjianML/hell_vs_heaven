@@ -1,6 +1,7 @@
 import { ARMS } from './arms';
 import type { Enemy, Entity, Fighter, Hit } from './entities';
 import type { World } from './world';
+import { DECREE, avenging } from './decrees';
 import { HERALD, drink, lastWords, shelteredBy, soak } from './traits';
 import { B } from '../core/buttons';
 import { DEG, clamp } from '../core/math';
@@ -108,7 +109,8 @@ function block(w: World, t: Fighter, hit: Hit, dmg: number, x: number, y: number
     dmg *
     ARENA_DAMAGE *
     (hit.heavy ? SHIELD.heavy : 1) *
-    (t.stats.oaths.includes('bulwark') ? OATH.bulwark : 1);
+    (t.stats.oaths.includes('bulwark') ? OATH.bulwark : 1) *
+    (w.decree === 'ruin' ? DECREE.ruin : 1);
   t.shield -= cost;
   if (t.shield <= 0) {
     breakShield(w, t);
@@ -213,6 +215,10 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       attacker.grudge = 0;
     }
     if (direct) dmg *= oathDamage(attacker, t, hit);
+    if (direct && avenging(w, attacker)) {
+      dmg *= DECREE.vengeance.dmg;
+      kb *= DECREE.vengeance.kb;
+    }
     if (hit.source === 'melee') dmg *= ARMS[attacker.moveCls].power?.(w, attacker, t) ?? 1;
     if (direct && w.rng.chance(attacker.stats.crit)) {
       crit = true;

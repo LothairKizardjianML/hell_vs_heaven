@@ -20,6 +20,7 @@ import { findPlanks, stepPlanks, type Plank } from './planks';
 import { soulBox, stepSoul, strikeSoul, type Soul } from './soul';
 import { T, TILE, type TileMap } from './tilemap';
 import { overlaps, type Box } from '../core/math';
+import type { Decree } from '../content/decrees';
 import type { Rng } from '../core/rng';
 
 export type Mode = 'run' | 'arena';
@@ -49,6 +50,8 @@ export class World {
   readonly planks: Plank[];
   /** Drifts through the arena now and then. */
   soul: Soul | null = null;
+  /** The rule of this duel, if there is one. */
+  decree: Decree | null = null;
   /** Set once a room is cleared: every pickup flies to the player. */
   vacuum = false;
   private nextId = 1;

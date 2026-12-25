@@ -157,7 +157,8 @@ export class RunScene implements Scene {
         prompt: s.prompt,
         key: input.label(player, 'Up'),
       });
-      drawRunHud(g, s, v, input, player, this.worlds[i], time);
+      const age = this.total - this.left;
+      drawRunHud(g, s, v, input, player, this.worlds[i], time, this.config.series.decree, age);
       if (s.pick) {
         const keys = `${input.moveLabel(player)} to move, ${input.label(player, 'Attack')} to take`;
         drawChoices(g, v, TITLES[s.pick.pool], s.pick.cards, s.pick.sel, s.pick.t, s.build, keys);

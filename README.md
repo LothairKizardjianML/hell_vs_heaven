@@ -38,7 +38,10 @@ Then open the address it prints (http://localhost:5173).
    Now and then a lost soul drifts by. Whoever lands the last blow claims it, which heals a little
    and makes skills return three times faster for a few seconds.
 4. **Next round.** Phase 1 starts again with the characters as they are, against foes that match
-   their level. The loser gets coins, and a free power-up when at least three levels behind.
+   their level. The loser gets coins, and a free power-up when three levels or two rounds behind. They
+   also name one of three **decrees**, a rule that binds both fighters in the next duel: skills that
+   return twice as fast, lives that start at 50% damage, stars that fall on the stage, and so on.
+   Everyone knows it before the hunt, so there is time to build for it.
 
 **Weapons.** Each side has four, and each weapon does something no other does.
 

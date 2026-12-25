@@ -2,6 +2,7 @@ import { MASTERIES } from '../content/upgrades';
 import { paragraph, text } from '../art/font';
 import { icon, weaponArt, type IconId } from '../art/icons';
 import { css, mix, shade } from '../art/pixels';
+import { DECREES, type Decree } from '../content/decrees';
 import { FACTIONS, type Faction } from '../content/factions';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
@@ -103,18 +104,81 @@ export const EVOLVED = 0xffd27a;
 export const cardColor = (rarity: number | null, f: Faction): number =>
   rarity === null ? mix(FACTIONS[f].color, 0x8c8078, 0.45) : RARITY_COLORS[rarity];
 
-/** The pick-one-of-three screen, drawn over a player's own half. */
+interface View {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** What a card shows, whatever it stands for. */
+interface Card {
+  title: string;
+  tag: string;
+  text: string;
+  color: number;
+  bond?: { text: string; done: boolean };
+  art: (cx: number, cy: number, scale: number) => void;
+}
+
+/** The pick-one-of-three screen for upgrades, drawn over a player's own half. */
 export function drawChoices(
   g: G,
-  view: { x: number; y: number; w: number; h: number },
+  view: View,
   title: string,
-  cards: readonly Choice[],
+  choices: readonly Choice[],
   sel: number,
   t: number,
   build: Build,
   hint: string,
 ): void {
-  const f = FACTIONS[build.faction];
+  const cards = choices.map((c): Card => {
+    const d = describeChoice(c, build);
+    return {
+      ...d,
+      color: d.evolves ? EVOLVED : cardColor(d.rarity, build.faction),
+      art: (cx, cy, scale) => choiceArt(g, c, build.faction, cx, cy, scale),
+    };
+  });
+  drawCards(g, view, title, cards, sel, t, FACTIONS[build.faction].pale, hint);
+}
+
+/** The colour of Purgatory's own laws. */
+export const DECREE_COLOR = 0xc8a8ff;
+
+/** The same screen for the rule of the next duel. */
+export function drawDecrees(
+  g: G,
+  view: View,
+  title: string,
+  decrees: readonly Decree[],
+  sel: number,
+  t: number,
+  hint: string,
+): void {
+  const cards = decrees.map((id): Card => {
+    const d = DECREES[id];
+    return {
+      title: `Decree of ${d.name}`,
+      tag: 'Binds both fighters',
+      text: d.text,
+      color: DECREE_COLOR,
+      art: (cx, cy, scale) => drawIcon(g, d.icon, cx - 9 * scale, cy - 9 * scale, scale),
+    };
+  });
+  drawCards(g, view, title, cards, sel, t, DECREE_COLOR, hint);
+}
+
+function drawCards(
+  g: G,
+  view: View,
+  title: string,
+  cards: readonly Card[],
+  sel: number,
+  t: number,
+  pale: number,
+  hint: string,
+): void {
   const k = easeOut(clamp(t / 16, 0, 1));
   rect(g, view.x, view.y, view.w, view.h, 0x080606, 0.62 * k);
   const wide = view.w > 400;
@@ -124,19 +188,18 @@ export function drawChoices(
   const x0 = view.x + (view.w - (cw * 3 + gap * 2)) / 2;
   const y0 = view.y + (view.h - ch) / 2 + 8;
   const mid = view.x + view.w / 2;
-  text(g, title, mid, y0 - 30, { align: 'center', scale: 2, color: f.pale, alpha: k });
+  text(g, title, mid, y0 - 30, { align: 'center', scale: 2, color: pale, alpha: k });
 
-  cards.forEach((c, i) => {
+  cards.forEach((d, i) => {
     const on = i === sel && t > 12;
     const slide = (1 - easeOut(clamp((t - i * 4) / 16, 0, 1))) * 60;
-    const d = describeChoice(c, build);
-    const color = d.evolves ? EVOLVED : cardColor(d.rarity, build.faction);
+    const { color } = d;
     const x = x0 + i * (cw + gap);
     const y = y0 + slide - (on ? 5 : 0);
     g.globalAlpha = clamp((t - i * 4) / 12, 0, 1);
     panel(g, x, y, cw, ch, color, on);
     rect(g, x + 4, y + 6, cw - 8, 50, color, on ? 0.2 : 0.1);
-    choiceArt(g, c, build.faction, x + cw / 2, y + 31, on ? 2.5 : 2);
+    d.art(x + cw / 2, y + 31, on ? 2.5 : 2);
     const pad = 7;
     let ty = y + 63;
     ty +=

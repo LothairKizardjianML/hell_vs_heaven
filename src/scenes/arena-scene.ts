@@ -1,12 +1,13 @@
 import { text } from '../art/font';
 import { heroFor, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
+import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
 import type { StageSpec } from '../content/stages';
 import { clamp } from '../core/math';
 import { Rng } from '../core/rng';
 import { drawArenaHud } from '../render/hud';
-import { drawPips, panel } from '../render/ui';
+import { DECREE_COLOR, drawPips, panel } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { rumbleFor } from '../input/rumble';
 import { ArenaMatch, COUNTDOWN, SUDDEN_DEATH } from '../sim/arena';
@@ -38,7 +39,7 @@ export class ArenaScene implements Scene {
     stage: StageSpec,
   ) {
     const seed = config.seed + Math.floor(game.time * 60);
-    this.match = new ArenaMatch(stage, builds, seed);
+    this.match = new ArenaMatch(stage, builds, seed, config.series.decree);
     this.alts = [false, builds[0].faction === builds[1].faction];
     this.view = new WorldView(this.match.world, stage.theme, config.seed, this.alts);
     this.view.snap(VIEW);
@@ -122,7 +123,20 @@ export class ArenaScene implements Scene {
         FACTIONS[this.builds[i].faction].color,
       );
     text(g, `${series.round}`, 320, 8, { align: 'center', color: 0xd0c4a8 });
-    const { soul } = match.world;
+    const { soul, decree } = match.world;
+    if (decree) {
+      const { name, text: rule } = DECREES[decree];
+      const k = clamp((COUNTDOWN + 90 - match.t) / 30, 0, 1);
+      text(g, `Decree of ${name}`, 320, 54, {
+        align: 'center',
+        scale: 2,
+        color: DECREE_COLOR,
+        alpha: k,
+      });
+      text(g, rule, 320, 76, { align: 'center', color: 0xe0d4bc, alpha: k });
+      if (match.t < COUNTDOWN + SUDDEN_DEATH)
+        text(g, name, 320, 20, { align: 'center', color: DECREE_COLOR, alpha: 0.8 * (1 - k) });
+    }
     if (soul && soul.t < 200 && match.winner === null)
       text(g, 'A lost soul! The last hit claims it, and your skills surge', 320, 32, {
         align: 'center',

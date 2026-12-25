@@ -4,13 +4,14 @@ import { paragraph, text } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
 import { heroFor, preloadHero, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
+import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
 import { STAGES } from '../content/stages';
 import { OATHS, PASSIVES, RELICS, type PassiveId } from '../content/upgrades';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
 import { weaponTitle } from '../render/hud';
-import { EVOLVED, drawIcon, panel, rect } from '../render/ui';
+import { DECREE_COLOR, EVOLVED, drawIcon, panel, rect } from '../render/ui';
 import { oathsOf, skillName, type Build } from '../sim/build';
 import { ArenaScene } from './arena-scene';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
@@ -74,6 +75,13 @@ export class VersusScene implements Scene {
       scale: 2,
       color: 0xffe9a0,
     });
+
+    if (series.decree) {
+      const { name, text: rule } = DECREES[series.decree];
+      const look = { align: 'center', color: DECREE_COLOR } as const;
+      paragraph(g, `Decree of ${name}`, 320, 176, 88, look);
+      paragraph(g, rule, 320, 202, 88, { align: 'center', color: 0xe0d4bc });
+    }
 
     panel(g, 210, 288, 220, stage.note ? 46 : 34, 0xb8a8d0, true);
     text(g, 'Stage', 320, 293, { align: 'center', color: 0xb4a88c });

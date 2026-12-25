@@ -1,0 +1,74 @@
+import type { Stats } from './build';
+import { ENEMY_TEAM } from './enemies';
+import type { Fighter } from './entities';
+import type { World } from './world';
+import { STAGE_FLOOR } from '../content/stages';
+import type { Decree } from '../content/decrees';
+import { TILE } from './tilemap';
+
+/** How strong each decree is. */
+export const DECREE = {
+  /** Frames taken off a cooldown, on top of the usual one, every frame. */
+  haste: 1,
+  /** Share of the damage dealt that heals. */
+  leech: 0.45,
+  launch: 1.18,
+  /** How many times sooner a lost soul drifts in. */
+  souls: 3,
+  /** How many times more a blow takes out of a shield. */
+  ruin: 2,
+  vengeance: { dmg: 1.2, kb: 1.08 },
+  /** Damage that every life starts with. */
+  scars: 50,
+  stars: { every: 130, delay: 52, spread: 90, w: 44, dmg: 10 },
+} as const;
+
+/** What a decree changes in a fighter from the start. */
+export function decreed(s: Stats, d: Decree | null): Stats {
+  switch (d) {
+    case 'blood':
+      return { ...s, leech: s.leech + DECREE.leech };
+    case 'glass':
+      return { ...s, kb: s.kb * DECREE.launch };
+    case 'wings':
+      return { ...s, airJumps: s.airJumps + 1, airDashes: s.airDashes + 1 };
+    default:
+      return s;
+  }
+}
+
+/** Whether the decree of vengeance is with this fighter. */
+export function avenging(w: World, f: Fighter): boolean {
+  if (w.decree !== 'vengeance') return false;
+  const foe = w.fighters.find((o) => o !== f);
+  return foe !== undefined && f.stocks < foe.stocks;
+}
+
+/** Marks a spot near one of the fighters, where something is about to come down. */
+export function dropStar(w: World): void {
+  const near = w.rng.pick(w.fighters);
+  const x = near.x + w.rng.range(-DECREE.stars.spread, DECREE.stars.spread);
+  const y = w.map.floorBelow(x, (STAGE_FLOOR - 1) * TILE, 4);
+  if (y === null) return;
+  const holy = w.rng.chance(0.5);
+  w.zone(
+    holy ? 'column' : 'meteor',
+    ENEMY_TEAM,
+    x,
+    y,
+    DECREE.stars.w,
+    70,
+    {
+      dmg: DECREE.stars.dmg,
+      angle: 70,
+      base: 3,
+      growth: 0.03,
+      dir: 1,
+      heavy: false,
+      source: 'zone',
+      element: holy ? 'holy' : 'fire',
+      attacker: null,
+    },
+    { delay: DECREE.stars.delay, life: 8 },
+  );
+}

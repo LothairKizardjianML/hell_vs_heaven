@@ -3,11 +3,12 @@
  *
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
- * Topics: factions, weapons, arms, hell, heaven, forms, passives, oaths, relics, forged, runs, late, stages,
- * all.
+ * Topics: factions, weapons, arms, hell, heaven, forms, passives, oaths, relics, forged, runs, decrees, late,
+ * stages, all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
+import { DECREE_IDS, type Decree } from '../src/content/decrees';
 import { STAGES } from '../src/content/stages';
 import { FORMS } from '../src/content/forms';
 import { FORGED_ARMS } from '../src/content/forge';
@@ -44,10 +45,12 @@ interface Tally {
 
 /** Fixes the stage. Otherwise fights take turns on all of them. */
 let place: number | undefined;
+/** The rule that all fights are under. */
+let decree: Decree | null = null;
 
 function fight(a: Build, b: Build, seed: number, t: Tally, flip: boolean): void {
   const builds = structuredClone(flip ? [b, a] : [a, b]) as [Build, Build];
-  const m = new ArenaMatch(STAGES[place ?? seed % STAGES.length], builds, seed);
+  const m = new ArenaMatch(STAGES[place ?? seed % STAGES.length], builds, seed, decree);
   if (muted) {
     const f = m.world.fighters[flip ? 0 : 1];
     f.stats = { ...f.stats, oaths: [] };
@@ -256,6 +259,20 @@ const topics: Record<string, () => void> = {
       );
     });
     place = undefined;
+  },
+  /** Hell against Heaven under each decree, with the characters of a second round. */
+  decrees() {
+    for (const d of [null, ...DECREE_IDS]) {
+      decree = d;
+      report(
+        `hell vs heaven, ${d ?? 'no decree'}`,
+        duel(
+          (i) => grown('hell', i + 1, 1, 2),
+          (i) => grown('heaven', i + 901, 1, 2),
+        ),
+      );
+    }
+    decree = null;
   },
   /** Hell against Heaven in the last round of each match length. */
   late() {

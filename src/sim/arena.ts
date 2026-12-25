@@ -1,10 +1,12 @@
 import type { Build } from './build';
 import { SHIELD } from './combat';
+import { DECREE, decreed, dropStar } from './decrees';
 import type { Fighter } from './entities';
 import { newFighter, setState } from './fighter';
 import { TILE, TileMap } from './tilemap';
 import { spawnSoul } from './soul';
 import { World } from './world';
+import type { Decree } from '../content/decrees';
 import { STAGE_FLOOR, type StageSpec } from '../content/stages';
 import type { Box } from '../core/math';
 import { Rng } from '../core/rng';
@@ -34,16 +36,30 @@ export class ArenaMatch {
     readonly stage: StageSpec,
     builds: readonly [Build, Build],
     seed: number,
+    decree: Decree | null = null,
   ) {
     const map = TileMap.parse(stage.rows, false);
     this.world = new World('arena', map, new Rng(seed));
+    this.world.decree = decree;
+    this.soulIn = this.often(FIRST_SOUL);
     this.blast = { x: -150, y: -130, w: map.pxW + 300, h: map.pxH + 240 };
     builds.forEach((b, i) => {
       const f = newFighter(this.world, i, b, map.pxW / 2 + (i ? 110 : -110), STAGE_FLOOR * TILE);
+      f.stats = decreed(f.stats, decree);
       f.stocks = STOCKS;
+      f.percent = this.dawn;
       f.grounded = true;
       this.world.fighters.push(f);
     });
+  }
+
+  /** Damage that a new life starts with. */
+  private get dawn(): number {
+    return this.world.decree === 'scars' ? DECREE.scars : 0;
+  }
+
+  private often(frames: number): number {
+    return this.world.decree === 'souls' ? Math.round(frames / DECREE.souls) : frames;
   }
 
   get fighting(): boolean {
@@ -56,12 +72,15 @@ export class ArenaMatch {
     const { world } = this;
     world.step(this.t < COUNTDOWN || this.winner !== null ? [0, 0] : inputs);
     if (this.winner !== null) return;
-    if (world.soul) this.soulIn = NEXT_SOUL;
+    if (world.soul) this.soulIn = this.often(NEXT_SOUL);
     else if (this.t >= COUNTDOWN && --this.soulIn <= 0) spawnSoul(world);
 
     if (this.t > COUNTDOWN + SUDDEN_DEATH && this.t % 15 === 0)
       for (const f of world.fighters)
         if (f.state !== 'dead') f.percent = Math.min(999, f.percent + 1);
+
+    if (world.decree === 'stars' && this.fighting && this.t % DECREE.stars.every === 0)
+      dropStar(world);
 
     for (const f of world.fighters) {
       if (f.state === 'dead') {
@@ -111,6 +130,7 @@ export class ArenaMatch {
     f.y = 5 * TILE;
     f.vx = 0;
     f.vy = 0;
+    f.percent = this.dawn;
     f.invuln = 130;
     f.stunHits = 0;
     f.fastFall = false;
