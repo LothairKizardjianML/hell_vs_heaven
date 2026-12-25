@@ -123,9 +123,12 @@ export function prepareFoes(faction: Faction): void {
   prepare(FOE_LOOKS.caster[faction], [...common, 'cast']);
   prepare(FOE_LOOKS.brute[faction], [...common, 'heavy']);
   if (faction === 'heaven') prepare(FOE_LOOKS.mourner.heaven, [...common, 'raise', 'cast']);
+  // The other side's bosses come as well, after those of this one.
   const boss = [...new Set(Object.values(BOSS_ANIM))];
-  prepare(FOE_LOOKS.boss[faction], [...common, ...boss]);
-  prepare(FOE_LOOKS.boss2[faction], [...common, ...boss]);
+  for (const side of [faction, otherFaction(faction)]) {
+    prepare(FOE_LOOKS.boss[side], [...common, ...boss]);
+    prepare(FOE_LOOKS.boss2[side], [...common, ...boss]);
+  }
   prepare(heroFor(otherFaction(faction), true, invaderArm(otherFaction(faction))), [
     ...common,
     'light1',

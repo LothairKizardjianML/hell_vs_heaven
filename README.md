@@ -32,7 +32,7 @@ Then open the address it prints (http://localhost:5173).
    packs too, and may have two. Heavy hits throw monsters: a thrown one knocks over
    whoever it meets and breaks against walls. Each side has a foe of its own: the **Grave Maw** digs its way under
    your feet, and the **Veiled Mourner** brings back the fallen unless a blow breaks its prayer. Every
-   fifth room is one of two bosses. Two blessings that belong together swear an **oath**, a power of
+   fifth room is a boss. There are four, two from each side, and you meet them all before one comes back. Two blessings that belong together swear an **oath**, a power of
    its own. Cards say which oath they lead to. Falling costs time, and half your coins stay where
    you fell until you go back for them.
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
@@ -51,6 +51,8 @@ Then open the address it prints (http://localhost:5173).
    Everyone knows it before the hunt, so there is time to build for it. From this round on, every boss
    slain is a **trophy**: it makes its owner tougher in the next duel, and only there, so each hunt
    counts however strong both characters have become.
+   Bosses are tougher now, and each has one of the traits of elites. The third of a hunt is a pair, one
+   from each side: they strike in turn, and when one falls, the other rages.
 
 **Weapons.** Each side has four, and each weapon does something no other does.
 

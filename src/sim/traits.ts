@@ -7,6 +7,8 @@ import type { Rng } from '../core/rng';
 
 /** Share of its health that a plate can take, and how much harder heavy hits are on it. */
 const PLATE = 0.3;
+/** A boss has so much health that a smaller share of it goes just as far. */
+const BOSS_SHARE = 0.4;
 const PLATE_HEAVY = 2.5;
 /** Frames without a scratch before a broken plate is whole again. */
 const PLATE_BACK = 360;
@@ -38,7 +40,8 @@ export function imbue(e: Enemy, traits: readonly Trait[]): void {
   e.prowl = STALK.every / 2;
 }
 
-export const plateOf = (e: Enemy): number => e.maxHp * PLATE;
+const share = (e: Enemy, k: number): number => e.maxHp * k * (e.kind === 'boss' ? BOSS_SHARE : 1);
+export const plateOf = (e: Enemy): number => share(e, PLATE);
 
 /** A herald close by, if one shelters this foe. Heralds shelter no other herald. */
 export const shelteredBy = (w: World, e: Enemy): Enemy | undefined =>
@@ -65,7 +68,7 @@ export function soak(e: Enemy, hit: Hit, dmg: number): number {
 /** Called when a foe has drawn blood. */
 export function drink(w: World, e: Enemy): void {
   if (e.dead || !e.traits.includes('thirsting') || e.hp >= e.maxHp) return;
-  const n = Math.min(e.maxHp - e.hp, e.maxHp * DRINK);
+  const n = Math.min(e.maxHp - e.hp, share(e, DRINK));
   e.hp += n;
   w.emit('heal', e.x, e.y - e.h, { n, id: e.id });
 }

@@ -145,7 +145,10 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
 };
 
 /** The bosses that take turns with the ones above. */
-export const SECOND_BOSS: Record<Faction, string> = {
+const SECOND_BOSS: Record<Faction, string> = {
   hell: 'Vexa, the Ash Widow',
   heaven: 'Seraphine, the Last Choir',
 };
+
+export const bossName = (side: Faction, variant: 0 | 1): string =>
+  variant ? SECOND_BOSS[side] : ENEMIES.boss.names[side];

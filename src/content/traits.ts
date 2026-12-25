@@ -21,10 +21,10 @@ export const TRAITS: Record<Trait, TraitSpec> = {
     name: 'Legion',
     text: 'splits in two when slain',
     color: 0x9ad070,
-    not: ['digger', 'mourner'],
+    not: ['digger', 'mourner', 'boss'],
   },
   thirsting: { name: 'Thirsting', text: 'heals when it hurts you', color: 0xff8ac0 },
-  herald: { name: 'Herald', text: 'shelters its allies', color: 0xffd860, not: ['digger'] },
+  herald: { name: 'Herald', text: 'shelters its allies', color: 0xffd860, not: ['digger', 'boss'] },
   stalking: { name: 'Stalking', text: 'turns up behind you', color: 0xc8a8ff, not: ['digger'] },
   trailing: {
     name: 'Blazing',

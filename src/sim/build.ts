@@ -69,6 +69,8 @@ export interface Build {
   mastery: Record<MasteryId, number>;
   /** Bosses slain in the latest phase 1. They count for the duel that follows, and for no other. */
   trophies: number;
+  /** Bosses met over the whole match, which decides who comes next. */
+  met: number;
 }
 
 export const newBuild = (faction: Faction): Build => ({
@@ -84,6 +86,7 @@ export const newBuild = (faction: Faction): Build => ({
   spill: null,
   mastery: { power: 0, body: 0, focus: 0 },
   trophies: 0,
+  met: 0,
 });
 
 export interface Stats {
@@ -113,8 +116,8 @@ export const oathsOf = (b: Build): OathId[] =>
   OATHS.filter((o) => o.needs.every(([id, n]) => (b.passives[id] ?? 0) >= n)).map((o) => o.id);
 
 /** Hell's damage trait, and what is left of it in the arena. */
-const HELL_DAMAGE = 1.08;
-const HELL_ARENA_DAMAGE = 1.18;
+const HELL_DAMAGE = 1.04;
+const HELL_ARENA_DAMAGE = 1.19;
 
 export function computeStats(b: Build): Stats {
   const p = (id: PassiveId): number => b.passives[id] ?? 0;

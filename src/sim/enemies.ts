@@ -787,16 +787,27 @@ function rain(w: World, e: Enemy, f: Fighter): void {
   }
 }
 
+/** The second half of a boss fight: everything comes faster, and some moves do more. */
+export function enrage(w: World, e: Enemy): void {
+  if (e.phase === 2) return;
+  e.phase = 2;
+  w.emit('explode', e.x, e.y - e.h / 2, { n: 60, tag: e.faction === 'hell' ? 'rage' : 'aegis' });
+}
+
+/** Two bosses take turns, so there is never more than one attack to read. */
+const waits = (w: World, e: Enemy): boolean =>
+  w.enemies.some(
+    (o) =>
+      o !== e && o.kind === 'boss' && !o.dead && (o.state === 'windup' || o.state === 'strike'),
+  );
+
 function bossBrain(w: World, e: Enemy, f: Fighter): void {
-  if (e.phase === 1 && e.hp < e.maxHp / 2) {
-    e.phase = 2;
-    w.emit('explode', e.x, e.y - e.h / 2, { n: 60, tag: e.faction === 'hell' ? 'rage' : 'aegis' });
-  }
+  if (e.hp < e.maxHp / 2) enrage(w, e);
   const quick = e.phase === 2 ? 0.75 : 1;
 
   if (e.state === 'roam') {
     stalk(w, e, f, ENEMIES.boss.speed / quick);
-    if (e.rest === 0 && f.state !== 'dead') {
+    if (e.rest === 0 && f.state !== 'dead' && !waits(w, e)) {
       const pool = BOSS_MOVES[e.faction][e.variant].filter(
         (m) => m !== e.pattern && (m !== 'call' || w.enemies.length < 3),
       );

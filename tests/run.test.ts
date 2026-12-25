@@ -4,7 +4,7 @@ import { newBuild } from '../src/sim/build';
 import { Contact, applyHit } from '../src/sim/combat';
 import { newEnemy } from '../src/sim/enemies';
 import { newFighter } from '../src/sim/fighter';
-import { bossAt, buildRoom, RivalRun, RunSession } from '../src/sim/run';
+import { bossAfter, buildRoom, RivalRun, RunSession } from '../src/sim/run';
 import { T, TILE, TileMap } from '../src/sim/tilemap';
 import { World } from '../src/sim/world';
 import { B } from '../src/core/buttons';
@@ -100,8 +100,80 @@ function playRooms(s: RunSession, frames: number): void {
 }
 
 describe('bosses', () => {
-  it('take turns every five rooms', () => {
-    expect([5, 10, 15, 20].map(bossAt)).toEqual([0, 1, 0, 1]);
+  /** Goes on to the n-th room of a hunt, by whatever doors. */
+  const reach = (s: RunSession, n: number): RunSession => {
+    while (s.visited < n) {
+      s['clear']();
+      s['enter'](s.portals[0].type);
+    }
+    return s;
+  };
+
+  it('come from both sides before one comes back', () => {
+    const met = [0, 1, 2, 3, 4].map((n) => bossAfter('hell', n));
+    expect(met).toEqual([
+      ['hell', 0],
+      ['hell', 1],
+      ['heaven', 0],
+      ['heaven', 1],
+      ['hell', 0],
+    ]);
+  });
+
+  it('have a trait from the second round on, never the same one twice in a hunt', () => {
+    const first = reach(new RunSession('hell', 5), 5);
+    expect(first.world.enemies).toHaveLength(1);
+    expect(first.world.enemies[0].traits).toEqual([]);
+    expect(first.news?.title).toBe('Moloch');
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = reach(new RunSession('hell', seed, 0, newBuild('hell')), 5);
+      const [a] = s.world.enemies[0].traits;
+      const [b] = reach(s, 10).world.enemies[0].traits;
+      expect(a).toBeTruthy();
+      expect(b).toBeTruthy();
+      expect(b).not.toBe(a);
+      expect(['legion', 'herald']).not.toContain(a);
+    }
+  });
+
+  it('come as a pair in the third boss room, and leave one trophy between them', () => {
+    const s = reach(new RunSession('heaven', 3, 0, newBuild('heaven')), 15);
+    const [a, b] = s.world.enemies;
+    expect(s.world.enemies.map((e) => e.kind)).toEqual(['boss', 'boss']);
+    expect(new Set([a.faction, b.faction]).size).toBe(2);
+    expect(s.news?.title).toBe('Justicar and Moloch');
+    const { trophies } = s.build;
+    s.world.emit('bosskill', a.x, a.y, {});
+    a.dead = true;
+    s['readEvents']();
+    expect(b.phase).toBe(2);
+    expect(s.build.trophies).toBe(trophies);
+    s.world.drain();
+    b.dead = true;
+    s.world.emit('bosskill', b.x, b.y, {});
+    s['readEvents']();
+    expect(s.build.trophies).toBe(trophies + 1);
+  });
+
+  it('have more health in later hunts', () => {
+    const health = (carry: ReturnType<typeof newBuild> | null): number =>
+      reach(new RunSession('hell', 5, 0, carry), 5).world.enemies[0].maxHp;
+    expect(health(newBuild('hell'))).toBeGreaterThan(health(null) * 1.5);
+  });
+
+  it('strike one at a time when there are two', () => {
+    const s = reach(new RunSession('hell', 3, 0, newBuild('hell')), 15);
+    const [a, b] = s.world.enemies;
+    let turns = 0;
+    for (let i = 0; i < 3000; i++) {
+      s.fighter.hp = s.fighter.stats.maxHp;
+      s.update(0);
+      s.world.drain();
+      const busy = [a, b].filter((e) => e.state === 'windup' || e.state === 'strike');
+      expect(busy.length).toBeLessThan(2);
+      turns += busy.length;
+    }
+    expect(turns).toBeGreaterThan(500);
   });
 
   it('leave a gap in the rain that the player can reach in time', () => {

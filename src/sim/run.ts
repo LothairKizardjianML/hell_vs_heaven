@@ -12,19 +12,19 @@ import {
   type ChoicePool,
 } from './build';
 import { openBag, stepBag, type BagView } from './bag';
-import { ENEMY_TEAM, depthDamage, newEnemy } from './enemies';
+import { ENEMY_TEAM, depthDamage, enrage, newEnemy } from './enemies';
 import type { Enemy, EnemyKind, Fighter } from './entities';
 import { newFighter, refreshStats, setState } from './fighter';
 import { describeItem, rarityOf, sell, tidy } from './items';
 import { T, TILE, TileMap } from './tilemap';
 import { imbue, pickTraits } from './traits';
 import { World } from './world';
-import { ENEMIES } from '../content/enemies';
-import type { Faction } from '../content/factions';
+import { ENEMIES, bossName } from '../content/enemies';
+import { otherFaction, type Faction } from '../content/factions';
 import { FORMS } from '../content/forms';
 import { AFFIXES, affixText } from '../content/weapons';
 import { FORGED_ARMS } from '../content/forge';
-import type { Trait } from '../content/traits';
+import { TRAITS, type Trait } from '../content/traits';
 import { RELICS, oathOf } from '../content/upgrades';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../content/rooms';
 import { B } from '../core/buttons';
@@ -198,8 +198,15 @@ export function buildRoom(rng: Rng, chunks: number): RoomLayout {
   return layout;
 }
 
-/** The two bosses of a side take turns, one every five rooms. */
-export const bossAt = (room: number): 0 | 1 => (Math.floor(room / 5) % 2 === 1 ? 0 : 1);
+/** The boss a player meets after `met` others: those of their own side, then the other side's. */
+export const bossAfter = (side: Faction, met: number): [Faction, 0 | 1] => [
+  met % 4 < 2 ? side : otherFaction(side),
+  met % 2 ? 1 : 0,
+];
+/** Extra health of bosses in later hunts, so that their trophies have to be earned. */
+const SEASONED = 1.75;
+/** The room of a later hunt that holds two bosses at once, and the share of health each has. */
+const PAIR = { room: 15, health: 0.8 } as const;
 
 /** A single screen with a few platforms, for bosses. */
 function buildBossRoom(): RoomLayout {
@@ -260,6 +267,8 @@ export class RunSession {
   deaths = 0;
   kills = 0;
   dealt = 0;
+  /** Traits of the bosses met in this phase, so that none comes twice. */
+  private readonly ordeals: Trait[] = [];
   private queue: ChoicePool[] = [];
   private nextRoom: RoomType = 'skill';
   private prevInput = 0;
@@ -354,12 +363,8 @@ export class RunSession {
       world.pickups.push({ kind: 'coin', body, value: 5, age: 0, dead: false });
     }
     this.layoutExit = layout;
-    if (type === 'boss') {
-      const at = layout.ground[0];
-      world.enemies.push(
-        newEnemy(world, 'boss', this.faction, at.x, at.y, depth, false, bossAt(depth)),
-      );
-    } else if (!quiet) {
+    if (type === 'boss') this.guard(layout, rng, depth);
+    else if (!quiet) {
       // The first room of a phase and elite rooms are left as they are.
       const plain = type !== 'elite' && this.visited > 1;
       if (forced) this.twist = forced;
@@ -379,6 +384,42 @@ export class RunSession {
   }
 
   private layoutExit!: RoomLayout;
+
+  /** Places the boss of a room. In later hunts it has a trait, and the third one is a pair. */
+  private guard(layout: RoomLayout, rng: Rng, depth: number): void {
+    const { world, build, faction } = this;
+    const at = layout.ground[0];
+    const add = (side: Faction, variant: 0 | 1, x: number): Enemy => {
+      const e = newEnemy(world, 'boss', side, x, at.y, depth, false, variant);
+      if (this.later) e.hp = e.maxHp *= SEASONED;
+      world.enemies.push(e);
+      return e;
+    };
+    const short = (e: Enemy): string[] => bossName(e.faction, e.variant).split(', ');
+    if (this.later && this.visited === PAIR.room) {
+      const v = build.met++ % 2 ? 1 : 0;
+      const pair = [add(faction, v, at.x), add(otherFaction(faction), v, at.x - 7 * TILE)];
+      for (const e of pair) e.hp = e.maxHp *= PAIR.health;
+      this.news = {
+        title: pair.map((e) => short(e)[0]).join(' and '),
+        text: 'They strike in turn. When one falls, the other rages.',
+        t: 0,
+      };
+      return;
+    }
+    const boss = add(...bossAfter(faction, build.met++), at.x);
+    if (this.later) {
+      imbue(boss, pickTraits(rng, 'boss', 1, this.ordeals));
+      this.ordeals.push(...boss.traits);
+    }
+    const [title, rank] = short(boss);
+    const traits = boss.traits.map((t) => ` ${TRAITS[t].name}: ${TRAITS[t].text}.`);
+    this.news = {
+      title,
+      text: `${rank[0].toUpperCase()}${rank.slice(1)}.${traits.join('')}`,
+      t: 0,
+    };
+  }
 
   private populate(layout: RoomLayout, rng: Rng, depth: number, elite: boolean): void {
     const { world } = this;
@@ -735,9 +776,13 @@ export class RunSession {
     let trophy = false;
     for (const e of world.events) {
       if (e.type === 'kill' || e.type === 'bosskill') this.kills++;
-      if (e.type === 'bosskill' && this.later) {
-        build.trophies++;
-        trophy = true;
+      if (e.type === 'bosskill') {
+        const other = world.enemies.find((o) => o.kind === 'boss' && !o.dead);
+        if (other) enrage(world, other);
+        else if (this.later) {
+          build.trophies++;
+          trophy = true;
+        }
       }
       if (e.type === 'escape') this.outcome = 'It got away';
       if (e.type === 'kill' && e.id === this.invader?.id) this.outcome = 'Invader defeated';

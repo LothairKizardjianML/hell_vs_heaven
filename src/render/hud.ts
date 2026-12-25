@@ -3,7 +3,7 @@ import { LINE, measure, paragraph, text, wrap } from '../art/font';
 import { icon, weaponArt, type IconId } from '../art/icons';
 import { mix, paste } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
-import { ENEMIES, SECOND_BOSS } from '../content/enemies';
+import { ENEMIES, bossName } from '../content/enemies';
 import { DECREES, type Decree } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
 import { TRAITS } from '../content/traits';
@@ -135,7 +135,8 @@ export function drawRunHud(
   text(g, `${b.coins}`, x + 51, 27, { color: 0xffe9a0 });
   // The score hangs beside the relics of the second player.
   relicRow(g, b, split && player === 1 ? x + 1 : x - 2, 39);
-  const boss = s.world.enemies.find((e) => e.kind === 'boss');
+  const bosses = s.world.enemies.filter((e) => e.kind === 'boss');
+  const boss = bosses.length > 0;
   const low = v.x + 8;
   // On half a screen, a boss's health runs right across.
   oathList(g, f, split ? low : x, split && boss ? 75 : 60, !split);
@@ -164,21 +165,25 @@ export function drawRunHud(
     });
 
   if (boss) {
-    const w2 = Math.min(260, v.w - 40);
-    const bx = v.x + (v.w - w2) / 2;
-    text(
-      g,
-      boss.variant ? SECOND_BOSS[boss.faction] : ENEMIES.boss.names[boss.faction],
-      v.x + v.w / 2,
-      54,
-      {
+    // A pair shares the width that one boss would take.
+    const n = bosses.length;
+    const all = Math.min(n > 1 ? 340 : 260, v.w - (n > 1 ? 24 : 40));
+    const w2 = (all - (n - 1) * 8) / n;
+    bosses.forEach((e, i) => {
+      const bx = v.x + (v.w - all) / 2 + i * (w2 + 8);
+      const name = bossName(e.faction, e.variant);
+      text(g, n > 1 ? name.split(',')[0] : name, bx + w2 / 2, 54, {
         align: 'center',
         color: 0xffd0b0,
-      },
-    );
-    bar(g, bx, 65, w2, 5, boss.hp / boss.maxHp, 0xff4030);
+      });
+      bar(g, bx, 65, w2, 5, e.hp / e.maxHp, 0xff4030);
+    });
     if (s.later && !s.pick)
-      text(g, 'Slay it for a trophy', v.x + v.w / 2, 75, { align: 'center', color: TROPHY_COLOR });
+      text(g, `Slay ${n > 1 ? 'both' : 'it'} for a trophy`, v.x + v.w / 2, 75, {
+        align: 'center',
+        color: TROPHY_COLOR,
+      });
+    if (!s.pick) drawTraits(g, s, v);
   } else if (!s.cleared) {
     const n = s.world.enemies.length;
     text(g, `${n} left`, right, 31, { align: 'right', color: 0xff9a8a });
