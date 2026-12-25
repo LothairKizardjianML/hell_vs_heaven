@@ -1,5 +1,5 @@
 import { MASTERIES } from '../content/upgrades';
-import { paragraph, text } from '../art/font';
+import { paragraph, text, tall } from '../art/font';
 import { icon, weaponArt, type IconId } from '../art/icons';
 import { css, mix, shade } from '../art/pixels';
 import { DECREES, type Decree } from '../content/decrees';
@@ -169,6 +169,25 @@ export function drawDecrees(
   drawCards(g, view, title, cards, sel, t, DECREE_COLOR, hint);
 }
 
+/** Height of a card's picture, and what is left of it when there is much to read. */
+const PICTURE = 50;
+const SMALL_PICTURE = 30;
+/** Cards taller than this get the small picture. */
+const ROOMY = 200;
+
+/** The least height that holds everything a card says, for a text width. */
+export const cardHeight = (
+  d: Pick<Card, 'title' | 'tag' | 'text' | 'bond'>,
+  width: number,
+): number =>
+  PICTURE +
+  13 +
+  (tall(d.title, width) + 1) +
+  (tall(d.tag, width) + 5) +
+  (tall(d.text, width) + 5) +
+  (d.bond ? 3 + tall(d.bond.text, width) : 0) +
+  3;
+
 function drawCards(
   g: G,
   view: View,
@@ -183,10 +202,16 @@ function drawCards(
   rect(g, view.x, view.y, view.w, view.h, 0x080606, 0.62 * k);
   const wide = view.w > 400;
   const cw = wide ? 142 : 100;
-  const ch = wide ? 158 : 172;
+  const pad = 7;
+  // As tall as the longest card needs, so that no text runs out at the bottom.
+  const full = Math.max(wide ? 158 : 172, ...cards.map((d) => cardHeight(d, cw - pad * 2)));
+  const pic = full > ROOMY ? SMALL_PICTURE : PICTURE;
+  const ch = full - PICTURE + pic;
   const gap = wide ? 14 : 4;
   const x0 = view.x + (view.w - (cw * 3 + gap * 2)) / 2;
-  const y0 = view.y + (view.h - ch) / 2 + 8;
+  // Never so low that the hint below runs into the skill slots.
+  const slots = view.y + view.h - 53;
+  const y0 = Math.min(view.y + (view.h - ch) / 2 + 8, slots - 8 - ch);
   const mid = view.x + view.w / 2;
   text(g, title, mid, y0 - 30, { align: 'center', scale: 2, color: pale, alpha: k });
 
@@ -198,10 +223,9 @@ function drawCards(
     const y = y0 + slide - (on ? 5 : 0);
     g.globalAlpha = clamp((t - i * 4) / 12, 0, 1);
     panel(g, x, y, cw, ch, color, on);
-    rect(g, x + 4, y + 6, cw - 8, 50, color, on ? 0.2 : 0.1);
-    d.art(x + cw / 2, y + 31, on ? 2.5 : 2);
-    const pad = 7;
-    let ty = y + 63;
+    rect(g, x + 4, y + 6, cw - 8, pic, color, on ? 0.2 : 0.1);
+    d.art(x + cw / 2, y + 6 + pic / 2, (on ? 2.5 : 2) * (pic < PICTURE ? 0.6 : 1));
+    let ty = y + pic + 13;
     ty +=
       paragraph(g, d.title, x + cw / 2, ty, cw - pad * 2, {
         align: 'center',
@@ -223,7 +247,7 @@ function drawCards(
     }
     g.globalAlpha = 1;
   });
-  text(g, hint, mid, y0 + ch + 14, { align: 'center', color: 0xb0a48c, alpha: k });
+  text(g, hint, mid, Math.min(y0 + ch + 14, slots), { align: 'center', color: 0xb0a48c, alpha: k });
 }
 
 /** A round skill slot with its cooldown sweep and key. */

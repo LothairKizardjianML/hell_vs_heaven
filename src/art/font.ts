@@ -220,6 +220,9 @@ export function text(
   g.globalAlpha = old;
 }
 
+/** Room that a paragraph takes up at its usual size. */
+export const tall = (str: string, width: number): number => wrap(str, width).length * LINE;
+
 export function paragraph(
   g: CanvasRenderingContext2D,
   str: string,
