@@ -236,7 +236,7 @@ const WEB_CHORDS = 'F#m D/F# Bm C#7 F#m G C#7 F#m';
 
 /** Vexa, the Ash Widow. A dance for one who is left, played low, and closer than you would like. */
 const vexa: Piece = {
-  gain: 1.35,
+  gain: 1.76,
   bpm: 172,
   meter: 6,
   free: 0.75,
@@ -906,7 +906,7 @@ const CHOIR_CHORDS = { A: 'Fm Db Ab Eb Fm Bbm7 Cm Fm', B: 'Db Eb Fm Ab Db Eb Cm 
 
 /** Seraphine, the Last Choir. Nobody plays. Even the drum is somebody saying a word. */
 const seraphine: Piece = {
-  gain: 1.25,
+  gain: 1.62,
   bpm: 69,
   meter: 4,
   free: 0.85,
