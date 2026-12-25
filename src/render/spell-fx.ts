@@ -691,14 +691,8 @@ export class SpellFx {
   private item(g: G, item: Gear['item'], side: Faction, x: number, y: number, scale: number): void {
     const img =
       item.kind === 'relic' ? icon(item.id) : weaponArt(item.weapon.cls, side, item.weapon.rarity);
-    const s = item.kind === 'relic' ? scale : (scale * 18) / img.width;
-    g.drawImage(
-      img,
-      x - (img.width * s) / 2,
-      y - (img.height * s) / 2,
-      img.width * s,
-      img.height * s,
-    );
+    const size = 18 * scale;
+    g.drawImage(img, x - size / 2, y - size / 2, size, size);
   }
 
   /** Something to wear, under a beam in the colour of its rarity. */

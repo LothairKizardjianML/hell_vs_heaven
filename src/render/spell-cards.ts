@@ -1,4 +1,4 @@
-import { icon } from '../art/icons';
+import { SIZE, icon } from '../art/icons';
 import { text } from '../art/font';
 import type { Mate } from '../sim/build';
 
@@ -24,8 +24,8 @@ export function drawMates(
       g.fillRect(x, y, PAIR, 20);
     }
     g.globalAlpha = k;
-    g.drawImage(icon(m.with), x + 1, y + 1);
-    g.drawImage(icon(m.makes), x + PAIR - 19, y + 1);
+    g.drawImage(icon(m.with), x + 1, y + 1, SIZE, SIZE);
+    g.drawImage(icon(m.makes), x + PAIR - 1 - SIZE, y + 1, SIZE, SIZE);
     g.globalAlpha = 1;
     text(g, '→', x + PAIR / 2, y + 7, { align: 'center', color: m.known ? 0xffdc80 : 0x7c6c50 });
   });
