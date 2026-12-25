@@ -1,14 +1,15 @@
 import { ArenaMatch, COUNTDOWN, STOCKS } from './arena';
 import { openBag, stepBag, type BagView } from './bag';
-import { newBuild } from './build';
+import { newBuild, unionsOf } from './build';
 import { SHIELD } from './combat';
 import { refreshStats } from './fighter';
-import { forgePrice, describeItem, fusionsOf } from './items';
+import { UNION_PRICE, forgePrice, describeItem, fusionsOf } from './items';
 import { Puppet, type Act } from './puppet';
 import { spawnSoul } from './soul';
 import type { Fighter, GameEvent } from './entities';
 import type { Faction } from '../content/factions';
 import { FORGED_ARMS } from '../content/forge';
+import { RIPE, SKILLS, WHEEL } from '../content/skills';
 import { STAGES } from '../content/stages';
 import { B, type ButtonName } from '../core/buttons';
 
@@ -32,8 +33,8 @@ export interface Lesson {
   only?: Faction;
   /** Whether a lost soul drifts by. */
   soul?: boolean;
-  /** Whether the relic that fits the player's weapon lies in the bag. */
-  gift?: boolean;
+  /** What there is to fuse: the relic that fits the player's weapon, or two spells. */
+  gift?: 'relic' | 'spells';
   /** Damage the dummy already carries. */
   percent?: number;
   /** Whether it was done this frame. */
@@ -116,8 +117,8 @@ export const LESSONS: readonly Lesson[] = [
     done: (m) => by(m, 'shatter', m.dummy),
   },
   {
-    title: 'Skill',
-    text: 'Press {Skill1}. Skills need time to recharge. You find more of them in phase 1.',
+    title: 'Cast a spell',
+    text: 'Press {Skill1}. Spells need time to recharge. You learn up to three of them in phase 1.',
     goal: 2,
     dummy: 'stand',
     done: (m) => by(m, 'cast', m.me),
@@ -132,7 +133,7 @@ export const LESSONS: readonly Lesson[] = [
   },
   {
     title: 'Three marks',
-    text: 'Skill hits leave marks. Land {Skill1} until the third one smites.',
+    text: 'Hits of spells leave marks. Land {Skill1} until the third one smites.',
     goal: 2,
     dummy: 'stand',
     only: 'heaven',
@@ -143,12 +144,27 @@ export const LESSONS: readonly Lesson[] = [
     text: 'Open your bag with {Bag}, move {Down} and fuse with {Attack}.',
     goal: 1,
     dummy: 'stand',
-    gift: true,
+    gift: 'relic',
     done: (m) => m.memory.fused === 1,
   },
   {
+    title: 'Fuse two spells',
+    text: 'You know two spells that belong together. Open your bag with {Bag} and fuse them.',
+    goal: 1,
+    dummy: 'stand',
+    gift: 'spells',
+    done: (m) => m.memory.fused === 1,
+  },
+  {
+    title: 'Cast what you made',
+    text: 'It took the place of both, so one slot is free again. Press {Skill1}.',
+    goal: 2,
+    dummy: 'stand',
+    done: (m) => by(m, 'cast', m.me),
+  },
+  {
     title: 'Claim a soul',
-    text: 'In a duel, lost souls drift by. The last hit claims one, and your skills recharge fast.',
+    text: 'In a duel, lost souls drift by. The last hit claims one, and your spells recharge fast.',
     goal: 1,
     dummy: 'stand',
     soul: true,
@@ -207,7 +223,7 @@ export class Training {
 
   constructor(faction: Faction, seed: number) {
     const me = newBuild(faction);
-    me.skills[0] = { id: faction === 'hell' ? 'firebolt' : 'lance', level: 1 };
+    me.skills[0] = { id: WHEEL[faction][0], rank: 1 };
     const foe = newBuild(faction === 'hell' ? 'heaven' : 'hell');
     this.match = new ArenaMatch(STAGES[0], [me, foe], seed);
     this.match.t = COUNTDOWN;
@@ -259,7 +275,7 @@ export class Training {
     }
     const { lesson } = this;
     if (!lesson) return false;
-    // The second skill slot is empty here, so its button is free to skip a lesson.
+    // The second spell slot is empty here, so its button is free to skip a lesson.
     if (pressed & B.Skill2) {
       this.next();
       return false;
@@ -270,7 +286,7 @@ export class Training {
     return true;
   }
 
-  /** Hands out the relic to fuse and runs the bag. Returns true while the bag is open. */
+  /** Hands out what there is to fuse and runs the bag. Returns true while the bag is open. */
   private stepGift(me: Fighter, pressed: number): boolean {
     const { build } = me;
     if (!this.lesson?.gift || this.pause > 0) return false;
@@ -280,7 +296,7 @@ export class Training {
         this.memory.fused = 1;
         refreshStats(me, 'arena');
         this.match.world.emit('oath', me.x, me.y - 13, { tag: me.faction });
-        this.made = describeItem(done.made).title;
+        this.made = 'union' in done ? SKILLS[done.union].name : describeItem(done.made).title;
       }
       if (done === 'close' || this.memory.fused) {
         this.bag = null;
@@ -290,8 +306,15 @@ export class Training {
       return true;
     }
     if (this.memory.fused) return false;
-    // Also makes up for a relic that was sold.
-    if (!fusionsOf(build).length) {
+    if (this.lesson.gift === 'spells') {
+      const { faction } = build;
+      if (!unionsOf(build).length) {
+        const [a, b] = WHEEL[faction];
+        build.skills = [{ id: a, rank: RIPE }, null, { id: b, rank: RIPE }];
+      }
+      build.coins = Math.max(build.coins, UNION_PRICE);
+    } else if (!fusionsOf(build).length) {
+      // Also makes up for a relic that was sold.
       build.bag = [{ kind: 'relic', id: FORGED_ARMS[build.weapon.cls].relic }];
       build.coins = forgePrice(build);
     }

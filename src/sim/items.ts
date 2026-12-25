@@ -1,4 +1,4 @@
-import type { Build } from './build';
+import { unionsOf, unite, type Build, type Union } from './build';
 import { FORGED_ARMS } from '../content/forge';
 import { FORGED_RELICS, RELICS, type RelicId } from '../content/upgrades';
 import {
@@ -25,6 +25,9 @@ export const BAG_SLOTS = 4;
  * one fusion a hunt, so that the best things stay rare and coins always have a use.
  */
 const FORGE_PRICE = { first: 150, more: 200 } as const;
+
+/** Coins to fuse two spells right away. Whoever waits for a card gets it for nothing. */
+export const UNION_PRICE = 90;
 
 /** Coins to melt a weapon into an ultimate one, and the most traits that one can hold. */
 export const MELT_PRICE = 100;
@@ -271,10 +274,22 @@ export function forgeHints(
   return out;
 }
 
+/** Pays to have two spells fused without waiting for a card. */
+export function buyUnion(b: Build, u: Union): void {
+  b.coins -= UNION_PRICE;
+  unite(b, u);
+}
+
+/** Whether something could be carried away without leaving anything behind. */
+export const hasRoom = (b: Build, i: Item): boolean =>
+  b.bag.length < BAG_SLOTS ||
+  (i.kind === 'relic' && (b.relics.length < RELIC_SLOTS || ownedRelics(b).has(i.id)));
+
 /**
  * How a computer player looks after its things: forges what it can pay for and wears the best.
  */
 export function tidy(b: Build): void {
+  for (let [u] = unionsOf(b); u && b.coins >= UNION_PRICE; [u] = unionsOf(b)) buyUnion(b, u);
   const next = (): Fusion | undefined => fusionsOf(b).find((f) => f.price <= b.coins);
   for (let f = next(); f; f = next()) fuse(b, f);
   for (const i of [...b.bag, ...(b.spill ? [b.spill] : [])]) {

@@ -6,12 +6,9 @@ import { DENSITY } from './pixels';
 import { LIT, T } from './tones';
 import type { Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
-import {
-  FORGED_RELICS,
-  type ForgedRelicId,
-  type PassiveId,
-  type RelicId,
-} from '../content/upgrades';
+import { SPELL_ICONS } from './spell-icons';
+import { FORGED_RELICS, type RelicId } from '../content/upgrades';
+import type { RoomType } from '../sim/run';
 import type { WeaponClass } from '../content/weapons';
 
 /**
@@ -20,22 +17,7 @@ import type { WeaponClass } from '../content/weapons';
  */
 
 export type IconId =
-  | SkillId
-  | PassiveId
-  | RelicId
-  | 'elite'
-  | 'rest'
-  | 'shop'
-  | 'boss'
-  | 'skill'
-  | 'passive'
-  | 'weapon'
-  | 'heal'
-  | 'coins'
-  | 'halocoin'
-  | 'refill'
-  | 'bag'
-  | 'trophy';
+  SkillId | RelicId | RoomType | 'heal' | 'coins' | 'halocoin' | 'refill' | 'bag' | 'trophy';
 
 /** `p.s` is the slab to carve in. A picture may also use the older calls of `Pix`. */
 type Draw = (p: Etch) => void;
@@ -729,7 +711,7 @@ const DRAW = {
     s.carve('11.4,7 14.2,6.4 15.6,.8 12.4,3.8 9.6,4', T.gilt, { as: 'ridge', top: 5 });
     skull(s, 8, 9.2, 1.04, T.gilt);
   },
-} as Record<Exclude<IconId, ForgedRelicId>, Draw> as Record<IconId, Draw>;
+} as Record<string, Draw> as Record<IconId, Draw>;
 
 /** A forged relic shows both of its halves, joined along a molten seam. */
 function forged(a: IconId, b: IconId): Draw {
@@ -759,6 +741,7 @@ function forged(a: IconId, b: IconId): Draw {
     }
   };
 }
+Object.assign(DRAW, SPELL_ICONS);
 const seam = (s: Slab, x: number, y: number, c: number): void =>
   s.put(x, y, ((255 << 24) | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)) >>> 0);
 for (const { id, of } of FORGED_RELICS) if (of) DRAW[id] = forged(...of);

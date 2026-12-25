@@ -23,8 +23,9 @@ const LABELS: Record<ButtonName, string> = {
   Attack: 'Attack',
   Heavy: 'Heavy (hold to charge)',
   Dash: 'Dash, dodge',
-  Skill1: 'Skill 1',
-  Skill2: 'Skill 2',
+  Skill1: 'Spell 1',
+  Skill2: 'Spell 2',
+  Skill3: 'Spell 3',
   Block: 'Block (hold)',
   Bag: 'Bag',
 };
@@ -35,7 +36,13 @@ const COLUMNS = [
   { title: 'Player 2', color: 0xffe07a },
   { title: 'Controller', color: 0x9ad8ff },
 ] as const;
-const ROW_H = 17;
+const ROW_H = 16;
+/** The order on the page. New buttons come last among the bits, but not here. */
+const ORDER: readonly ButtonName[] = [
+  ...BUTTON_NAMES.filter((b) => b !== 'Block' && b !== 'Bag'),
+  'Block',
+  'Bag',
+];
 
 export class ControlsPage implements Page {
   private row = 0;
@@ -60,7 +67,7 @@ export class ControlsPage implements Page {
       play('move');
     }
     if (nav.ok) {
-      const b = BUTTON_NAMES[this.row];
+      const b = ORDER[this.row];
       if (this.col === 2 && this.row < 4) {
         play('deny');
         return false;
@@ -108,14 +115,14 @@ export class ControlsPage implements Page {
     COLUMNS.forEach((c, i) =>
       text(g, c.title, 290 + i * 112, 56, { align: 'center', color: c.color }),
     );
-    BUTTON_NAMES.forEach((b, i) => {
-      const y = 70 + i * ROW_H;
+    ORDER.forEach((b, i) => {
+      const y = 69 + i * ROW_H;
       const pad = PAD_ACTIONS.find((a) => a === b);
       text(g, LABELS[b], 66, y + 4, { color: i === this.row ? 0xffffff : 0xb0a48c });
       COLUMNS.forEach((_, p) => {
         const on = i === this.row && p === this.col;
         const wait = on && (input.capture !== null || input.capturePad !== null);
-        panel(g, 240 + p * 112, y, 100, 16, on ? 0xffb040 : 0x6a5836, on);
+        panel(g, 240 + p * 112, y, 100, 15, on ? 0xffb040 : 0x6a5836, on);
         const name = p < 2 ? input.keyLabel(p as 0 | 1, b) : pad ? input.padLabel(pad) : 'Stick';
         const label = !wait
           ? name || 'None'
@@ -145,6 +152,17 @@ export class ControlsPage implements Page {
   }
 }
 
+const VOLUMES = ['music', 'sfx', 'ambience'] as const;
+const ROWS = [
+  'Music',
+  'Effects',
+  'Surroundings',
+  'Screen shake',
+  'Controller vibration',
+  'Listening room',
+  'Back',
+];
+
 export class SettingsPage implements Page {
   private row = 0;
 
@@ -157,28 +175,32 @@ export class SettingsPage implements Page {
       return true;
     }
     if (nav.up || nav.down) {
-      this.row = (this.row + (nav.down ? 1 : 4)) % 5;
+      this.row = (this.row + (nav.down ? 1 : ROWS.length - 1)) % ROWS.length;
       play('move');
     }
     const step = (nav.right ? 0.1 : 0) - (nav.left ? 0.1 : 0);
-    if (this.row < 2 && step !== 0) {
-      const kind = this.row === 0 ? 'music' : 'sfx';
+    const kind = VOLUMES[this.row];
+    if (kind && step !== 0) {
       settings[kind] = Math.round(Math.max(0, Math.min(1, settings[kind] + step)) * 10) / 10;
       setVolume(kind, settings[kind]);
       saveSettings();
-      play('move');
+      play('slide');
     }
-    if (this.row === 2 && (step !== 0 || nav.ok)) {
+    if (this.row === 3 && (step !== 0 || nav.ok)) {
       settings.shake = !settings.shake;
       saveSettings();
       play('select');
     }
-    if (this.row === 3 && (step !== 0 || nav.ok)) {
+    if (this.row === 4 && (step !== 0 || nav.ok)) {
       settings.rumble = !settings.rumble;
       saveSettings();
       play('select');
     }
-    if (this.row === 4 && nav.ok) {
+    if (this.row === 5 && nav.ok) {
+      play('select');
+      location.search = '?listen';
+    }
+    if (this.row === 6 && nav.ok) {
       play('back');
       return true;
     }
@@ -188,27 +210,19 @@ export class SettingsPage implements Page {
   draw(g: G): void {
     rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.8);
     text(g, 'Settings', 320, 60, { align: 'center', scale: 3, color: 0xffe0b0 });
-    const rows = ['Music', 'Effects', 'Screen shake', 'Controller vibration', 'Back'];
-    rows.forEach((label, i) => {
-      const y = 112 + i * 32;
+    ROWS.forEach((label, i) => {
+      const y = 104 + i * 32;
       const on = i === this.row;
       panel(g, 180, y, 280, 26, on ? 0xffb040 : 0x6a5836, on);
-      text(g, label, i === 4 ? 320 : 194, y + 9, {
-        align: i === 4 ? 'center' : 'left',
+      const centred = i > 4;
+      text(g, label, centred ? 320 : 194, y + 9, {
+        align: centred ? 'center' : 'left',
         color: on ? 0xffffff : 0xb0a48c,
       });
-      if (i < 2)
-        bar(
-          g,
-          310,
-          y + 9,
-          134,
-          8,
-          i === 0 ? settings.music : settings.sfx,
-          i === 0 ? 0xffc040 : 0x60c8ff,
-        );
-      if (i === 2 || i === 3)
-        text(g, (i === 2 ? settings.shake : settings.rumble) ? 'On' : 'Off', 444, y + 9, {
+      const kind = VOLUMES[i];
+      if (kind) bar(g, 310, y + 9, 134, 8, settings[kind], [0xffc040, 0x60c8ff, 0x90b080][i]);
+      if (i === 3 || i === 4)
+        text(g, (i === 3 ? settings.shake : settings.rumble) ? 'On' : 'Off', 444, y + 9, {
           align: 'right',
         });
     });

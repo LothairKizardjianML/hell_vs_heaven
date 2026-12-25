@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { B } from '../src/core/buttons';
 import type { Mode } from '../src/sim/world';
 import { newBuild } from '../src/sim/build';
-import { DIVE, newFighter } from '../src/sim/fighter';
+import { newFighter } from '../src/sim/fighter';
+import { DIVE } from '../src/sim/spells/heaven';
 import { flatWorld, hold } from './helpers';
 
 /** A hero of Heaven who has just taken off with Ascension, and a foe `dx` away. */
 function risen(mode: Mode = 'arena', dx = 0) {
   const { w, f } = flatWorld(mode, 'heaven');
-  f.build.skills = [{ id: 'ascend', level: 1 }, null];
+  f.build.skills = [{ id: 'ascend', rank: 1 }, null, null];
   const foe = newFighter(w, 1, newBuild('hell'), f.x + dx, f.y);
   foe.grounded = true;
   w.fighters.push(foe);

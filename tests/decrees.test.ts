@@ -177,7 +177,7 @@ describe('the computer', () => {
   it('names a decree that suits it', () => {
     const [weak, strong] = [newBuild('hell'), newBuild('heaven')];
     strong.level = 9;
-    strong.skills = [{ id: 'halo', level: 5, form: 1 }, null];
+    strong.skills = [{ id: 'orrery', rank: 2 }, { id: 'palm', rank: 3 }, null];
     const pick = (mine: typeof weak, theirs: typeof weak, options: Decree[]): Set<Decree> =>
       new Set(Array.from({ length: 30 }, (_, i) => wisest(options, mine, theirs, new Rng(i))));
     expect(pick(weak, strong, ['haste', 'souls', 'scars'])).toEqual(new Set(['scars']));

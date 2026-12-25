@@ -52,6 +52,7 @@ export class ArenaScene implements Scene {
       placeOf(stage),
     );
     this.view.snap(VIEW);
+    this.view.ears.enter(stage.id);
     this.cpu = config.solo
       ? new CpuBrain(config.difficulty, new Rng(seed + 5), config.series.habits)
       : null;
@@ -59,7 +60,7 @@ export class ArenaScene implements Scene {
     this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
     builds.forEach((b, i) => preloadHero(heroFor(b.faction, this.alts[i], b.weapon)));
     game.input.solo = config.solo;
-    game.track('arena');
+    game.track(decider ? 'last' : 'arena');
   }
 
   update(): void {
@@ -80,8 +81,8 @@ export class ArenaScene implements Scene {
     });
     this.view.step(VIEW);
     if (match.t < COUNTDOWN && match.t >= 20 && (match.t - 20) % 60 === 0)
-      play(match.t < COUNTDOWN - 1 ? 'tick' : 'gong');
-    if (match.t === COUNTDOWN) play('gong');
+      play(match.t < COUNTDOWN - 1 ? 'count' : 'fight');
+    if (match.t === COUNTDOWN) play('fight');
     if (before === null && match.winner !== null) this.slow = 110;
     if (match.overT === 130) {
       const [a, b] = match.world.fighters;

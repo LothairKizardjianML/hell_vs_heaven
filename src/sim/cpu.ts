@@ -1,17 +1,16 @@
 import { TIP, awake } from './arms';
 import { BELL, bellReady } from './bell';
 import type { Fighter } from './entities';
-import { canRise, reachOf } from './fighter';
+import { SPELL_BUTTONS, canRise, reachOf } from './fighter';
 import { Habits, openingOf } from './habits';
 import { PLANK, pitOf } from './planks';
 import type { Difficulty } from './run';
 import { panBelow, standsOn } from './scales';
 import { soulReady } from './soul';
+import { CLIMBS, CRAFT, fits, holdOf, isHeld, ownBait, pressOf, steerSpell } from './spellcraft';
 import { STAGE_FLOOR } from '../content/stages';
 import { T, TILE } from './tilemap';
 import type { World } from './world';
-import type { Form } from '../content/forms';
-import type { SkillId } from '../content/skills';
 import { MOVES } from '../content/weapons';
 import { B } from '../core/buttons';
 import type { Rng } from '../core/rng';
@@ -104,6 +103,8 @@ export class CpuBrain {
   private charge = 0;
   /** Frames left to hold a jump for its full height. */
   private rise = 0;
+  /** Frames left to keep a held spell going. */
+  private pour = 0;
   /** Frames left to keep the shield up. */
   private guard = 0;
   private beat = 0;
@@ -138,6 +139,9 @@ export class CpuBrain {
     }
 
     if (me.state === 'dizzy') return this.pulse(B.Attack);
+    // Struggles against whatever holds it, as fast as it can press.
+    if (me.bind) return this.rng.chance(this.skill.dodge) ? this.pulse(B.Attack) : 0;
+    if (isHeld(me) && this.pour-- > 0) return steerSpell(me, foe);
     if (this.guard > 0) {
       this.guard--;
       if (me.grounded && me.shield > 5) return B.Block;
@@ -249,10 +253,8 @@ export class CpuBrain {
     const line = floor - Math.min(70, gap * 0.45);
     if (me.y < line) return out | (me.faction === 'heaven' ? B.Jump : 0);
     if (me.jumpsLeft > 0) return out | this.pulse(B.Jump);
-    const climb = me.build.skills.findIndex(
-      (s, i) => s && (s.id === 'ascend' || s.id === 'rush') && me.cd[i] <= 0,
-    );
-    if (climb >= 0) return out | B.Up | this.pulse(climb === 0 ? B.Skill1 : B.Skill2);
+    const climb = me.build.skills.findIndex((s, i) => s && CLIMBS.includes(s.id) && me.cd[i] <= 0);
+    if (climb >= 0) return out | B.Up | this.pulse(SPELL_BUTTONS[climb]);
     if (canRise(me)) return out | B.Up | this.pulse(B.Heavy);
     if (me.dashesLeft > 0 && me.dashCd <= 0) return out | B.Up | this.pulse(B.Dash);
     return out | (me.faction === 'heaven' ? B.Jump : 0);
@@ -295,10 +297,13 @@ export class CpuBrain {
         Math.sign(s.vx) === Math.sign(me.x - s.x),
     );
     if (swing || shot) {
-      // Aegis is one button, so even a slow player gets it up in time now and then.
-      const aegis = me.build.skills.findIndex((s, i) => s?.id === 'aegis' && me.cd[i] <= 0);
-      if (aegis >= 0 && rng.chance(0.3 + 0.5 * skill.dodge)) {
-        this.tap = aegis === 0 ? B.Skill1 : B.Skill2;
+      // A counter is one button, so even a slow player gets it up in time now and then.
+      const see = { struck: true, hurt: false, room: () => true };
+      const counter = me.build.skills.findIndex(
+        (s, i) => s && CRAFT[s.id].when === 'struck' && fits(w, me, foe, i, see),
+      );
+      if (counter >= 0 && rng.chance(0.2 + 0.5 * skill.dodge)) {
+        this.tap = SPELL_BUTTONS[counter];
         return;
       }
     }
@@ -349,7 +354,7 @@ export class CpuBrain {
       return;
     }
 
-    if (this.useSkill(me, dist, dy, toward, left, right)) return;
+    if (this.useSkill(w, me, foe, toward, swing || shot, left, right)) return;
 
     // Never swings while flying toward the edge.
     const flight = me.vx > 0 ? B.Right : B.Left;
@@ -363,6 +368,11 @@ export class CpuBrain {
     }
 
     if (this.useArm(me, foe, dist, dy, toward, away, left, right)) return;
+
+    if (ownBait(w, me, foe, reachOf(me) + 6) && rng.chance(skill.attack)) {
+      this.tap = B.Attack | toward;
+      return;
+    }
 
     if (foe.state === 'dizzy' && dist < reach && Math.abs(dy) < 34) {
       // A broken shield is the time for the biggest swing there is.
@@ -435,7 +445,7 @@ export class CpuBrain {
     if (!this.rng.chance(this.skill.attack * 0.5)) return false;
     if (relics.includes('boots') && !me.fastFall && me.vy > -2.5 && dy > 20 && dist < 40)
       this.tap = B.Down;
-    else if (me.build.passives.wings && me.jumpsLeft > 1 && dy > 6 && dy < 40 && dist < 26)
+    else if (relics.includes('wing') && me.jumpsLeft > 1 && dy > 6 && dy < 40 && dist < 26)
       this.tap = B.Jump;
     else if (
       relics.includes('feather') &&
@@ -606,62 +616,31 @@ export class CpuBrain {
   }
 
   private useSkill(
+    w: World,
     me: Fighter,
-    dist: number,
-    dy: number,
+    foe: Fighter,
     toward: number,
+    struck: boolean,
     left: number,
     right: number,
   ): boolean {
-    const level = Math.abs(dy) < 30;
-    for (const i of [0, 1] as const) {
-      const s = me.build.skills[i];
-      // What went up comes down on whoever is below.
-      if (s?.id === 'ascend' && me.perch > 0 && !me.grounded && me.vy > -3) {
-        if (dist < 44 && dy > -24 && this.rng.chance(this.skill.attack)) {
-          this.tap = i === 0 ? B.Skill1 : B.Skill2;
-          return true;
-        }
-      }
-      if (!s || me.cd[i] > 0) continue;
-      const good =
-        this.suits(me, s.id, s.form, dist, dy) ??
-        {
-          firebolt: dist > 50 && dist < 190 && Math.abs(dy) < 50,
-          lance: dist < 220,
-          rush: dist > 30 && dist < 95 && level && this.safe(me, toward, left, right, 110),
-          meteor: dist < 240,
-          judgment: dist < 240,
-          chain: dist > 60 && dist < 170 && level,
-          eruption: dist > 24 && dist < 120 && Math.abs(dy) < 50 && me.grounded,
-          bloodpact: dist < 160,
-          ascend: dist < 26 && dy < 6 && dy > -90 && me.grounded,
-          halo: dist > 30 && dist < 190 && level,
-          aegis: false,
-          sanctuary: me.percent > 40 && me.grounded,
-        }[s.id];
-      if (good && this.rng.chance(0.5 * this.skill.attack + 0.1)) {
-        this.tap = (i === 0 ? B.Skill1 : B.Skill2) | (s.id === 'ascend' ? 0 : toward);
-        return true;
-      }
+    const see = {
+      struck,
+      hurt: me.percent > 40,
+      room: (n: number): boolean => this.safe(me, toward, left, right, n),
+    };
+    // Starts with another slot each time, so that no spell is forgotten.
+    const first = this.rng.int(0, SPELL_BUTTONS.length - 1);
+    for (let k = 0; k < SPELL_BUTTONS.length; k++) {
+      const slot = (first + k) % SPELL_BUTTONS.length;
+      if (!fits(w, me, foe, slot, see)) continue;
+      if (!this.rng.chance(0.5 * this.skill.attack + 0.1)) continue;
+      this.tap = pressOf(me, foe, slot);
+      // Less patient players let go too soon.
+      this.pour = Math.round(holdOf(me, slot) * (0.4 + 0.6 * this.skill.attack));
+      return true;
     }
     return false;
-  }
-
-  /** When to use an evolved skill, if that differs from the plain one. */
-  private suits(
-    me: Fighter,
-    id: SkillId,
-    form: Form | undefined,
-    dist: number,
-    dy: number,
-  ): boolean | undefined {
-    if (id === 'eruption' && form === 2) return dist < 52 && dy > -90 && dy < 40;
-    if (id === 'eruption' && form === 1) return dist < 220 && Math.abs(dy) < 50 && me.grounded;
-    if (id === 'halo' && form === 1) return dist < 110;
-    if (id === 'sanctuary' && form === 1) return dist < 90 || me.percent > 40;
-    if (id === 'sanctuary' && form === 2) return dist < 60 && Math.abs(dy) < 40 && me.grounded;
-    return undefined;
   }
 
   /** Whether walking on in a direction stays over the stage. */

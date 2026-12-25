@@ -21,7 +21,7 @@ export const placeOf = (stage: StageSpec): PlaceId =>
 
 /** Where a room of the hunt lies. Most are out in the open, the great ones under a roof. */
 export function huntPlace(side: Faction, type: string, room: number): PlaceId {
-  const inside = type === 'boss' || type === 'elite' || type === 'shop' || room % 4 === 3;
+  const inside = ['boss', 'arms', 'relic', 'shop'].includes(type) || room % 4 === 3;
   if (side === 'hell') return inside ? 'foundry' : 'march';
   return inside ? 'cloister' : 'terraces';
 }
