@@ -34,9 +34,9 @@ const AWAKE = {
   reaper: 4,
   thorns: 7,
   dawn: 6,
-  storm: 7,
+  storm: 9,
   /** How much hotter the fire of the Worldbreaker is. */
-  quake: 1.35,
+  quake: 1.6,
 } as const;
 
 /** A hit by something the weapon sent out. */
@@ -60,6 +60,9 @@ const sent = (
   attacker: f,
   ...extra,
 });
+
+/** Share of its veil that the Dawnblade gives in a duel, where a whole one won it too much. */
+const DUEL_VEIL = 0.55;
 
 /** Hits in a row that Ripper Claws count, and how long they wait for the next. */
 const FRENZY = { most: 6, each: 0.04, time: 100 } as const;
@@ -158,7 +161,8 @@ export const ARMS: Record<WeaponClass, Arm> = {
 
   blade: {
     land(w, f, _t, hit) {
-      if (isBig(f, hit)) addVeil(w, f, hit.heavy ? 0.75 : 0.5);
+      const k = w.mode === 'arena' ? DUEL_VEIL : 1;
+      if (isBig(f, hit)) addVeil(w, f, (hit.heavy ? 0.75 : 0.5) * k);
     },
     unveiled(w, f) {
       if (!awake(f)) return;

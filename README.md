@@ -4,6 +4,8 @@ A 1v1 game in two phases. Pick a side, spend five minutes building a champion in
 platformer, then settle it in a platform fighter.
 
 Play against the computer, or against a friend on one keyboard, with gamepads, or a mix of both.
+The computer remembers how you attack, except on easy: always open the same way and it starts to wait
+for it, and says so before the next duel. Change your ways and it is caught off guard.
 
 ## Run it
 

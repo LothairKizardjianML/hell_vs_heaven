@@ -1,5 +1,6 @@
 import { rollChoices, type Build, type Choice } from './build';
 import type { Fighter } from './entities';
+import { Habits } from './habits';
 import type { RivalRun } from './run';
 import { DECREE_IDS, type Decree } from '../content/decrees';
 import { clamp } from '../core/math';
@@ -62,6 +63,8 @@ export class Series {
   builds: [Build, Build] | null = null;
   /** The computer's phase 1, when there is one. */
   rival: RivalRun | null = null;
+  /** What the computer has learned of the way its foe attacks. */
+  readonly habits = new Habits();
   /** The rule of the coming duel. The first round has none. */
   decree: Decree | null = null;
   readonly runs: [RunTally, RunTally] = [

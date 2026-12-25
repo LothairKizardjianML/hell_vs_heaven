@@ -15,6 +15,7 @@ import { weaponTitle } from '../render/hud';
 import { DECREE_COLOR, EVOLVED, TROPHY_COLOR, drawIcon, panel, rect } from '../render/ui';
 import { LAST_STOCKS } from '../sim/arena';
 import { oathsOf, skillName, trophyLabel, type Build } from '../sim/build';
+import { OPENINGS } from '../sim/habits';
 import { ArenaScene } from './arena-scene';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import type { RunTally } from '../sim/series';
@@ -89,6 +90,13 @@ export class VersusScene implements Scene {
       const look = { align: 'center', color: DECREE_COLOR } as const;
       paragraph(g, `Decree of ${name}`, 320, 176, 88, look);
       paragraph(g, rule, 320, 202, 88, { align: 'center', color: 0xe0d4bc });
+    }
+
+    const { expected } = series.habits;
+    if (this.config.solo && this.config.difficulty !== 'easy' && expected) {
+      const look = { align: 'center', color: 0xff9a6a } as const;
+      text(g, `It now expects ${OPENINGS[expected]}.`, 532, 294, look);
+      text(g, 'Something else would surprise it.', 532, 306, { align: 'center', color: 0xc4b8a0 });
     }
 
     drawMap(g, stage, 320 - MAP_W / 2, 284 - MAP_H);

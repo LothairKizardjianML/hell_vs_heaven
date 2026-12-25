@@ -44,7 +44,9 @@ export class ArenaScene implements Scene {
     this.alts = [false, builds[0].faction === builds[1].faction];
     this.view = new WorldView(this.match.world, stage.theme, config.seed, this.alts);
     this.view.snap(VIEW);
-    this.cpu = config.solo ? new CpuBrain(config.difficulty, new Rng(seed + 5)) : null;
+    this.cpu = config.solo
+      ? new CpuBrain(config.difficulty, new Rng(seed + 5), config.series.habits)
+      : null;
     this.names = ['Player 1', config.solo ? 'Computer' : 'Player 2'];
     this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
     builds.forEach((b, i) => preloadHero(heroFor(b.faction, this.alts[i], b.weapon)));

@@ -2,12 +2,13 @@ import { TIP, awake } from './arms';
 import { BELL, bellReady } from './bell';
 import type { Fighter } from './entities';
 import { canRise, reachOf } from './fighter';
+import { Habits, openingOf } from './habits';
 import { PLANK, pitOf } from './planks';
 import type { Difficulty } from './run';
 import { panBelow, standsOn } from './scales';
 import { soulReady } from './soul';
 import { STAGE_FLOOR } from '../content/stages';
-import { TILE } from './tilemap';
+import { T, TILE } from './tilemap';
 import type { World } from './world';
 import type { Form } from '../content/forms';
 import type { SkillId } from '../content/skills';
@@ -29,6 +30,8 @@ interface Skill {
   heavy: number;
   /** Chance to go after a lost soul. */
   greed: number;
+  /** How far it goes by what its foe usually does. */
+  read: number;
 }
 
 const LEVELS: Record<Difficulty, Skill> = {
@@ -40,6 +43,7 @@ const LEVELS: Record<Difficulty, Skill> = {
     chase: 0,
     heavy: 0.2,
     greed: 0.5,
+    read: 0,
   },
   normal: {
     react: 12,
@@ -49,6 +53,7 @@ const LEVELS: Record<Difficulty, Skill> = {
     chase: 0.25,
     heavy: 0.3,
     greed: 0.75,
+    read: 0.8,
   },
   hard: {
     react: 6,
@@ -58,8 +63,38 @@ const LEVELS: Record<Difficulty, Skill> = {
     chase: 0.6,
     heavy: 0.36,
     greed: 0.95,
+    read: 1,
   },
 };
+
+/** Chance to raise the shield before a quick blow that it sees coming. */
+const EXPECT = 0.4;
+
+/** Frames a jump is held for. Letting go early makes it a mere hop. */
+const FULL_JUMP = 24;
+
+interface Ground {
+  x: number;
+  y: number;
+  w: number;
+}
+
+/** The island under someone who is out past the ends of the stage, if there is one. */
+function islandBelow(w: World, f: Fighter, left: number, right: number): Ground | undefined {
+  if (f.x > left && f.x < right) return undefined;
+  // One foot on the edge is enough to stand there.
+  const x = [f.x, f.x - f.w / 2, f.x + f.w / 2].find((o) => w.map.floorBelow(o, f.y - 2, 12));
+  if (x === undefined) return undefined;
+  const y = w.map.floorBelow(x, f.y - 2, 12)!;
+  const ty = Math.round(y / TILE);
+  const at = (tx: number): boolean => w.map.get(tx, ty) === T.Platform;
+  let a = Math.floor(x / TILE);
+  let b = a;
+  if (!at(a)) return undefined;
+  while (at(a - 1)) a--;
+  while (at(b + 1)) b++;
+  return { x: a * TILE, y, w: (b + 1 - a) * TILE };
+}
 
 /** Plays the arena by pressing the same buttons a person would. */
 export class CpuBrain {
@@ -67,6 +102,8 @@ export class CpuBrain {
   private tap = 0;
   private wait = 0;
   private charge = 0;
+  /** Frames left to hold a jump for its full height. */
+  private rise = 0;
   /** Frames left to keep the shield up. */
   private guard = 0;
   private beat = 0;
@@ -75,10 +112,14 @@ export class CpuBrain {
   private soul = { id: 0, wanted: false };
   /** Whether it means to strike the bell this time, once it has made up its mind. */
   private bell: boolean | null = null;
+  /** Decisions spent on getting to it. */
+  private tries = 0;
 
   constructor(
     difficulty: Difficulty,
     private readonly rng: Rng,
+    /** Pass what it learned in earlier duels to have it remember. */
+    private readonly habits = new Habits(),
   ) {
     this.skill = LEVELS[difficulty];
   }
@@ -87,6 +128,7 @@ export class CpuBrain {
 
   think(w: World, me: Fighter): number {
     const foe = w.fighters.find((f) => f !== me)!;
+    this.habits.watch(foe);
     if (me.state === 'dead') return 0;
     this.tap = 0;
 
@@ -105,9 +147,11 @@ export class CpuBrain {
     const left = Math.min(...w.ledges.map((l) => l.x));
     const right = Math.max(...w.ledges.map((l) => l.x));
     const floor = STAGE_FLOOR * TILE;
-    // The pans of a balance are ground as well, for as long as someone is on them.
-    const pan = panBelow(w, me);
-    const target = w.scales?.pans.find((p) => standsOn(foe, p));
+    // Islands are ground as well, and so are the pans of a balance while someone is on them.
+    const pan: Ground | undefined = panBelow(w, me) ?? islandBelow(w, me, left, right);
+    const target: Ground | undefined =
+      w.scales?.pans.find((p) => standsOn(foe, p)) ??
+      (foe.grounded ? islandBelow(w, foe, left, right) : undefined);
     const climbing = target !== undefined && me.y < floor - 4 && me.jumpsLeft > 0;
     const off = me.y > floor + 6 || ((me.x < left - 4 || me.x > right + 4) && !pan && !climbing);
     const ends = [pan, target].flatMap((p) => (p ? [p.x, p.x + p.w] : []));
@@ -148,6 +192,7 @@ export class CpuBrain {
     }
     let out = this.hold | this.tap;
     this.tap = 0;
+    if (this.rise > 0 && --this.rise > 0 && me.vy < 0) out |= B.Jump;
     // Keeps drift and lunges from carrying it over the edge.
     const room = 18 + me.vx * me.vx * 2.2;
     if (!this.chasing) {
@@ -157,7 +202,10 @@ export class CpuBrain {
     // Walking on would lead under a pan that hangs higher than the ground.
     if (target && me.grounded && me.y > target.y + 4) {
       const edge = target.x < left ? me.x - left : right - me.x;
-      if (edge < 34 && out & (target.x < left ? B.Left : B.Right)) out |= this.pulse(B.Jump);
+      if (edge < 34 && out & (target.x < left ? B.Left : B.Right)) {
+        out |= this.pulse(B.Jump);
+        this.rise = FULL_JUMP;
+      }
     }
     // A diving blow over the bridge would end at the bottom of the hole.
     if (over) out &= ~B.Down;
@@ -254,7 +302,8 @@ export class CpuBrain {
         return;
       }
     }
-    if ((swing || shot) && rng.chance(skill.dodge)) {
+    const alert = 1 + (this.habits.alert(openingOf(foe)) - 1) * skill.read;
+    if ((swing || shot) && rng.chance(skill.dodge * alert)) {
       if (me.grounded && me.shield > 12 && rng.chance(skill.shield)) {
         this.guard = 12 + rng.int(0, 10);
         this.hold = 0;
@@ -265,6 +314,22 @@ export class CpuBrain {
         const side = this.safe(me, back, left, right, 90) ? back : back === away ? toward : away;
         this.tap = B.Dash | side;
       } else this.tap = B.Jump;
+      return;
+    }
+
+    // Quick blows are too fast to answer, but someone who always throws them can be waited for.
+    const close = dist < reachOf(foe) + 22 && Math.abs(dy) < 30;
+    if (
+      this.habits.expected === 'light' &&
+      close &&
+      me.grounded &&
+      me.shield > 30 &&
+      (foe.state === 'free' || foe.state === 'dash') &&
+      rng.chance(EXPECT * skill.read)
+    ) {
+      this.guard = 10 + rng.int(0, 8);
+      this.wait = 0;
+      this.tap = B.Block;
       return;
     }
 
@@ -326,7 +391,10 @@ export class CpuBrain {
       return;
     }
     if (dist < 34 && dy < -30) {
-      this.tap = me.grounded && dy < -70 ? B.Jump : (rng.chance(0.4) ? B.Heavy : B.Attack) | B.Up;
+      // Too high to strike from here, whether from the ground or at the top of a jump.
+      const high = me.grounded ? dy < -70 : dy < -56 && me.vy > -1 && me.jumpsLeft > 0;
+      if (high) this.leap();
+      else this.tap = (rng.chance(0.4) ? B.Heavy : B.Attack) | B.Up;
       return;
     }
     if (dist < 26 && dy > 30 && !me.grounded) {
@@ -336,7 +404,7 @@ export class CpuBrain {
 
     // Closes in.
     this.hold = this.safe(me, toward, left, right) || foeOff ? toward : 0;
-    if (dy < -44 && rng.chance(0.55)) this.tap = B.Jump;
+    if (dy < -44 && (me.grounded || me.vy > -1) && rng.chance(0.55)) this.leap();
     else if (dy > 40 && me.grounded) this.hold |= B.Down;
     else if (
       dist > 110 &&
@@ -346,6 +414,12 @@ export class CpuBrain {
     )
       this.tap = B.Dash;
     else if (dist < 120 && rng.chance(0.14)) this.tap = B.Jump;
+  }
+
+  /** Jumps as high as it can. */
+  private leap(): void {
+    this.tap = B.Jump;
+    this.rise = FULL_JUMP;
   }
 
   /** Strikes with what boots, wings and feathers do in the air. Returns false if none is of use. */
@@ -410,12 +484,15 @@ export class CpuBrain {
     }
     if (!bellReady(b)) {
       this.bell = null;
+      this.tries = 0;
       return false;
     }
     this.bell ??= rng.chance(skill.greed);
     if (!this.bell || brawl || !near(foe, BELL.reach - 10)) return false;
     // Not worth a long walk.
     if (Math.abs(me.x - b.x) > 130) return false;
+    // Gives up on one it cannot get to.
+    if (++this.tries > 12) this.bell = false;
     this.chasing = false;
     this.reachFor(me, b, true, left, right);
     return true;
@@ -438,10 +515,8 @@ export class CpuBrain {
     const reach = reachOf(me);
     if (dist < reach + 8 && Math.abs(dy) < 20) this.tap = B.Attack | toward;
     else if (dist < 24 && dy < 0 && dy > -reach - 22) this.tap = B.Attack | B.Up;
-    else if (dist < 80 && dy < -20 && me.vy > -1) this.tap = B.Jump;
+    else if (dist < 80 && dy < -20 && me.vy > -1) this.leap();
     else if (dist < 20 && dy > 20 && !me.grounded) this.tap = B.Attack | B.Down;
-    // Keeps rising while the button is held.
-    if (me.vy < 0 && dy < -10) this.hold |= B.Jump;
   }
 
   /**
