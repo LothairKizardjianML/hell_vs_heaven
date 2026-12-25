@@ -51,10 +51,7 @@ function rib(
     out.push(px - nx * k, py - ny * k);
     back.unshift(px + nx * k, py + ny * k);
   }
-  // They were put in front one number at a time.
-  const pts: number[] = [];
-  for (let i = 0; i < back.length; i += 2) pts.push(back[i], back[i + 1]);
-  s.carve([...out, ...pts], t, { as: 'round', rim: w * 0.7 });
+  s.carve([...out, ...back], t, { as: 'round', rim: w * 0.7 });
 }
 
 function tower(

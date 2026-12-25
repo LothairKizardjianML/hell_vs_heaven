@@ -5,7 +5,7 @@ import { heroFor, prepare, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { prepareFoes } from '../render/anim';
 import { drawBag } from '../render/bag';
-import { drawRunHud } from '../render/hud';
+import { drawRunHud, stallsOf } from '../render/hud';
 import { clock, drawChoices, drawPips, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { rumbleFor } from '../input/rumble';
@@ -155,6 +155,7 @@ export class RunScene implements Scene {
         chest: s.chest,
         portals: s.portals,
         shop: s.shop,
+        stalls: stallsOf(s),
         grave: s.grave,
         prompt: s.prompt,
         key: input.label(player, 'Up'),

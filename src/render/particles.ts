@@ -86,10 +86,26 @@ export class Particles {
       for (const p of this.list) {
         if (p.glow !== glow) continue;
         const k = 1 - p.age / p.life;
-        const s = Math.max(1, Math.round(p.size * (0.4 + 0.6 * k)));
+        const s = Math.max(1, Math.round(p.size * (0.35 + 0.65 * k) * 1.5)) / 2;
         g.fillStyle = css(p.color);
         g.globalAlpha = Math.min(1, k * 2);
-        g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s);
+        const x = Math.round((p.x - s / 2) * 2) / 2;
+        const y = Math.round((p.y - s / 2) * 2) / 2;
+        // Bits have no corners once they are large enough to show them.
+        if (s > 1.5) {
+          g.fillRect(x + 0.5, y, s - 1, s);
+          g.fillRect(x, y + 0.5, s, s - 1);
+        } else g.fillRect(x, y, s, s);
+        // Whatever is fast leaves a streak.
+        if (Math.abs(p.vx) + Math.abs(p.vy) < 1.4) continue;
+        const t = Math.max(0.5, s / 2);
+        for (const back of [0.6, 1.2])
+          g.fillRect(
+            Math.round((p.x - p.vx * back - t / 2) * 2) / 2,
+            Math.round((p.y - p.vy * back - t / 2) * 2) / 2,
+            t,
+            t,
+          );
       }
     }
     g.globalAlpha = 1;
