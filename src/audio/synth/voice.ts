@@ -44,24 +44,36 @@ export function utter(rng: Rng, u: Utterance): Wave {
   let skew = 1;
   let odd = false;
   let pulse = 1;
+  const open = 0.58;
+  const rises = open * 0.68;
+  let step = 0;
+  let torn = 1;
+  let slope = 0;
   for (let i = 0; i < source.length; i++) {
-    const t = i / RATE;
-    if (i % 8 === 0) skew = 1 + 0.018 * sway(t) + rough * 0.07 * shake(t);
-    phase += (pitch(t) * skew) / RATE;
+    // Pitch and tearing move slowly, so a look at them now and then is enough.
+    if (i % 16 === 0) {
+      const t = i / RATE;
+      const rattle = shake(t);
+      skew = 1 + 0.018 * sway(t) + rough * 0.07 * rattle;
+      step = (pitch(t) * skew) / RATE;
+      const next = 1 - rough * 0.45 * (0.5 + 0.5 * Math.sin(t * flap * 2 * Math.PI + rattle * 2));
+      if (i === 0) torn = next;
+      slope = (next - torn) / 16;
+    }
+    torn += slope;
+    phase += step;
     if (phase >= 1) {
       phase -= Math.floor(phase);
       odd = !odd;
       pulse = (odd ? 1 - rough * 0.65 : 1) * (1 - rough * 0.4 * rng.next());
     }
     // The flow of air opens slowly and shuts at once. Its slope is what carries.
-    const open = 0.58;
     const v =
-      phase < open * 0.68
-        ? Math.sin((phase / (open * 0.68)) * Math.PI) * 0.5
+      phase < rises
+        ? Math.sin((phase / rises) * Math.PI) * 0.5
         : phase < open
-          ? -Math.sin(((phase - open * 0.68) / (open * 0.32)) * (Math.PI / 2)) * 1.25
-          : -Math.exp(-(phase - open) * 34) * 1.25;
-    const torn = 1 - rough * 0.45 * (0.5 + 0.5 * Math.sin(t * flap * 2 * Math.PI + shake(t) * 2));
+          ? -Math.sin(((phase - rises) / (open - rises)) * (Math.PI / 2)) * 1.25
+          : -Math.exp((open - phase) * 34) * 1.25;
     source[i] = v * pulse * torn;
   }
   if (breath > 0) {

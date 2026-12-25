@@ -14,6 +14,10 @@ export function filter(x: Wave, kind: Kind, f: number | Curve, q: number | Curve
   let a1 = 0;
   let a2 = 0;
   let a3 = 0;
+  // Shares of the input and of the two memories in what comes out.
+  const m0 = kind === 'high' ? 1 : 0;
+  const m2 = kind === 'low' ? 1 : kind === 'high' ? -1 : 0;
+  let m1 = 0;
   for (let i = 0; i < x.length; i++) {
     if (i === 0 || (!still && i % 16 === 0)) {
       const t = i / RATE;
@@ -22,6 +26,7 @@ export function filter(x: Wave, kind: Kind, f: number | Curve, q: number | Curve
       a1 = 1 / (1 + g * (g + k));
       a2 = g * a1;
       a3 = g * a2;
+      m1 = kind === 'band' ? k : kind === 'high' ? -k : 0;
     }
     const v0 = x[i];
     const v3 = v0 - s2;
@@ -29,7 +34,7 @@ export function filter(x: Wave, kind: Kind, f: number | Curve, q: number | Curve
     const v2 = s2 + a2 * s1 + a3 * v3;
     s1 = 2 * v1 - s1;
     s2 = 2 * v2 - s2;
-    x[i] = kind === 'low' ? v2 : kind === 'band' ? v1 * k : v0 - k * v1 - v2;
+    x[i] = m0 * v0 + m1 * v1 + m2 * v2;
   }
   return x;
 }

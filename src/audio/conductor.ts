@@ -92,7 +92,7 @@ class Performance {
     const { ctx } = this.m;
     const it = instrument(p.who);
     const known = pitchesOf(p.who);
-    if (!known?.size) return;
+    if (!known || !tuned(p.who)) return;
     let pitch = -1;
     if (it.drum) pitch = it.pitches[Math.floor(Math.random() * it.pitches.length)];
     else
@@ -151,11 +151,15 @@ class Performance {
   }
 }
 
-const ready = (piece: Piece): boolean =>
-  piece.parts.every((p) => {
-    const it = instrument(p.who);
-    return pitchesOf(p.who)?.size === it.pitches.length;
-  });
+/** An instrument plays only once all of its notes are made. */
+const tuned = (who: Part['who']): boolean =>
+  pitchesOf(who)?.size === instrument(who).pitches.length;
+
+/** A piece begins with those who play when all is calm. The others join as soon as they can. */
+const ready = (piece: Piece): boolean => {
+  const calm = piece.parts.filter((p) => presence(p, 0.3) > 0);
+  return (calm.length ? calm : piece.parts).every((p) => tuned(p.who));
+};
 
 let wanted: TrackId | null = null;
 let mute: ReadonlySet<number> | null = null;

@@ -19,6 +19,8 @@ export interface PlayOptions {
   far?: number;
   /** Which take, for the listening page. Chance decides otherwise. */
   take?: number;
+  /** Another sound to play as long as this one is not made yet. */
+  or?: string;
   /** Distant sounds belong to the place and not to the fight. */
   to?: 'world';
 }
@@ -76,7 +78,10 @@ export function sound(id: string, o: PlayOptions = {}): void {
   if (!m || m.ctx.state !== 'running') return;
   const recipe = SOUNDS[id];
   const takes = recipe ? takesOf(id) : 0;
-  if (!takes) return;
+  if (!takes) {
+    if (o.or && o.or !== id) sound(o.or, { ...o, or: undefined });
+    return;
+  }
   const now = m.ctx.currentTime + (o.after ?? 0);
   const seen = recent.get(id);
   const gap = seen ? now - seen.t : 9;

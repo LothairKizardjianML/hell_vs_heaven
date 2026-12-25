@@ -7,6 +7,8 @@ import { bake, pack, type Take } from './synth/recipe';
 export interface Order {
   kind: 'sound' | 'hall' | 'note';
   id: string;
+  /** Every fight needs it, so nothing may be made before it. */
+  core?: boolean;
 }
 
 /** A finished piece. `n` counts the takes of a sound, or names the pitch of a note. */
@@ -45,16 +47,20 @@ export function orders(): Order[] {
   };
   const notes = (...ids: InstrumentId[]): Order[] => ids.map((id) => ({ kind: 'note', id }));
   const halls = (...ids: HallId[]): Order[] => ids.map((id) => ({ kind: 'hall', id }));
-  const first: Order[] = [
+  const core: Order[] = [
     ...sounds('ui.'),
     ...halls('hall', 'cathedral'),
-    ...notes('harp', 'cello', 'basses', 'women', 'strings', 'bell', 'soprano'),
-    ...sounds('bed.wind', 'bed.draft'),
+    ...notes('harp', 'cello', 'basses'),
+    ...sounds('bed.wind', 'swing.', 'blow.', 'matter.', 'step.', 'jump.', 'airjump.', 'land'),
+    ...sounds('dash.', 'effort.', 'strain.', 'hurt.', 'rustle', 'guard.', 'parry', 'kill.'),
+    ...notes('women', 'strings', 'bell', 'soprano'),
     ...halls('keep'),
-    ...sounds('swing.', 'blow.', 'matter.', 'step.', 'jump.', 'airjump.', 'land', 'dash.'),
-    ...sounds('effort.', 'strain.', 'hurt.', 'rustle', 'guard.', 'parry', 'kill.', 'xp', 'coin'),
-    ...sounds('fire.', 'holy.', 'grunt.', 'hopper.', 'flyer.', 'door', 'clear', 'pick', 'count'),
+    ...sounds('xp', 'coin', 'any.', 'fire.', 'holy.'),
+  ].map((o) => ({ ...o, core: true }));
+  const first: Order[] = [
+    ...core,
     ...notes('men', 'frame', 'taiko'),
+    ...sounds('grunt.', 'hopper.', 'flyer.', 'bed.draft', 'door', 'clear', 'pick', 'count'),
     ...sounds('cast.', 'levelup.', 'chest', 'caster.', 'charger.', 'brute.', 'fight', 'tick'),
     ...sounds('bed.sky', 'bed.embers', 'bed.choir', 'bed.damned'),
     ...notes('horns', 'timpani', 'anvil', 'organ', 'tam'),

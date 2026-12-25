@@ -54,10 +54,31 @@ function tidy(): void {
   }
 }
 
+/** Opens pieces one by one between frames, so that the first blow of a fight does not have to. */
+const cold = new Set<Kept>();
+let warming = false;
+function warm(...list: Kept[]): void {
+  for (const k of list) if (!k.open) cold.add(k);
+  if (warming || !cold.size) return;
+  warming = true;
+  const next = (): void => {
+    const [k] = cold;
+    if (!k) {
+      warming = false;
+      return;
+    }
+    cold.delete(k);
+    k.get();
+    window.setTimeout(next, 25);
+  };
+  window.setTimeout(next, 25);
+}
+
 const takes = new Map<string, Kept[]>();
 const notes = new Map<string, Map<number, Kept>>();
 const halls = new Map<string, Kept>();
 const asked = new Set<string>();
+const hurried = new Set<string>();
 let queue: Order[] = [];
 let busy = 0;
 const listeners = new Set<() => void>();
@@ -79,6 +100,7 @@ function store(p: Piece): void {
     const known = takes.get(p.id);
     if (known) known.push(kept);
     else takes.set(p.id, [kept]);
+    if (hurried.has(p.id)) warm(kept);
   }
   tell();
 }
@@ -183,11 +205,23 @@ export function openBank(): void {
   work();
 }
 
-/** Moves what is needed right now to the front. */
-export function hurry(kind: Order['kind'], ids: readonly string[]): void {
-  const now = queue.filter((o) => o.kind === kind && ids.includes(o.id));
-  if (!now.length || now.every((o, i) => queue[i] === o)) return;
-  queue = [...now, ...queue.filter((o) => !now.includes(o))];
+/**
+ * Moves what is needed right now to the front: everything whose name starts with one of these. Only what
+ * every fight needs stays before it.
+ */
+export function hurry(kind: Order['kind'], heads: readonly string[]): void {
+  if (kind === 'sound')
+    for (const [id, list] of takes) if (heads.some((h) => id.startsWith(h))) warm(...list);
+  if (!queue.length) return;
+  const now = queue.filter(
+    (o) => !o.core && o.kind === kind && heads.some((h) => o.id.startsWith(h)),
+  );
+  if (!now.length) return;
+  for (const o of now) hurried.add(o.id);
+  const rest = queue.filter((o) => !now.includes(o));
+  const at = rest.findIndex((o) => !o.core);
+  if (at < 0) queue = [...rest, ...now];
+  else queue = [...rest.slice(0, at), ...now, ...rest.slice(at)];
 }
 
 /** How many takes of a sound are ready. Spare sounds are made when somebody first asks for them. */

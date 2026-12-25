@@ -12,11 +12,13 @@ import {
   cues,
   first,
   humOf,
+  nameOf,
   speakerOf,
   voiceOf,
   type Say,
   type Speaker,
 } from './cues';
+import { hurry } from './bank';
 import { heat } from './conductor';
 import { duck, setHurt } from './engine';
 import { scenery } from './scenery';
@@ -34,6 +36,12 @@ interface Frame {
   h: number;
 }
 
+/** What a foe says. While its own voice is still being made, one of its side stands in. */
+const voice = (who: Speaker, what: Parameters<typeof voiceOf>[1], pattern?: string): Say => ({
+  id: voiceOf(who, what, pattern),
+  or: `any.${who.side}.${what === 'rage' || what === 'wake' ? 'warn' : what}`,
+});
+
 const SCREEN = 640;
 /** Pixels walked from one footfall to the next, as the running figure is drawn. */
 const PACE = 23;
@@ -47,7 +55,7 @@ interface Trace {
   swung: boolean;
   ouch: number;
   beat: number;
-  raging: boolean;
+  rustled: number;
 }
 
 interface Beast {
@@ -85,6 +93,9 @@ export class Ears {
   /** Says where this is: the kind of a room, or the name of a stage. */
   enter(name: string): void {
     this.place = placeOf(name, this.side);
+    const { hall, beds, far } = PLACES_BY_NAME[this.place];
+    hurry('sound', [...Object.keys(beds), ...Object.keys(far)]);
+    hurry('hall', [hall]);
   }
 
   private get split(): boolean {
@@ -113,6 +124,7 @@ export class Ears {
       vol: (s.vol ?? 1) * vol * this.loud,
       rate: s.rate,
       after: s.after,
+      or: s.or,
     });
   }
 
@@ -153,7 +165,7 @@ export class Ears {
       : { kind: e.tag, side: this.side as Speaker['side'], variant: 0 };
     // A prayer for the dead is an event of its own.
     if (foe?.kind === 'mourner' && foe.pattern === 'raise') return;
-    this.say({ id: voiceOf(who, 'warn', foe?.pattern) }, e.x, e.y);
+    this.say({ ...voice(who, 'warn', foe?.pattern) }, e.x, e.y);
   }
 
   private wound(e: GameEvent): void {
@@ -175,7 +187,7 @@ export class Ears {
     if (!beast || this.t < beast.ouch) return;
     beast.ouch = this.t + (beast.who.kind === 'boss' ? 80 : 18);
     if (beast.who.kind === 'boss' ? e.heavy || e.crit : Math.random() < 0.7)
-      this.say({ id: voiceOf(beast.who, 'hurt'), after: 0.02 }, e.x, e.y);
+      this.say({ ...voice(beast.who, 'hurt'), after: 0.02 }, e.x, e.y);
   }
 
   private death(e: GameEvent): void {
@@ -185,7 +197,7 @@ export class Ears {
       side: (e.tag === 'heaven' ? 'heaven' : 'hell') as Speaker['side'],
       variant: 0,
     };
-    this.say({ id: voiceOf(who, 'death') }, e.x, e.y);
+    this.say({ ...voice(who, 'death') }, e.x, e.y);
     if (e.type === 'kill') this.say({ id: first(`kill.${who.side}`), after: 0.05 }, e.x, e.y);
     this.beasts.delete(e.id);
   }
@@ -205,7 +217,7 @@ export class Ears {
         swung: true,
         ouch: 0,
         beat: 0,
-        raging: false,
+        rustled: 0,
       };
       this.traces.set(f.id, t);
     }
@@ -234,12 +246,11 @@ export class Ears {
       }
     }
     const moving = pace > 0.8 && f.grounded;
-    if (
-      f.state === 'free' &&
-      f.grounded &&
-      (moving !== m.moving || (moving && f.facing !== m.facing))
-    )
+    const turned = moving !== m.moving || (moving && f.facing !== m.facing);
+    if (turned && f.state === 'free' && f.grounded && this.t >= m.rustled) {
+      m.rustled = this.t + 24;
       this.say({ id: 'rustle' }, x, y);
+    }
     m.moving = moving;
     m.facing = f.facing;
     if (!moving) m.walked = PACE * 0.6;
@@ -305,25 +316,30 @@ export class Ears {
     if (!b) {
       b = { who: speakerOf(e), state: e.state, phase: e.phase, ouch: 0, seen: false };
       this.beasts.set(e.id, b);
+      hurry('sound', [`${nameOf(b.who)}.`]);
     }
     const y = e.y - e.h / 2;
     if (!b.seen && e.kind === 'boss' && e.state !== 'spawn') {
       // It is met in silence, and it speaks first.
       if (this.where(e.x, y).far === 0) {
         b.seen = true;
-        this.say({ id: voiceOf(b.who, 'wake') }, e.x, y);
+        this.say({ ...voice(b.who, 'wake') }, e.x, y);
       }
     }
     if (e.state !== b.state) {
       if (e.state === 'windup' && e.kind === 'hopper')
-        this.say({ id: voiceOf(b.who, 'warn') }, e.x, y);
-      // The Grave Maw breaks out with an event of its own.
-      if (e.state === 'strike' && e.kind !== 'digger')
-        this.say({ id: voiceOf(b.who, 'attack', e.pattern) }, e.x, y);
+        this.say({ ...voice(b.who, 'warn') }, e.x, y);
+      // Some strike, others let go of what they have gathered and rest at once.
+      const strikes =
+        e.state === 'strike' ||
+        (b.state === 'windup' && (e.state === 'recover' || e.state === 'roam'));
+      // The Grave Maw breaks out with an event of its own, and so does whoever a prayer raises.
+      if (strikes && e.kind !== 'digger' && e.pattern !== 'raise')
+        this.say({ ...voice(b.who, 'attack', e.pattern) }, e.x, y);
       b.state = e.state;
     }
     if (e.kind === 'boss' && e.phase === 2 && b.phase !== 2)
-      this.say({ id: voiceOf(b.who, 'rage') }, e.x, y);
+      this.say({ ...voice(b.who, 'rage') }, e.x, y);
     b.phase = e.phase;
   }
 

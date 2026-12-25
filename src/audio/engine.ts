@@ -42,8 +42,11 @@ const volume: Record<Volume, number> = { sfx: 0.7, music: 0.5, ambience: 0.6 };
 /** Slider positions at which the mix is as it was meant to be. */
 const EVEN: Record<Volume, number> = { sfx: 0.7, music: 0.5, ambience: 0.6 };
 
+/** Ten effects at once must still leave the compressor little to do. */
+const FULL: Record<Volume, number> = { sfx: 0.72, music: 1, ambience: 1 };
+
 /** Ears hear steps of loudness, not of voltage, so the slider bends. */
-const level = (kind: Volume): number => Math.pow(volume[kind] / EVEN[kind], 1.6);
+const level = (kind: Volume): number => FULL[kind] * Math.pow(volume[kind] / EVEN[kind], 1.6);
 
 /** Browsers only allow sound after a key press or click, so this is called from one. */
 export function unlockAudio(): Mixer | null {
@@ -202,7 +205,7 @@ export function duck(depth: number, hold: number, back = 0.8): void {
   if (now < hushedUntil && depth > 0.05) return;
   if (depth <= 0.05) hushedUntil = now + hold;
   dip(m.band, now, depth, hold, back);
-  dip(m.world, now, Math.max(depth, 0.02), hold * 0.7, back);
+  dip(m.world, now, depth, hold * 0.7, back);
 }
 
 /** Lets a warning through: only small sounds give way, for a moment. */
