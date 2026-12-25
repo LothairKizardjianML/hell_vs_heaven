@@ -36,8 +36,8 @@ Then open the address it prints (http://localhost:5173).
    its own. Cards say which oath they lead to. Falling costs time, and half your coins stay where
    you fell until you go back for them.
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
-   percentage means you fly further, and leaving the screen costs a life. Three lives each. After
-   four minutes, damage rises for everyone.
+   percentage means you fly further, and leaving the screen costs a life. Three lives each, and
+   four in a round that settles the whole match. After four minutes, damage rises for everyone.
    There are six stages, and three of them take part in the fight. On the Broken Causeway, the bridge
    in the middle gives way underfoot. The Scales of Minos have two pans over the void: one sinks as
    the other rises, and wounds weigh. In the Belfry, whoever strikes the bell throws their foe back a
@@ -48,7 +48,9 @@ Then open the address it prints (http://localhost:5173).
    their level. The loser gets coins, and a free power-up when three levels or two rounds behind. They
    also name one of three **decrees**, a rule that binds both fighters in the next duel: skills that
    return twice as fast, lives that start at 50% damage, stars that fall on the stage, and so on.
-   Everyone knows it before the hunt, so there is time to build for it.
+   Everyone knows it before the hunt, so there is time to build for it. From this round on, every boss
+   slain is a **trophy**: it makes its owner tougher in the next duel, and only there, so each hunt
+   counts however strong both characters have become.
 
 **Weapons.** Each side has four, and each weapon does something no other does.
 

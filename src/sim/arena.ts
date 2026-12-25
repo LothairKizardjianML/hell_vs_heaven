@@ -14,6 +14,8 @@ import type { Box } from '../core/math';
 import { Rng } from '../core/rng';
 
 export const STOCKS = 3;
+/** Lives in a round that settles the whole match. */
+export const LAST_STOCKS = 4;
 export const COUNTDOWN = 200;
 /** Frames of fighting before the arena starts to wear both fighters down. */
 export const SUDDEN_DEATH = 4 * 60 * 60;
@@ -39,6 +41,7 @@ export class ArenaMatch {
     builds: readonly [Build, Build],
     seed: number,
     decree: Decree | null = null,
+    lives = STOCKS,
   ) {
     const map = TileMap.parse(stage.rows, false);
     this.world = new World('arena', map, new Rng(seed));
@@ -50,7 +53,7 @@ export class ArenaMatch {
     builds.forEach((b, i) => {
       const f = newFighter(this.world, i, b, map.pxW / 2 + (i ? 110 : -110), STAGE_FLOOR * TILE);
       f.stats = decreed(f.stats, decree);
-      f.stocks = STOCKS;
+      f.stocks = lives;
       f.percent = this.dawn;
       f.grounded = true;
       this.world.fighters.push(f);

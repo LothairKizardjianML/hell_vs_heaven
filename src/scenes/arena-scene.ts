@@ -10,7 +10,7 @@ import { drawArenaHud } from '../render/hud';
 import { DECREE_COLOR, drawPips, panel } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { rumbleFor } from '../input/rumble';
-import { ArenaMatch, COUNTDOWN, SUDDEN_DEATH } from '../sim/arena';
+import { ArenaMatch, COUNTDOWN, LAST_STOCKS, STOCKS, SUDDEN_DEATH } from '../sim/arena';
 import type { Build } from '../sim/build';
 import { CpuBrain } from '../sim/cpu';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
@@ -39,7 +39,8 @@ export class ArenaScene implements Scene {
     stage: StageSpec,
   ) {
     const seed = config.seed + Math.floor(game.time * 60);
-    this.match = new ArenaMatch(stage, builds, seed, config.series.decree);
+    const { decree, decider } = config.series;
+    this.match = new ArenaMatch(stage, builds, seed, decree, decider ? LAST_STOCKS : STOCKS);
     this.alts = [false, builds[0].faction === builds[1].faction];
     this.view = new WorldView(this.match.world, stage.theme, config.seed, this.alts);
     this.view.snap(VIEW);

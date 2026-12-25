@@ -7,7 +7,15 @@ import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
 import { B } from '../core/buttons';
 import { Rng } from '../core/rng';
-import { DECREE_COLOR, drawChoices, drawDecrees, drawPips, panel, rect } from '../render/ui';
+import {
+  DECREE_COLOR,
+  TROPHY_COLOR,
+  drawChoices,
+  drawDecrees,
+  drawPips,
+  panel,
+  rect,
+} from '../render/ui';
 import { applyChoice, describeChoice, type Build, type Choice } from '../sim/build';
 import { wisest } from '../sim/decrees';
 import { takeCard } from '../sim/run';
@@ -169,11 +177,15 @@ export class IntermissionScene implements Scene {
       else drawDecrees(g, view, `${who} decrees the next duel`, gift.decrees, this.sel, age, hint);
       return;
     }
-    text(g, `Round ${series.round}: both characters keep everything they have`, 320, 292, {
+    text(g, `Round ${series.round}: both characters keep everything they have`, 320, 288, {
       align: 'center',
       color: 0xe0d4bc,
     });
-    text(g, `${input.okLabel()} to go on`, 320, 316, {
+    text(g, 'Every boss you slay is a trophy: tougher in the next duel, and only there', 320, 301, {
+      align: 'center',
+      color: TROPHY_COLOR,
+    });
+    text(g, `${input.okLabel()} to go on`, 320, 320, {
       align: 'center',
       scale: 2,
       color: 0xffffff,

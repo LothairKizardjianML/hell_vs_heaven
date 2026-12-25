@@ -218,6 +218,9 @@ function buildBossRoom(): RoomLayout {
   return { ...layout, map, exitX: 24 * TILE, ground: [{ x: 28 * TILE, y: layout.floor }] };
 }
 
+/** Every so many rooms holds a boss. */
+export const BOSS_EVERY = 5;
+
 /**
  * How deep a later round starts. It follows the character's level, so a strong one meets
  * worthy foes and one that fell behind gets an easier time.
@@ -262,6 +265,8 @@ export class RunSession {
   private readonly rooms: Rng;
   private readonly loot: Rng;
 
+  /** Whether this is the second round or a later one. Only those have trophies to win. */
+  readonly later: boolean;
   /** Rooms skipped at the start of a later round. */
   private readonly start: number;
 
@@ -273,6 +278,8 @@ export class RunSession {
     carry: Build | null = null,
   ) {
     this.build = carry ?? newBuild(faction);
+    this.build.trophies = 0;
+    this.later = carry !== null;
     this.room = this.start = startDepth(this.build);
     // Rooms and loot use separate streams, so both players of a match meet the
     // same rooms whatever cards they pick.
@@ -531,7 +538,8 @@ export class RunSession {
 
   private doors(): RoomType[] {
     const skill = this.evolved ? 'elite' : 'skill';
-    if ((this.room + 1) % 5 === 0) return ['boss'];
+    // Counted from the start of this phase, so both players meet as many however deep they are.
+    if ((this.visited + 1) % BOSS_EVERY === 0) return ['boss'];
     // Coins saved from the last round are worth nothing without somewhere to spend them.
     if (this.start > 0 && this.visited === 1 && this.build.coins >= 50) return ['shop', skill];
     const pool: RoomType[] = [skill, 'passive', 'weapon', skill, 'passive'];
@@ -720,8 +728,13 @@ export class RunSession {
 
   private readEvents(): void {
     const { world, build, fighter } = this;
+    let trophy = false;
     for (const e of world.events) {
       if (e.type === 'kill' || e.type === 'bosskill') this.kills++;
+      if (e.type === 'bosskill' && this.later) {
+        build.trophies++;
+        trophy = true;
+      }
       if (e.type === 'escape') this.outcome = 'It got away';
       if (e.type === 'kill' && e.id === this.invader?.id) this.outcome = 'Invader defeated';
       if (e.type !== 'pickup') continue;
@@ -730,6 +743,7 @@ export class RunSession {
       else this.gainXp(e.n * fighter.stats.greed);
     }
     this.dealt = fighter.tally.dealt;
+    if (trophy) this.boast('Trophy', 'Tougher in the next duel');
   }
 
   private gainXp(n: number): void {
@@ -821,6 +835,7 @@ export class RivalRun {
   /** Picks and depth at the start of this round, and picks to come. */
   private before = 0;
   private start = 0;
+  private later = false;
   private due: number;
 
   constructor(
@@ -844,6 +859,8 @@ export class RivalRun {
     this.before = this.taken;
     this.start = startDepth(this.build);
     this.room = this.start + 1;
+    this.build.trophies = 0;
+    this.later = true;
     // It never walks into a shop, so coins won as a consolation are spent here.
     while (this.build.coins >= RIVAL_SHOP) {
       this.build.coins -= RIVAL_SHOP;
@@ -859,6 +876,8 @@ export class RivalRun {
       this.gain(cycle[this.taken % cycle.length]);
       this.taken++;
       this.room = this.start + 1 + Math.floor((this.taken - this.before) * 0.55);
+      // Every boss it has gone past.
+      if (this.later) this.build.trophies = Math.floor((this.visited - 1) / BOSS_EVERY);
       // Levels come from experience, as they do for a person, so they slow down over time.
       this.build.xp += RIVAL_XP;
       while (this.build.xp >= xpNeeded(this.build.level))

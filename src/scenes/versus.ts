@@ -12,8 +12,9 @@ import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
 import { MAP_H, MAP_W, drawMap } from '../render/fixtures';
 import { weaponTitle } from '../render/hud';
-import { DECREE_COLOR, EVOLVED, drawIcon, panel, rect } from '../render/ui';
-import { oathsOf, skillName, type Build } from '../sim/build';
+import { DECREE_COLOR, EVOLVED, TROPHY_COLOR, drawIcon, panel, rect } from '../render/ui';
+import { LAST_STOCKS } from '../sim/arena';
+import { oathsOf, skillName, trophyLabel, type Build } from '../sim/build';
 import { ArenaScene } from './arena-scene';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import type { RunTally } from '../sim/series';
@@ -77,6 +78,12 @@ export class VersusScene implements Scene {
       color: 0xffe9a0,
     });
 
+    if (series.decider) {
+      const look = { align: 'center', color: 0xff9a6a } as const;
+      text(g, 'Last round:', 320, 56, look);
+      text(g, `${LAST_STOCKS} lives each`, 320, 67, look);
+    }
+
     if (series.decree) {
       const { name, text: rule } = DECREES[series.decree];
       const look = { align: 'center', color: DECREE_COLOR } as const;
@@ -123,6 +130,12 @@ export class VersusScene implements Scene {
       color: 0xb8ccd4,
     });
     text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { align, color: 0xc4b8a0 });
+
+    if (b.trophies)
+      text(g, `${trophyLabel(b.trophies)}: tougher`, tx, 84, {
+        align,
+        color: TROPHY_COLOR,
+      });
 
     const y = 122;
     g.drawImage(weaponArt(b.weapon.cls, b.faction, b.weapon.rarity), x + 12, y - 5, 24, 24);

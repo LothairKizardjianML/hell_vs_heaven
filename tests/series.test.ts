@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PASSIVES } from '../src/content/upgrades';
 import { Rng } from '../src/core/rng';
-import { newBuild, rollChoices, type Build } from '../src/sim/build';
+import { STAGES } from '../src/content/stages';
+import { ArenaMatch, LAST_STOCKS } from '../src/sim/arena';
+import {
+  TROPHY,
+  arenaStats,
+  computeStats,
+  newBuild,
+  rollChoices,
+  type Build,
+} from '../src/sim/build';
 import { RivalRun, RunSession, startDepth, takeCard } from '../src/sim/run';
 import { COMEBACK_GAP, LENGTHS, Series, huntShare, matchMinutes } from '../src/sim/series';
 
@@ -15,7 +24,81 @@ function pair(a: number, b: number): [Build, Build] {
   return out;
 }
 
+describe('trophies', () => {
+  /** Slays the boss that is in the room, or a made-up one. */
+  const slay = (s: RunSession): void => {
+    s.world.emit('bosskill', 0, 0, {});
+    s.update(0);
+    s.world.drain();
+  };
+
+  it('come from bosses, but only once a duel has been fought', () => {
+    const first = new RunSession('hell', 5);
+    slay(first);
+    expect(first.build.trophies).toBe(0);
+    const later = new RunSession('hell', 6, 0, first.build);
+    slay(later);
+    expect(later.build.trophies).toBe(1);
+    expect(later.news?.title).toBe('Trophy');
+  });
+
+  it('are gone with the next hunt', () => {
+    const b = newBuild('heaven');
+    b.trophies = 3;
+    expect(new RunSession('heaven', 5, 0, b).build.trophies).toBe(0);
+    const rival = new RivalRun('hell', 5, 'hard');
+    rival.update(1);
+    expect(rival.build.trophies).toBe(0);
+    rival.nextRound();
+    rival.update(1);
+    expect(rival.build.trophies).toBeGreaterThan(0);
+    rival.nextRound();
+    expect(rival.build.trophies).toBe(0);
+  });
+
+  it('toughen in the arena and nowhere else', () => {
+    const [plain, proud] = pair(5, 5).map((b, i) => ({
+      ...b,
+      faction: 'hell' as const,
+      trophies: i * 2,
+    }));
+    expect(arenaStats(proud).weight).toBeCloseTo(
+      arenaStats(plain).weight * (1 + 2 * TROPHY.weight),
+    );
+    expect(arenaStats(proud).taken).toBeCloseTo(arenaStats(plain).taken * TROPHY.taken ** 2);
+    expect(computeStats(proud)).toEqual(computeStats(plain));
+  });
+
+  it('are as far apart for a strong hunter as for a weak one', () => {
+    for (const level of [1, 6, 9, 14]) {
+      const b = newBuild('hell');
+      b.level = level;
+      const s = new RunSession('hell', 5, 0, b);
+      const doors: number[] = [];
+      for (let i = 0; i < 12; i++) {
+        s['clear']();
+        if (s.portals[0].type === 'boss') doors.push(s.visited + 1);
+        s['enter'](s.portals[0].type);
+      }
+      expect(doors).toEqual([5, 10]);
+    }
+  });
+});
+
 describe('Series', () => {
+  it('knows the round that settles it', () => {
+    const s = new Series(5);
+    const seen: boolean[] = [];
+    for (const w of [0, 0, 1, 1] as const) {
+      seen.push(s.decider);
+      s.addFight(w, [fight, fight]);
+    }
+    expect(seen).toEqual([false, false, false, false]);
+    expect(s.decider).toBe(true);
+    const m = new ArenaMatch(STAGES[0], pair(5, 5), 1, null, LAST_STOCKS);
+    expect(m.world.fighters.map((f) => f.stocks)).toEqual([4, 4]);
+  });
+
   it('ends as soon as one side has most of the rounds', () => {
     for (const n of LENGTHS) {
       const s = new Series(n);

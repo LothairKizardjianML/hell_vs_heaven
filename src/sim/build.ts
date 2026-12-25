@@ -64,6 +64,8 @@ export interface Build {
   /** One thing too many. It is sold unless room is made for it. */
   spill: Item | null;
   mastery: Record<MasteryId, number>;
+  /** Bosses slain in the latest phase 1. They count for the duel that follows, and for no other. */
+  trophies: number;
 }
 
 export const newBuild = (faction: Faction): Build => ({
@@ -78,6 +80,7 @@ export const newBuild = (faction: Faction): Build => ({
   bag: [],
   spill: null,
   mastery: { power: 0, body: 0, focus: 0 },
+  trophies: 0,
 });
 
 export interface Stats {
@@ -150,6 +153,11 @@ export function computeStats(b: Build): Stats {
   };
 }
 
+/** What each trophy does for a champion: harder to launch, and less hurt by every blow. */
+export const TROPHY = { weight: 0.1, taken: 0.92 } as const;
+
+export const trophyLabel = (n: number): string => `${n} ${n > 1 ? 'trophies' : 'trophy'}`;
+
 /**
  * Stats for the arena. Bonuses are softened so that a better run is an edge and
  * not a certain win.
@@ -164,13 +172,14 @@ export function arenaStats(b: Build): Stats {
       b.faction === 'hell'
         ? soften(s.dmg / HELL_DAMAGE, 0.4) * HELL_ARENA_DAMAGE
         : soften(s.dmg, 0.4),
-    taken: soften(s.taken, 0.6),
+    taken: soften(s.taken, 0.6) * Math.pow(TROPHY.taken, b.trophies),
     kb: soften(s.kb, 0.36),
     crit: s.crit * 0.7,
     // Healing takes off a third as much percent as it gives health, so it counts for more.
     leech: s.leech * 2,
     burn: s.burn > 0 ? soften(s.burn, 0.4) : 0,
     dashDamage: s.dashDamage * 0.6,
+    weight: s.weight * (1 + TROPHY.weight * b.trophies),
   };
 }
 

@@ -84,6 +84,11 @@ export class Series {
     return (this.bestOf + 1) / 2;
   }
 
+  /** Whether the coming duel settles the match for both sides. It is fought with a life more. */
+  get decider(): boolean {
+    return this.wins.every((n) => n === this.target - 1);
+  }
+
   get champion(): 0 | 1 | null {
     return this.wins[0] >= this.target ? 0 : this.wins[1] >= this.target ? 1 : null;
   }

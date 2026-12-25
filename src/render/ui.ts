@@ -145,6 +145,7 @@ export function drawChoices(
 
 /** The colour of Purgatory's own laws. */
 export const DECREE_COLOR = 0xc8a8ff;
+export const TROPHY_COLOR = 0xf0c850;
 
 /** The same screen for the rule of the next duel. */
 export function drawDecrees(

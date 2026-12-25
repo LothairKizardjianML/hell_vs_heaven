@@ -25,7 +25,8 @@ export type IconId =
   | 'coins'
   | 'halocoin'
   | 'refill'
-  | 'bag';
+  | 'bag'
+  | 'trophy';
 
 const FIRE: Ramp = [0xc02a10, 0xff7a20, 0xffe070];
 const GOLD: Ramp = [0xa8641c, 0xf0b63a, 0xfff0a0];
@@ -420,6 +421,13 @@ const DRAW = {
       [9, 13, 9, 16],
     ])
       p.line(x, y, u, v, 0xc89a60);
+  },
+  trophy: (p) => {
+    for (const s of [-1, 1]) {
+      p.limb(8 + s * 4, 7, 8 + s * 7, 4, 1.5, 1.1, GOLD);
+      p.limb(8 + s * 7, 4, 8 + s * 6, 0.5, 1.1, 0.4, GOLD);
+    }
+    skull(p, 8, 8, GOLD);
   },
   feather: (p) => {
     p.limb(4, 13, 11, 3, 2.6, 1.4, [0x90a0d0, 0xdce6fa, 0xffffff]);

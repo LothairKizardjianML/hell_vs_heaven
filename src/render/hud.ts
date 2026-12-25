@@ -1,6 +1,6 @@
 import { OATHS } from '../content/upgrades';
 import { LINE, measure, paragraph, text, wrap } from '../art/font';
-import { weaponArt, type IconId } from '../art/icons';
+import { icon, weaponArt, type IconId } from '../art/icons';
 import { mix, paste } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
 import { ENEMIES, SECOND_BOSS } from '../content/enemies';
@@ -11,7 +11,7 @@ import { RARITY_COLORS, weaponName } from '../content/weapons';
 import { clamp } from '../core/math';
 import type { Input } from '../input/input';
 import type { ArenaMatch } from '../sim/arena';
-import { describeChoice, xpNeeded, type Build } from '../sim/build';
+import { describeChoice, trophyLabel, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
 import { BAG_SLOTS, forgePrice, fusionsOf } from '../sim/items';
 import {
@@ -24,6 +24,7 @@ import {
 } from '../sim/run';
 import {
   DECREE_COLOR,
+  TROPHY_COLOR,
   band,
   bar,
   cardColor,
@@ -152,6 +153,12 @@ export function drawRunHud(
     if (!s.pick) announce(g, v, age, `Decree of ${name}`, `Next duel: ${rule}`, DECREE_COLOR);
   }
 
+  if (b.trophies)
+    text(g, trophyLabel(b.trophies), right, boss ? 31 : 53, {
+      align: 'right',
+      color: TROPHY_COLOR,
+    });
+
   if (boss) {
     const w2 = Math.min(260, v.w - 40);
     const bx = v.x + (v.w - w2) / 2;
@@ -166,6 +173,8 @@ export function drawRunHud(
       },
     );
     bar(g, bx, 65, w2, 5, boss.hp / boss.maxHp, 0xff4030);
+    if (s.later && !s.pick)
+      text(g, 'Slay it for a trophy', v.x + v.w / 2, 75, { align: 'center', color: TROPHY_COLOR });
   } else if (!s.cleared) {
     const n = s.world.enemies.length;
     text(g, `${n} left`, right, 31, { align: 'right', color: 0xff9a8a });
@@ -388,6 +397,8 @@ export function drawArenaHud(
       rect(g, x + 47 + n * 11, y + 36, 6, 5, fac.color);
       rect(g, x + 47 + n * 11, y + 36, 6, 1, 0xffffff, 0.6);
     }
+    for (let n = 0; n < Math.min(f.build.trophies, 3); n++)
+      g.drawImage(icon('trophy'), x + 92 + n * 10, y + 33, 11, 11);
     const human = i === 0 || !solo;
     skills(
       g,
