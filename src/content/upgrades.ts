@@ -34,7 +34,7 @@ const passives: PassiveSpec[] = [
     id: 'swift',
     name: { hell: 'Hellhound Legs', heaven: 'Tailwind' },
     max: 4,
-    text: '+7% move speed',
+    text: '+7% move speed. Blows struck at a run deal +8%',
   },
   {
     id: 'precision',
@@ -91,7 +91,7 @@ const passives: PassiveSpec[] = [
     id: 'fortune',
     name: { hell: 'Greed', heaven: 'Providence' },
     max: 3,
-    text: '+30% coins and experience',
+    text: '+20% coins and experience',
   },
 ];
 

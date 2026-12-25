@@ -116,6 +116,7 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     frenzy: 0,
     frenzyT: 0,
     veil: 0,
+    running: false,
     ward: 0,
     wardT: 0,
     hitCount: 0,
@@ -448,7 +449,7 @@ function tryJump(w: World, f: Fighter): boolean {
 /** What the extra wings and the feather do to foes. */
 export const FLIGHT = {
   /** Reach of a wing beat, to each side and downward, and its damage for each rank. It needs no wind-up, so it is worth less in a duel. */
-  beat: { x: 26, y: 46, dmg: { run: 8, arena: 4 } },
+  beat: { x: 26, y: 46, dmg: { run: 11, arena: 5 } },
   feather: { range: 240, speed: 7.5, dmg: 6 },
 } as const;
 
@@ -567,6 +568,9 @@ function tryAttack(w: World, f: Fighter): boolean {
   return true;
 }
 
+/** Speed from which a blow counts as struck at a run. */
+const RUNNING = 1.8;
+
 function startMove(w: World, f: Fighter, id: MoveId): void {
   const dir = axisX(f);
   if (dir !== 0) f.facing = dir;
@@ -575,6 +579,7 @@ function startMove(w: World, f: Fighter, id: MoveId): void {
   f.moveT = 0;
   f.charge = 0;
   f.connected = false;
+  f.running = Math.abs(f.vx) >= RUNNING;
   f.struck.clear();
   f.fastFall = false;
   setState(f, 'attack');
@@ -587,6 +592,8 @@ function startMove(w: World, f: Fighter, id: MoveId): void {
     dir: f.facing,
     tag: id,
     heavy: currentMove(f).heavy,
+    // Shown when a blow struck at a run is worth more.
+    n: f.running && f.stats.rush > 0 ? 1 : 0,
   });
 }
 

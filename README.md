@@ -37,7 +37,9 @@ Then open the address it prints (http://localhost:5173).
    Heavy hits throw monsters: a thrown one knocks over
    whoever it meets and breaks against walls. Each side has a foe of its own: the **Grave Maw** digs its way under
    your feet, and the **Veiled Mourner** brings back the fallen unless a blow breaks its prayer. Every
-   fifth room is a boss. There are four, two from each side, and you meet them all before one comes back. Two blessings that belong together swear an **oath**, a power of
+   fifth room is a boss. There are four, two from each side, and you meet them all before one comes back. Blessings
+   are more than numbers: swift legs make blows struck at a run hit harder, and extra wings beat down on
+   whoever is below. Two blessings that belong together swear an **oath**, a power of
    its own. Cards say which oath they lead to. Falling costs time, and half your coins stay where
    you fell until you go back for them.
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher

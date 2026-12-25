@@ -639,6 +639,17 @@ export class WorldView {
         return;
       case 'swing':
         say(e.heavy ? 'bigswing' : 'swing');
+        // The wind of a blow struck at a run, blown out behind it.
+        if (e.n > 0)
+          parts.burst(e.x - e.dir * 8, e.y, {
+            n: 9,
+            colors: [0xffffff, 0xe8e0c8],
+            speed: [1.5, 3.6],
+            dir: e.dir > 0 ? Math.PI : 0,
+            spread: 0.5,
+            area: 9,
+            life: [8, 18],
+          });
         return;
       case 'cast':
         parts.burst(e.x, e.y, {

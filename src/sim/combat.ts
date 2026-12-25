@@ -227,7 +227,10 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       dmg *= DECREE.vengeance.dmg;
       kb *= DECREE.vengeance.kb;
     }
-    if (hit.source === 'melee') dmg *= ARMS[attacker.moveCls].power?.(w, attacker, t) ?? 1;
+    if (hit.source === 'melee') {
+      dmg *= ARMS[attacker.moveCls].power?.(w, attacker, t) ?? 1;
+      if (attacker.running) dmg *= 1 + attacker.stats.rush;
+    }
     if (direct && w.rng.chance(attacker.stats.crit)) {
       crit = true;
       dmg *= CRIT * (attacker.stats.oaths.includes('execution') ? OATH.execution : 1);

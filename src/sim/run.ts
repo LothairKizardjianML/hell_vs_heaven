@@ -1,6 +1,7 @@
 import { makeBody, moveBody, touchesHazard } from './body';
 import {
   applyChoice,
+  computeStats,
   describeChoice,
   fuses,
   newBuild,
@@ -953,7 +954,8 @@ export class RivalRun {
     const goal = this.before + Math.floor(progress * this.due);
     const cycle: ChoicePool[] = ['level', 'skill', 'level', 'weapon', 'relic'];
     while (this.taken < goal) {
-      this.build.coins += Math.round(RIVAL_SAVES.base + RIVAL_SAVES.room * this.room);
+      const { greed } = computeStats(this.build);
+      this.build.coins += Math.round((RIVAL_SAVES.base + RIVAL_SAVES.room * this.room) * greed);
       this.gain(cycle[this.taken % cycle.length]);
       this.saved = this.build.coins;
       this.taken++;
@@ -961,7 +963,7 @@ export class RivalRun {
       // Every boss it has gone past.
       if (this.later) this.build.trophies = Math.floor((this.visited - 1) / BOSS_EVERY);
       // Levels come from experience, as they do for a person, so they slow down over time.
-      this.build.xp += RIVAL_XP;
+      this.build.xp += RIVAL_XP * greed;
       while (this.build.xp >= xpNeeded(this.build.level))
         this.build.xp -= xpNeeded(this.build.level++);
     }
