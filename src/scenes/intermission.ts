@@ -128,7 +128,8 @@ export class IntermissionScene implements Scene {
       g.scale(i ? -3 : 3, 3);
       paste(g, s);
       g.restore();
-      const tx = x + (i ? 76 : 164);
+      // Near the edge, clear of whatever the champion swings.
+      const tx = x + (i ? 44 : 196);
       text(g, this.name(i), tx, 88, { align: 'center' });
       text(g, `${series.wins[i]}`, tx, 104, { align: 'center', scale: 6, color: f.color });
       drawPips(g, tx, 160, series.wins[i], series.target, f.color);

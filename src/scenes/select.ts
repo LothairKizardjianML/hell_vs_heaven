@@ -122,7 +122,8 @@ export class SelectScene implements Scene {
       const alt = i === 1 && this.pick[0] === this.pick[1];
       const s = rigFrame(
         heroFor(f.id, alt, starter(f.id)),
-        this.ready[i] ? 'win' : 'idle',
+        // On guard: a raised weapon would cross the name above.
+        this.ready[i] ? 'crouch' : 'idle',
         time * 0.8,
         true,
       );

@@ -111,15 +111,18 @@ export class VersusScene implements Scene {
     g.scale(i ? -2.5 : 2.5, 2.5);
     paste(g, s);
     g.restore();
-    const tx = x + (i ? 12 : 98);
+    // Beside the far edge of the panel, clear of whatever the champion swings.
+    const tx = x + (i ? 12 : w - 12);
+    const align = i ? 'left' : 'right';
     const name = i === 0 ? 'Player 1' : this.config.solo ? 'Computer' : 'Player 2';
-    text(g, name, tx, 26);
-    text(g, f.name, tx, 38, { scale: 2, color: f.color });
+    text(g, name, tx, 26, { align });
+    text(g, f.name, tx, 38, { align, scale: 2, color: f.color });
     const mastery = Object.values(b.mastery).reduce((a, n) => a + n, 0);
     text(g, `Level ${b.level}${mastery ? `, mastery ${mastery}` : ''}`, tx, 60, {
+      align,
       color: 0xb8ccd4,
     });
-    text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { color: 0xc4b8a0 });
+    text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { align, color: 0xc4b8a0 });
 
     const y = 122;
     g.drawImage(weaponArt(b.weapon.cls, b.faction, b.weapon.rarity), x + 12, y - 5, 24, 24);

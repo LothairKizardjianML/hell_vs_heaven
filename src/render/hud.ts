@@ -58,6 +58,20 @@ function skills(g: G, f: Fighter, x: number, y: number, keys: [string, string]):
 const relicRow = (g: G, b: Build, x: number, y: number): void =>
   b.relics.forEach((r, i) => drawIcon(g, r, x + i * 19, y));
 
+/** The oaths by name, or by the sign of the passive they grow from where names would not fit. */
+function oathList(g: G, f: Fighter, x: number, y: number, names: boolean): void {
+  f.stats.oaths.forEach((id, i) => {
+    const o = OATHS.find((k) => k.id === id)!;
+    if (names) {
+      text(g, o.name, x, y + i * 10, { color: 0xd8b060 });
+      return;
+    }
+    const [px, py] = [x + (i % 3) * 20, y + Math.floor(i / 3) * 20];
+    panel(g, px, py, 18, 18, 0xd8b060);
+    drawIcon(g, o.needs[0][0], px, py);
+  });
+}
+
 /** The bag, how full it is, and a glow once something in it can be fused. */
 function bagButton(g: G, b: Build, x: number, y: number, key: string, time: number): void {
   const match = fusionsOf(b).length > 0;
@@ -73,6 +87,16 @@ function bagButton(g: G, b: Build, x: number, y: number, key: string, time: numb
     text(g, ready ? 'Fusion ready' : `Fusion: ${forgePrice(b)}`, x + 30, y + 8, {
       color: ready ? 0xffb08a : 0x9c8c78,
     });
+}
+
+/** Darkens the sky behind the readout, which is pale and would be lost against Heaven's. */
+function shadeTop(g: G, v: View): void {
+  const fade = g.createLinearGradient(0, v.y, 0, v.y + 88);
+  fade.addColorStop(0, 'rgba(8, 6, 6, 0.62)');
+  fade.addColorStop(0.6, 'rgba(8, 6, 6, 0.4)');
+  fade.addColorStop(1, 'rgba(8, 6, 6, 0)');
+  g.fillStyle = fade;
+  g.fillRect(v.x, v.y, v.w, 88);
 }
 
 /** Phase 1 readout for one player, inside their part of the screen. */
@@ -96,18 +120,20 @@ export function drawRunHud(
   const x = v.x + (split && player === 1 ? 42 : 8);
   const k = clamp(f.hp / f.stats.maxHp, 0, 1);
   const hurt = k < 0.3 && Math.sin(time * 10) > 0;
+  shadeTop(g, v);
   bar(g, x, 9, 112, 8, k, hurt ? 0xffffff : 0xb8302c);
   text(g, `${Math.max(0, Math.ceil(f.hp))}/${f.stats.maxHp}`, x + 56, 10, { align: 'center' });
   bar(g, x, 20, 112, 3, b.xp / xpNeeded(b.level), 0x7ca0b8);
   text(g, `Lv ${b.level}`, x, 27, { color: 0xb8ccd4 });
   drawIcon(g, b.faction === 'hell' ? 'coins' : 'halocoin', x + 32, 22);
   text(g, `${b.coins}`, x + 51, 27, { color: 0xffe9a0 });
-  relicRow(g, b, x - 2, 39);
-  f.stats.oaths.forEach((id, i) =>
-    text(g, OATHS.find((o) => o.id === id)!.name, x, 60 + i * 10, { color: 0xd8b060 }),
-  );
-
+  // The score hangs beside the relics of the second player.
+  relicRow(g, b, split && player === 1 ? x + 1 : x - 2, 39);
+  const boss = s.world.enemies.find((e) => e.kind === 'boss');
   const low = v.x + 8;
+  // On half a screen, a boss's health runs right across.
+  oathList(g, f, split ? low : x, split && boss ? 75 : 60, !split);
+
   skills(g, f, low, v.y + v.h - 34, [input.label(player, 'Skill1'), input.label(player, 'Skill2')]);
   const w = weaponArt(b.weapon.cls, b.faction, b.weapon.rarity);
   panel(g, low + 60, v.y + v.h - 34, 24, 24, RARITY_COLORS[b.weapon.rarity]);
@@ -125,7 +151,6 @@ export function drawRunHud(
     if (!s.pick) announce(g, v, age, `Decree of ${name}`, `Next duel: ${rule}`, DECREE_COLOR);
   }
 
-  const boss = s.world.enemies.find((e) => e.kind === 'boss');
   if (boss) {
     const w2 = Math.min(260, v.w - 40);
     const bx = v.x + (v.w - w2) / 2;
@@ -133,13 +158,13 @@ export function drawRunHud(
       g,
       boss.variant ? SECOND_BOSS[boss.faction] : ENEMIES.boss.names[boss.faction],
       v.x + v.w / 2,
-      50,
+      54,
       {
         align: 'center',
         color: 0xffd0b0,
       },
     );
-    bar(g, bx, 61, w2, 5, boss.hp / boss.maxHp, 0xff4030);
+    bar(g, bx, 65, w2, 5, boss.hp / boss.maxHp, 0xff4030);
   } else if (!s.cleared) {
     const n = s.world.enemies.length;
     text(g, `${n} left`, right, 31, { align: 'right', color: 0xff9a8a });
@@ -290,10 +315,15 @@ function drawTraits(g: G, s: RunSession, v: View): void {
     ...[...new Set(enemies.flatMap((e) => e.traits))].map((t) => TRAITS[t]),
   ];
   const right = v.x + v.w - 8;
+  // On half a screen the bag's remark on fusion needs the room at the bottom.
+  const low = v.w < 640 && fusionsOf(s.build).length > 0 ? 50 : 16;
   traits.forEach((t, i) => {
-    const y = v.y + v.h - 16 - (traits.length - 1 - i) * LINE;
-    text(g, t.text, right, y, { align: 'right', color: 0xd8ccb0, alpha: 0.85 });
-    text(g, t.name, right - measure(t.text) - 6, y, { align: 'right', color: t.color });
+    const y = v.y + v.h - low - (traits.length - 1 - i) * LINE;
+    const split = right - measure(t.text) - 6;
+    const left = split - measure(t.name);
+    rect(g, left - 4, y - 2, right - left + 8, LINE, 0x080606, 0.5);
+    text(g, t.text, right, y, { align: 'right', color: 0xd8ccb0 });
+    text(g, t.name, split, y, { align: 'right', color: t.color });
   });
 }
 
