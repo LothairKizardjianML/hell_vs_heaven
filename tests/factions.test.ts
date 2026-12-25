@@ -97,7 +97,7 @@ describe('skills', () => {
   it('Molten Skull falls in an arc and leaves the ground ablaze', () => {
     const { w, a, d } = pair('hell');
     d.x = 600;
-    SKILL_CASTS.firebolt.fire(w, a, 1);
+    SKILL_CASTS.firebolt.fire(w, a, 1, 0);
     const top = w.shots[0];
     let peak = top.y;
     for (let i = 0; i < 80 && w.shots.length; i++) {
@@ -111,7 +111,7 @@ describe('skills', () => {
   it('Lances of Dawn wait, then find a foe behind their caster', () => {
     const { w, a, d } = pair('heaven');
     d.x = a.x - 110;
-    SKILL_CASTS.lance.fire(w, a, 1);
+    SKILL_CASTS.lance.fire(w, a, 1, 0);
     for (let i = 0; i < 10; i++) w.step([0, 0]);
     expect(d.percent).toBe(0);
     for (let i = 0; i < 50; i++) w.step([0, 0]);
@@ -120,7 +120,7 @@ describe('skills', () => {
 
   it("Judgment's beam walks after its foe and ends in a burst", () => {
     const { w, a, d } = pair('heaven');
-    SKILL_CASTS.judgment.fire(w, a, 1);
+    SKILL_CASTS.judgment.fire(w, a, 1, 0);
     const ray = w.zones[0];
     const from = ray.x;
     d.x += 90;
@@ -132,7 +132,7 @@ describe('skills', () => {
 
   it('Blood Pact is paid for in blood', () => {
     const { w, a } = pair('hell');
-    SKILL_CASTS.bloodpact.fire(w, a, 1);
+    SKILL_CASTS.bloodpact.fire(w, a, 1, 0);
     expect(a.percent).toBeGreaterThan(0);
   });
 });

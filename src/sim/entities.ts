@@ -1,6 +1,7 @@
 import type { Body } from './body';
 import type { Build, Stats } from './build';
 import type { Faction } from '../content/factions';
+import type { Form } from '../content/forms';
 import type { SkillId } from '../content/skills';
 import type { MoveId, WeaponClass } from '../content/weapons';
 
@@ -98,6 +99,8 @@ export interface Fighter extends Combatant {
 
   skill: SkillId | null;
   skillLevel: number;
+  /** How the skill being cast has evolved, or 0. */
+  skillForm: Form | 0;
   /** Frames left before each slot is ready, and the full length for the HUD. */
   cd: [number, number];
   cdMax: [number, number];
@@ -115,8 +118,11 @@ export interface Fighter extends Combatant {
   /** Strength left in the block bubble. */
   shield: number;
   aegis: number;
+  aegisLevel: number;
+  aegisForm: Form | 0;
   rage: number;
   rageLevel: number;
+  rageForm: Form | 0;
   /** Frames left to answer a hit with Martyr's Horn. */
   grudge: number;
   /** Frames left of faster skills from a claimed soul. */
@@ -186,6 +192,8 @@ export interface Hit {
   /** Damage only: no launch, no stun. */
   soft?: boolean;
   burns?: boolean;
+  /** Fills a foe's burn, or completes its marks, at once. */
+  dooms?: boolean;
   /** Dealt by the weapon itself although it flew, like an arrow. */
   arm?: boolean;
 }
@@ -221,6 +229,10 @@ export interface Shot {
   ghost: boolean;
   blast: number;
   returns: boolean;
+  /** Circles its owner at a distance, from an angle in radians. */
+  orbit: { angle: number; r: number } | null;
+  /** Frames before it can cut the same foe again. 0 for once only. */
+  again: number;
   /** Frames it still hovers beside its owner before it flies at the nearest foe. */
   wait: number;
   /** Runs where it ends. */
@@ -260,6 +272,8 @@ export interface Zone {
   heal: number;
   /** Speed at which it walks after the nearest foe. */
   follow: number;
+  /** Goes wherever its owner goes. */
+  escort: boolean;
   /** Runs when it ends. */
   end: ((z: Zone) => void) | null;
   team: number;

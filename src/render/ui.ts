@@ -96,6 +96,9 @@ export function choiceArt(
   drawIcon(g, id, cx - 9 * scale, cy - 9 * scale, scale);
 }
 
+/** The colour of an evolved skill. */
+export const EVOLVED = 0xffd27a;
+
 /** The colour of a rarity, or the side's own for things without one. */
 export const cardColor = (rarity: number | null, f: Faction): number =>
   rarity === null ? mix(FACTIONS[f].color, 0x8c8078, 0.45) : RARITY_COLORS[rarity];
@@ -127,7 +130,7 @@ export function drawChoices(
     const on = i === sel && t > 12;
     const slide = (1 - easeOut(clamp((t - i * 4) / 16, 0, 1))) * 60;
     const d = describeChoice(c, build);
-    const color = cardColor(d.rarity, build.faction);
+    const color = d.evolves ? EVOLVED : cardColor(d.rarity, build.faction);
     const x = x0 + i * (cw + gap);
     const y = y0 + slide - (on ? 5 : 0);
     g.globalAlpha = clamp((t - i * 4) / 12, 0, 1);
@@ -165,6 +168,7 @@ export function drawSkill(
   g: G,
   id: IconId | null,
   level: number,
+  evolved: boolean,
   k: number,
   x: number,
   y: number,
@@ -178,7 +182,11 @@ export function drawSkill(
       rect(g, x + 2, y + 2, 20, Math.ceil(20 * k), 0x080606, 0.74);
       rect(g, x + 2, y + 2 + Math.ceil(20 * k), 20, 1, 0xffffff, 0.6);
     }
-    for (let i = 0; i < level; i++) rect(g, x + 3 + i * 4, y + 25, 3, 2, 0xffe070);
+    if (evolved) {
+      // One bright bar in place of the five pips.
+      rect(g, x + 2, y + 25, 20, 2, EVOLVED);
+      rect(g, x + 9, y + 24, 6, 4, 0xffffff);
+    } else for (let i = 0; i < level; i++) rect(g, x + 3 + i * 4, y + 25, 3, 2, 0xffe070);
   }
   if (key) text(g, key, x + 12, y - 9, { align: 'center', color: 0xd4c8ac });
 }

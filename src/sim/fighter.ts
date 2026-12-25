@@ -4,7 +4,7 @@ import { T, TILE } from './tilemap';
 import { ARMS } from './arms';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
-import { Contact, SHIELD, breakShield, stepStatus } from './combat';
+import { Contact, SHIELD, breakShield, heal, stepStatus } from './combat';
 import type { Fighter, FighterState, Hit } from './entities';
 import { SKILL_CASTS } from './skills';
 import type { Mode, World } from './world';
@@ -90,6 +90,7 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     struck: new Set(),
     skill: null,
     skillLevel: 1,
+    skillForm: 0,
     cd: [0, 0],
     cdMax: [1, 1],
     stun: 0,
@@ -100,8 +101,11 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     ledgeGrabs: 0,
     shield: SHIELD.max,
     aegis: 0,
+    aegisLevel: 1,
+    aegisForm: 0,
     rage: 0,
     rageLevel: 1,
+    rageForm: 0,
     grudge: 0,
     surge: 0,
     frenzy: 0,
@@ -162,10 +166,17 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   if (f.surge > 0) f.surge--;
   if (f.veil > 0) f.veil--;
   if (f.frenzyT > 0 && --f.frenzyT === 0) f.frenzy = 0;
-  f.cd = [Math.max(0, f.cd[0] - haste), Math.max(0, f.cd[1] - haste)];
-  if (f.rage > 0) f.rage--;
+  // Crimson Fervour hurries the skill beside it.
+  const fervour = f.rage > 0 && f.rageForm === 1;
+  const cool = (i: 0 | 1): number =>
+    Math.max(0, f.cd[i] - haste - (fervour && f.build.skills[i]?.id !== 'bloodpact' ? 1 : 0));
+  f.cd = [cool(0), cool(1)];
+  if (f.rage > 0 && --f.rage === 0) SKILL_CASTS.bloodpact.end!(w, f, f.rageLevel, f.rageForm);
   if (f.grudge > 0) f.grudge--;
-  if (f.aegis > 0 && --f.aegis === 0) SKILL_CASTS.aegis.end!(w, f, f.skillLevel);
+  if (f.aegis > 0 && --f.aegis === 0) {
+    SKILL_CASTS.aegis.end!(w, f, f.aegisLevel, f.aegisForm);
+  }
+  if (f.aegis > 0 && f.aegisForm === 2 && f.aegis % BASTION.every === 0) heal(w, f, BASTION.heal);
   stepStatus(w, f);
 
   if (f.hitstop > 0) {
@@ -646,6 +657,7 @@ function trySkill(w: World, f: Fighter): boolean {
     if (dir !== 0) f.facing = dir;
     f.skill = s.id;
     f.skillLevel = s.level;
+    f.skillForm = s.form ?? 0;
     f.cd[slot] = f.cdMax[slot] = Math.round(SKILLS[s.id].cooldown * 60 * f.stats.cooldown);
     f.struck.clear();
     f.fastFall = false;
@@ -660,8 +672,8 @@ function stepSkill(w: World, f: Fighter): void {
   const id = f.skill!;
   const spec = SKILLS[id];
   const cast = SKILL_CASTS[id];
-  if (f.t === spec.cast) cast.fire(w, f, f.skillLevel);
-  if (f.t >= spec.cast && cast.during?.(w, f, f.skillLevel)) {
+  if (f.t === spec.cast) cast.fire(w, f, f.skillLevel, f.skillForm);
+  if (f.t >= spec.cast && cast.during?.(w, f, f.skillLevel, f.skillForm)) {
     // The skill is steering the fighter this frame.
   } else {
     if (f.grounded) friction(f, 0.3);
@@ -688,6 +700,9 @@ function stepStun(w: World, f: Fighter): void {
     setState(f, 'free');
   }
 }
+
+/** What the evolved Aegis mends, and how often. */
+const BASTION = { heal: 4, every: 14 } as const;
 
 const HANG = FIGHTER_H - 5;
 

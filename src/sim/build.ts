@@ -1,4 +1,5 @@
 import type { Faction } from '../content/factions';
+import { FORMS, type Form } from '../content/forms';
 import { MAX_SKILL_LEVEL, SKILLS, skillsOf, type SkillId } from '../content/skills';
 import {
   PASSIVES,
@@ -39,7 +40,12 @@ import {
 export interface SkillSlot {
   id: SkillId;
   level: number;
+  /** How it has evolved past its highest level. */
+  form?: Form;
 }
+
+export const skillName = (s: SkillSlot): string =>
+  s.form ? FORMS[s.id][s.form - 1].name : SKILLS[s.id].name;
 
 /** Everything a character gains in phase 1 and carries into phase 2. */
 export interface Build {
@@ -171,7 +177,7 @@ export const xpNeeded = (level: number): number => 34 + level * 17;
 
 /** One card in a pick-one-of-three screen. */
 export type Choice =
-  | { kind: 'skill'; id: SkillId; slot: 0 | 1; level: number; replaces?: SkillId }
+  | { kind: 'skill'; id: SkillId; slot: 0 | 1; level: number; replaces?: SkillId; form?: Form }
   | { kind: 'passive'; id: PassiveId; rank: number }
   | { kind: 'relic'; id: RelicId }
   | { kind: 'weapon'; weapon: Weapon }
@@ -190,6 +196,13 @@ export function skillChoices(b: Build, rng: Rng): Choice[] {
     if (s.level < MAX_SKILL_LEVEL)
       out.push({ kind: 'skill', id: s.id, slot: b.skills.indexOf(s) as 0 | 1, level: s.level + 1 });
   });
+  // A skill that has learned everything can evolve, one way or the other.
+  const ripe = owned.filter((s) => s.level >= MAX_SKILL_LEVEL && !s.form);
+  for (const s of ripe.length > 1 ? rng.shuffle(ripe) : ripe) {
+    const slot = b.skills.indexOf(s) as 0 | 1;
+    for (const form of [1, 2] as const)
+      out.push({ kind: 'skill', id: s.id, slot, level: s.level, form });
+  }
   if (free >= 0)
     for (const s of fresh) out.push({ kind: 'skill', id: s.id, slot: free as 0 | 1, level: 1 });
   else {
@@ -197,6 +210,10 @@ export function skillChoices(b: Build, rng: Rng): Choice[] {
     const slot = rng.int(0, 1) as 0 | 1;
     const old = b.skills[slot]!;
     out.push({ kind: 'skill', id: fresh[0].id, slot, level: old.level, replaces: old.id });
+    // Once both have evolved, one of them may still take its other way.
+    const { id, level, form } = b.skills[1 - slot]!;
+    if (form && owned.every((s) => s.form))
+      out.push({ kind: 'skill', id, slot: (1 - slot) as 0 | 1, level, form: form === 1 ? 2 : 1 });
   }
   return out;
 }
@@ -250,6 +267,8 @@ export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number)
     out.push(skill);
     out = rng.shuffle(out);
   }
+  if (out.length < 3 && pool === 'skill')
+    out.push(...passiveChoices(b, rng).slice(0, 3 - out.length));
   if (out.length < 3)
     for (const id of rng.shuffle(MASTERY_IDS).slice(0, 3 - out.length))
       out.push({ kind: 'mastery', id, rank: b.mastery[id] + 1 });
@@ -260,7 +279,7 @@ export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number)
 export function applyChoice(b: Build, c: Choice): void {
   switch (c.kind) {
     case 'skill':
-      b.skills[c.slot] = { id: c.id, level: c.level };
+      b.skills[c.slot] = { id: c.id, level: c.level, ...(c.form && { form: c.form }) };
       break;
     case 'passive':
       b.passives[c.id] = c.rank;
@@ -287,6 +306,8 @@ export interface ChoiceText {
   rarity: number | null;
   /** The oath or the fusion a card leads to, and whether it is the last thing missing. */
   bond?: { text: string; done: boolean };
+  /** Set for the evolution of a skill. */
+  evolves?: boolean;
 }
 
 /** What a passive card brings toward its oath, or nothing if that is sworn already. */
@@ -329,11 +350,17 @@ export function describeChoice(c: Choice, b: Build): ChoiceText {
   switch (c.kind) {
     case 'skill': {
       const s = SKILLS[c.id];
+      if (c.form) {
+        const { name, text } = FORMS[c.id][c.form - 1];
+        const other = b.skills[c.slot]?.form ? 'Instead of' : 'Evolves';
+        const from = b.skills[c.slot]?.form ? skillName(b.skills[c.slot]!) : s.name;
+        return { title: name, tag: `${other} ${from}`, text, rarity: null, evolves: true };
+      }
       if (c.replaces)
         return {
           title: s.name,
-          tag: `Replaces ${SKILLS[c.replaces].name}`,
-          text: `${s.text} Keeps level ${c.level}.`,
+          tag: `Replaces ${skillName(b.skills[c.slot] ?? { id: c.replaces, level: 1 })}`,
+          text: `${s.text} Keeps level ${c.level}${b.skills[c.slot]?.form ? ', but loses its evolution' : ''}.`,
           rarity: null,
         };
       return c.level === 1

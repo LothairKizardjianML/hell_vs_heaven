@@ -3,12 +3,13 @@
  *
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
- * Topics: factions, weapons, arms, hell, heaven, passives, oaths, relics, forged, runs, late, stages,
+ * Topics: factions, weapons, arms, hell, heaven, forms, passives, oaths, relics, forged, runs, late, stages,
  * all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
 import { STAGES } from '../src/content/stages';
+import { FORMS } from '../src/content/forms';
 import { FORGED_ARMS } from '../src/content/forge';
 import {
   FORGED_RELICS,
@@ -155,6 +156,33 @@ const topics: Record<string, () => void> = {
   },
   hell: () => skills('hell'),
   heaven: () => skills('heaven'),
+  /** Each evolution against the same skill at its highest level. */
+  forms() {
+    for (const f of ['hell', 'heaven'] as const) {
+      const ids = skillsOf(f).map((s) => s.id);
+      for (const id of ids)
+        for (const form of [1, 2] as const) {
+          const { name } = FORMS[id][form - 1];
+          if (!`${id} ${name}`.toLowerCase().includes(only.toLowerCase())) continue;
+          const rest = ids.filter((o) => o !== id);
+          const make = (i: number, evolved: boolean): Build => {
+            const b = base(f, [id, rest[(i >> 1) % 5]]);
+            b.skills = [
+              { id, level: 5, ...(evolved && { form }) },
+              { id: b.skills[1]!.id, level: 5 },
+            ];
+            return b;
+          };
+          report(
+            `${id}: ${name}`,
+            duel(
+              (i) => make(i, true),
+              (i) => make(i, false),
+            ),
+          );
+        }
+    }
+  },
   passives() {
     for (const id of PASSIVE_IDS.filter((p) => p.includes(only))) {
       const rank = Math.min(3, PASSIVES[id].max);

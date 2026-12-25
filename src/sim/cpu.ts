@@ -7,6 +7,8 @@ import { soulReady } from './soul';
 import { STAGE_FLOOR } from '../content/stages';
 import { TILE } from './tilemap';
 import type { World } from './world';
+import type { Form } from '../content/forms';
+import type { SkillId } from '../content/skills';
 import { MOVES } from '../content/weapons';
 import { B } from '../core/buttons';
 import type { Rng } from '../core/rng';
@@ -440,26 +442,44 @@ export class CpuBrain {
     for (const i of [0, 1] as const) {
       const s = me.build.skills[i];
       if (!s || me.cd[i] > 0) continue;
-      const good = {
-        firebolt: dist > 50 && dist < 190 && Math.abs(dy) < 50,
-        lance: dist < 220,
-        rush: dist > 30 && dist < 95 && level && this.safe(me, toward, left, right, 110),
-        meteor: dist < 240,
-        judgment: dist < 240,
-        chain: dist > 60 && dist < 170 && level,
-        eruption: dist > 24 && dist < 120 && Math.abs(dy) < 50 && me.grounded,
-        bloodpact: dist < 160,
-        ascend: dist < 26 && dy < 6 && dy > -90 && me.grounded,
-        halo: dist > 30 && dist < 190 && level,
-        aegis: false,
-        sanctuary: me.percent > 40 && me.grounded,
-      }[s.id];
+      const good =
+        this.suits(me, s.id, s.form, dist, dy) ??
+        {
+          firebolt: dist > 50 && dist < 190 && Math.abs(dy) < 50,
+          lance: dist < 220,
+          rush: dist > 30 && dist < 95 && level && this.safe(me, toward, left, right, 110),
+          meteor: dist < 240,
+          judgment: dist < 240,
+          chain: dist > 60 && dist < 170 && level,
+          eruption: dist > 24 && dist < 120 && Math.abs(dy) < 50 && me.grounded,
+          bloodpact: dist < 160,
+          ascend: dist < 26 && dy < 6 && dy > -90 && me.grounded,
+          halo: dist > 30 && dist < 190 && level,
+          aegis: false,
+          sanctuary: me.percent > 40 && me.grounded,
+        }[s.id];
       if (good && this.rng.chance(0.5 * this.skill.attack + 0.1)) {
         this.tap = (i === 0 ? B.Skill1 : B.Skill2) | (s.id === 'ascend' ? 0 : toward);
         return true;
       }
     }
     return false;
+  }
+
+  /** When to use an evolved skill, if that differs from the plain one. */
+  private suits(
+    me: Fighter,
+    id: SkillId,
+    form: Form | undefined,
+    dist: number,
+    dy: number,
+  ): boolean | undefined {
+    if (id === 'eruption' && form === 2) return dist < 52 && dy > -90 && dy < 40;
+    if (id === 'eruption' && form === 1) return dist < 220 && Math.abs(dy) < 50 && me.grounded;
+    if (id === 'halo' && form === 1) return dist < 110;
+    if (id === 'sanctuary' && form === 1) return dist < 90 || me.percent > 40;
+    if (id === 'sanctuary' && form === 2) return dist < 60 && Math.abs(dy) < 40 && me.grounded;
+    return undefined;
   }
 
   /** Whether walking on in a direction stays over the stage. */

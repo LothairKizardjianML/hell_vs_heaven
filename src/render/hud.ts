@@ -33,6 +33,7 @@ function skills(g: G, f: Fighter, x: number, y: number, keys: [string, string]):
       g,
       (s?.id ?? null) as IconId | null,
       s?.level ?? 0,
+      s?.form !== undefined,
       f.cd[i] / f.cdMax[i],
       x + i * 29,
       y,

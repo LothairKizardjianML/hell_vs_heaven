@@ -54,6 +54,10 @@ A weapon gains damage and one more trait with each step.
 **The bag.** You wield one weapon and wear three relics. Four more things fit in the bag, where they do
 nothing until you put them on. When there is no room left, something has to be sold.
 
+**Evolution.** A skill at level 5 has more to give. Its next card offers two ways to evolve, and you take
+one: the Meteor Fall becomes a rain of seven, or a single Doomstar; the Halo Throw circles you, or grinds
+through a foe. There are 24 evolutions. Swapping the skill for another loses its evolution.
+
 **Fusion.** Some things belong together. Put a certain relic into a weapon, or two relics into each
 other, and they become an **ultimate** item, which cannot be found any other way. It does what both
 parts did, in one slot. A forged weapon also awakens to a power of its own: the scythe throws its

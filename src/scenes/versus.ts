@@ -5,14 +5,13 @@ import { weaponArt, type IconId } from '../art/icons';
 import { heroFor, preloadHero, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { FACTIONS } from '../content/factions';
-import { SKILLS } from '../content/skills';
 import { STAGES } from '../content/stages';
 import { OATHS, PASSIVES, RELICS, type PassiveId } from '../content/upgrades';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
 import { weaponTitle } from '../render/hud';
-import { drawIcon, panel, rect } from '../render/ui';
-import { oathsOf, type Build } from '../sim/build';
+import { EVOLVED, drawIcon, panel, rect } from '../render/ui';
+import { oathsOf, skillName, type Build } from '../sim/build';
 import { ArenaScene } from './arena-scene';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import type { RunTally } from '../sim/series';
@@ -118,8 +117,9 @@ export class VersusScene implements Scene {
     b.skills.forEach((k, n) => {
       if (!k) return;
       drawIcon(g, k.id as IconId, x + 14, y + 24 + n * 22);
-      text(g, SKILLS[k.id].name, x + 42, y + 29 + n * 22, { color: 0xe0c8ff });
-      text(g, `Lv ${k.level}`, x + w - 12, y + 29 + n * 22, { align: 'right', color: 0xffe070 });
+      text(g, skillName(k), x + 42, y + 29 + n * 22, { color: k.form ? EVOLVED : 0xe0c8ff });
+      const rank = k.form ? 'Evolved' : `Lv ${k.level}`;
+      text(g, rank, x + w - 12, y + 29 + n * 22, { align: 'right', color: 0xffe070 });
     });
     const ranks = Object.entries(b.passives) as [PassiveId, number][];
     ranks.slice(0, 12).forEach(([id, n], k) => {

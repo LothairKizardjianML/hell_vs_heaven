@@ -358,13 +358,15 @@ export class WorldView {
         fx.hold(`shot${s.id}`, 'fireball', s.x, s.y, {
           ramp: 'ember',
           angle,
-          radius: s.kind === 'bolt' ? 6 : 4,
+          radius: s.kind === 'bolt' ? s.r * 0.86 : 4,
+          grow: s.r > 10 ? 2 : 1,
         });
       else if (s.kind === 'lance' || s.kind === 'orb')
         fx.hold(`shot${s.id}`, 'plasmaShot', s.x, s.y, {
           ramp: holy ? 'grace' : 'ember',
           angle,
-          size: s.kind === 'lance' ? 7 : 5,
+          size: s.kind === 'lance' ? 1 + s.r : 5,
+          grow: s.r > 10 ? 1.8 : 1,
         });
     }
     for (const z of world.zones)
@@ -373,8 +375,8 @@ export class WorldView {
         fx.hold(`zone${z.id}`, 'fireball', p.x, p.y, {
           ramp: 'ember',
           angle: Math.atan2(METEOR.y, -METEOR.x),
-          radius: 10,
-          grow: 2,
+          radius: clamp(z.w * 0.2, 6, 20),
+          grow: Math.max(1, z.w / 28),
         });
       }
     for (const f of world.fighters) {
@@ -866,9 +868,19 @@ export class WorldView {
     const { fx } = this;
     const floor = e.y + 8;
     switch (e.tag) {
-      case 'pillar':
-        fx.play('flamePillar', e.x, floor, { ramp: 'ember', skip: 0.52, last: 0.16, height: 66 });
+      case 'pillar': {
+        const pillar = (dx: number, height: number, last: number): void =>
+          fx.play('flamePillar', e.x + dx, floor, { ramp: 'ember', skip: 0.52, last, height });
+        if (e.n < 30) pillar(0, 66, 0.16);
+        else {
+          // The Volcano: a tall blaze between two lower ones.
+          pillar(-28, 82, 0.24);
+          pillar(28, 82, 0.24);
+          pillar(0, 124, 0.34);
+          fx.play('groundSlam', e.x, floor, { ramp: 'ember', reach: e.n * 1.2, last: 0.6 });
+        }
         return;
+      }
       case 'verdict':
       case 'column':
         fx.play('smite', e.x, floor, { ramp: 'grace', skip: 0.6, last: 0.55 });
@@ -1401,7 +1413,7 @@ export class WorldView {
       g.save();
       g.translate(Math.round(s.x), s.y + Math.sin(this.time * 6 + s.id) * 1.5);
       g.rotate(-Math.PI / 2);
-      paste(g, shotArt('lance', 'heaven', this.time * 14));
+      paste(g, shotArt('lance', 'heaven', this.time * 14), 0, 0, s.r / 6);
       g.restore();
       return;
     }
@@ -1455,7 +1467,13 @@ export class WorldView {
     g.translate(Math.round(s.x), Math.round(s.y));
     g.scale(s.vx < 0 ? -1 : 1, 1);
     g.rotate(rot);
-    paste(g, art);
+    paste(
+      g,
+      art,
+      0,
+      0,
+      s.kind === 'lance' ? s.r / 6 : s.kind === 'halo' && s.r > 14 ? s.r / 12 : 1,
+    );
     g.restore();
   }
 

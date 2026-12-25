@@ -31,6 +31,9 @@ export interface Ledge {
   dir: number;
 }
 
+/** Radians per frame. */
+const ORBIT_SPEED = 0.11;
+
 /** Shield strength that each pulse of holy ground gives back. */
 const MEND = 4;
 
@@ -158,6 +161,8 @@ export class World {
       ghost: false,
       blast: 0,
       returns: false,
+      orbit: null,
+      again: 0,
       wait: 0,
       end: null,
       struck: new Set(),
@@ -191,6 +196,7 @@ export class World {
       every: 0,
       heal: 0,
       follow: 0,
+      escort: false,
       end: null,
       team,
       hit,
@@ -238,6 +244,8 @@ export class World {
       s.age++;
       s.vy += s.gravity;
       const owner = s.hit.attacker;
+      if (s.again > 0 && s.age % s.again === 0) s.struck.clear();
+      if (s.orbit && owner) circle(s, s.orbit, owner);
       if (s.returns && owner) {
         // Curves back to whoever threw it, and may cut again on the way.
         const half = s.life / 2;
@@ -324,6 +332,7 @@ export class World {
       s.vx *= -1.2;
       s.vy *= -1.2;
       s.returns = false;
+      s.orbit = null;
       s.age = 0;
       s.struck.clear();
       this.emit('reflect', s.x, s.y, { id: f.id });
@@ -348,6 +357,11 @@ export class World {
         z.kind !== 'fire'
       )
         this.emit('explode', z.x, z.y - 8, { n: z.w / 2, tag: z.kind });
+      if (z.escort && z.owner) {
+        z.x = z.owner.x;
+        z.y = z.owner.y;
+        if (z.owner.state === 'dead') z.life = 0;
+      }
       const box = { x: z.x - z.w / 2, y: z.y - z.h, w: z.w, h: z.h };
       if (this.soul && !z.struck.has(this.soul.id)) {
         const { id } = this.soul;
@@ -403,6 +417,14 @@ export class World {
     }
     this.pickups = this.pickups.filter((p) => !p.dead);
   }
+}
+
+/** Sends a shot along a circle around its owner. */
+function circle(s: Shot, o: { angle: number; r: number }, owner: Entity): void {
+  o.angle += ORBIT_SPEED;
+  s.vx = owner.x + Math.cos(o.angle) * o.r - s.x;
+  s.vy = owner.y - owner.h / 2 + Math.sin(o.angle) * o.r * 0.4 - s.y;
+  if (owner.type === 'fighter' && owner.state === 'dead') s.dead = true;
 }
 
 /** Corners of solid ground that a falling fighter can hang from. */

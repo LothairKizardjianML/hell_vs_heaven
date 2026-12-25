@@ -127,6 +127,25 @@ function block(w: World, t: Fighter, hit: Hit, dmg: number, x: number, y: number
   }
 }
 
+/** Mirror of Wrath sends light back at whoever struck the Aegis. */
+function answer(w: World, f: Fighter, at: Entity): void {
+  const dx = at.x - f.x;
+  const dy = at.y - at.h / 2 - (f.y - 15);
+  const d = Math.hypot(dx, dy) || 1;
+  const light: Hit = {
+    dmg: 10,
+    angle: 40,
+    base: 3,
+    growth: 0.026,
+    dir: Math.sign(dx) || 1,
+    heavy: false,
+    source: 'shot',
+    element: 'holy',
+    attacker: f,
+  };
+  w.shoot('lance', f.team, f.x, f.y - 15, (dx / d) * 9, (dy / d) * 9, light, { life: 40 });
+}
+
 /** A light blow glances off an invader, who answers at once. */
 function parryBy(w: World, t: Enemy, hit: Hit, x: number, y: number): void {
   w.emit('guard', x, y, { id: t.id, n: 4, tag: t.faction });
@@ -205,6 +224,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
     if (t.aegis > 0 && hit.source !== 'burn') {
       w.emit('block', x, y, { id: t.id });
       if (a && hit.source === 'melee') a.hitstop = 8;
+      if (a && direct && !hit.soft && t.aegisForm === 1) answer(w, t, a);
       return Contact.Block;
     }
     // Hooks drag a foe out from behind a shield.
@@ -379,13 +399,13 @@ function onHitEffects(
   // Blood Pact lasts as long as the blows keep landing, up to a point.
   if (a.rage > 0 && hit.source === 'melee')
     a.rage = Math.max(a.rage, Math.min(a.rage + PACT_GAIN, PACT_MAX));
-  const leech = a.stats.leech + (a.rage > 0 ? 0.08 : 0);
+  const leech = a.stats.leech + (a.rage > 0 ? (a.rageForm === 2 ? 0.18 : 0.08) : 0);
   if (leech > 0) {
     const most = w.mode === 'run' ? a.stats.maxHp * LEECH_CAP : Infinity;
     heal(w, a, Math.min(dmg * leech, most));
   }
   if (a.faction === 'hell') sear(w, a, t, hit);
-  else if (a.stats.burn > 0 || hit.source !== 'melee') addMark(w, a, t);
+  else if (a.stats.burn > 0 || hit.source !== 'melee') addMark(w, a, t, hit.dooms);
   if (hit.source === 'melee') ARMS[a.moveCls].land?.(w, a, t, hit);
 
   const element = a.faction === 'hell' ? 'fire' : 'holy';
@@ -431,7 +451,7 @@ function sear(w: World, a: Fighter, t: Entity, hit: Hit): void {
   }
   const lit = hit.source === 'melee' && ARMS[a.moveCls].burns?.(a, hit);
   if (a.stats.burn <= 0 && !hit.burns && !lit) return;
-  const stacks = Math.min(CINDERS, (t.burn?.stacks ?? 0) + 1);
+  const stacks = hit.dooms ? CINDERS : Math.min(CINDERS, (t.burn?.stacks ?? 0) + 1);
   t.burn = {
     stacks,
     ticks: 5,
@@ -443,9 +463,9 @@ function sear(w: World, a: Fighter, t: Entity, hit: Hit): void {
 }
 
 /** Heaven's light: marks gather on a foe, and the last one is the verdict. */
-export function addMark(w: World, a: Fighter, t: Entity): void {
-  if (t.marks && t.marks.t < MARK_GAP) return;
-  const n = (t.marks?.n ?? 0) + 1;
+export function addMark(w: World, a: Fighter, t: Entity, all = false): void {
+  if (!all && t.marks && t.marks.t < MARK_GAP) return;
+  const n = all ? MARKS : (t.marks?.n ?? 0) + 1;
   if (n < MARKS) {
     t.marks = { n, t: 0 };
     w.emit('mark', t.x, t.y - t.h / 2, { n, id: t.id });

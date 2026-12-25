@@ -20,6 +20,7 @@ import { T, TILE, TileMap } from './tilemap';
 import { World } from './world';
 import { ENEMIES } from '../content/enemies';
 import type { Faction } from '../content/factions';
+import { FORMS } from '../content/forms';
 import { FORGED_ARMS } from '../content/forge';
 import { RELICS, oathOf } from '../content/upgrades';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../content/rooms';
@@ -93,6 +94,7 @@ const PRICE = {
   passive: 60,
   mastery: 60,
   skill: 85,
+  form: 130,
   weapon: [55, 80, 115, 155],
   relic: [70, 95, 125, 165],
   refill: 25,
@@ -101,6 +103,7 @@ const PRICE = {
 
 export function priceOf(c: Choice): number {
   if (c.kind === 'weapon' || c.kind === 'relic') return PRICE[c.kind][rarityOf(c)];
+  if (c.kind === 'skill' && c.form) return PRICE.form;
   return PRICE[c.kind];
 }
 
@@ -314,6 +317,7 @@ export class RunSession {
       f.input = old.input;
       f.rage = old.rage;
       f.rageLevel = old.rageLevel;
+      f.rageForm = old.rageForm;
     }
     world.fighters.push(f);
     this.world = world;
@@ -481,7 +485,7 @@ export class RunSession {
       passive: ['passive'],
       weapon: ['weapon'],
       elite: ['relic'],
-      boss: ['relic', 'skill'],
+      boss: ['relic', this.evolved ? 'passive' : 'skill'],
     };
     const pool = pools[this.type];
     if (pool) this.chest = { x: exitX + 3 * TILE, y: floor, open: false, pools: pool };
@@ -490,11 +494,17 @@ export class RunSession {
     this.world.emit('clear', exitX, floor);
   }
 
+  /** Nothing is left to learn once both skills have evolved. */
+  private get evolved(): boolean {
+    return this.build.skills.every((s) => s?.form);
+  }
+
   private doors(): RoomType[] {
+    const skill = this.evolved ? 'elite' : 'skill';
     if ((this.room + 1) % 5 === 0) return ['boss'];
     // Coins saved from the last round are worth nothing without somewhere to spend them.
-    if (this.start > 0 && this.visited === 1 && this.build.coins >= 50) return ['shop', 'skill'];
-    const pool: RoomType[] = ['skill', 'passive', 'weapon', 'skill', 'passive'];
+    if (this.start > 0 && this.visited === 1 && this.build.coins >= 50) return ['shop', skill];
+    const pool: RoomType[] = [skill, 'passive', 'weapon', skill, 'passive'];
     if (this.room >= 2) pool.push('elite', 'elite');
     if (this.room >= 2 && this.type !== 'shop' && this.build.coins >= 50) pool.push('shop', 'shop');
     if (this.fighter.hp < this.fighter.stats.maxHp * 0.6 && this.type !== 'rest')
@@ -617,6 +627,9 @@ export class RunSession {
     applyChoice(this.build, c);
     if (oath) {
       this.boast(`Oath of ${oath.name}`, oath.text);
+    } else if (c.kind === 'skill' && c.form) {
+      const { name, text } = FORMS[c.id][c.form - 1];
+      this.boast(name, text);
     }
     if (c.kind === 'heal') this.fighter.hp = this.fighter.stats.maxHp;
     refreshStats(this.fighter, 'run');
@@ -824,7 +837,10 @@ export class RivalRun {
   }
 
   private gain(pool: ChoicePool): void {
-    const cards = rollChoices(this.build, pool, this.rng, this.room);
+    // It would not throw an evolved skill away for a fresh one.
+    const cards = rollChoices(this.build, pool, this.rng, this.room).filter(
+      (c) => c.kind !== 'skill' || !c.replaces || !this.build.skills[c.slot]?.form,
+    );
     const best = cards.find((c) => swears(c, this.build) || fuses(c, this.build));
     applyChoice(this.build, best ?? this.rng.pick(cards));
     tidy(this.build);
