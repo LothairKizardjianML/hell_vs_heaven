@@ -63,7 +63,11 @@ export class RunScene implements Scene {
     const w = SCREEN_W / this.sessions.length;
     this.views = this.sessions.map((_, i) => ({ x: i * w, y: 0, w, h: SCREEN_H }));
     this.worlds = this.sessions.map((_, i) => this.makeView(i));
-    this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
+    this.pause = new PauseMenu(
+      game,
+      () => game.go(() => new TitleScene(game)),
+      () => this.sessions[0].build.weapon.cls,
+    );
     this.sessions.forEach((s, i) => preloadHero(heroFor(s.faction, this.isAlt(i), s.build.weapon)));
     this.weapons = this.sessions.map((s) => s.build.weapon);
     for (const side of new Set(this.sessions.map((s) => s.realm))) prepareFoes(side);

@@ -4,6 +4,8 @@ import { flatWorld } from './helpers';
 import { MOVESETS, ROUTES } from '../src/content/movesets';
 import { MOVES, WEAPON_CLASSES } from '../src/content/weapons';
 import { B } from '../src/core/buttons';
+import { newBuild } from '../src/sim/build';
+import { newFighter } from '../src/sim/fighter';
 
 describe('the blows of each weapon', () => {
   it('are its own: no two weapons share one', () => {
@@ -36,6 +38,22 @@ describe('the blows of each weapon', () => {
   it('end in the last blow only after three different ones have landed', () => {
     expect(playRoute('blade', ['light1', 'finish'], 0, 22).ok).toBe(false);
     expect(playRoute('blade', ['light1', 'light2', 'low', 'finish'], 0, 22).ok).toBe(true);
+  });
+
+  it('start a new string as soon as the foe is back on their feet', () => {
+    const { w, f } = flatWorld('arena');
+    const foe = newFighter(w, 1, newBuild('heaven'), f.x + 22, 160);
+    w.fighters.push(foe);
+    const seen: string[] = [];
+    for (let i = 0; i < 160; i++) {
+      const again = f.state === 'free' && foe.state === 'free';
+      foe.x = again ? f.x + 22 : foe.x;
+      foe.percent = 0;
+      const low = f.state === 'attack' && f.connected ? B.Down : 0;
+      w.step([low | (i % 6 < 2 && (again || low) ? B.Attack : 0), 0]);
+      if (f.state === 'attack' && f.moveT === 1) seen.push(f.move);
+    }
+    expect(seen.filter((m) => m === 'low').length).toBeGreaterThan(1);
   });
 
   it('lunge at a run, and string on the spot', () => {

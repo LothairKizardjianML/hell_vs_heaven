@@ -57,7 +57,11 @@ export class ArenaScene implements Scene {
       ? new CpuBrain(config.difficulty, new Rng(seed + 5), config.series.habits)
       : null;
     this.names = ['Player 1', config.solo ? 'Computer' : 'Player 2'];
-    this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
+    this.pause = new PauseMenu(
+      game,
+      () => game.go(() => new TitleScene(game)),
+      () => this.builds[0].weapon.cls,
+    );
     builds.forEach((b, i) => preloadHero(heroFor(b.faction, this.alts[i], b.weapon)));
     game.input.solo = config.solo;
     game.track(decider ? 'last' : 'arena');

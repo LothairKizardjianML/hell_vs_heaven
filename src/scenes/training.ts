@@ -10,9 +10,9 @@ import { drawBag } from '../render/bag';
 import { drawArenaHud } from '../render/hud';
 import { drawPips, panel } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
-import { Training, fillButtons } from '../sim/training';
+import { Training } from '../sim/training';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
-import { PauseMenu } from './menus';
+import { PauseMenu, spell } from './menus';
 import { TitleScene } from './title';
 
 const VIEW: View = { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H };
@@ -39,7 +39,11 @@ export class TrainingScene implements Scene {
       placeOf(match.stage),
     );
     this.view.snap(VIEW);
-    this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
+    this.pause = new PauseMenu(
+      game,
+      () => game.go(() => new TitleScene(game)),
+      () => this.training.match.world.fighters[0].build.weapon.cls,
+    );
     for (const f of match.world.fighters) preloadHero(heroFor(f.faction, false, f.build.weapon));
     game.input.solo = true;
     game.track('arena');
@@ -94,11 +98,7 @@ export class TrainingScene implements Scene {
     );
     if (lesson.goal > 1)
       drawPips(g, 484, 15, Math.min(training.count, lesson.goal), lesson.goal, 0x9cff9c);
-    // The stick has one name for every direction, so the way to push it is spelled out.
-    const words = fillButtons(lesson.text, (b) => {
-      const name = game.input.label(0, b);
-      return name === 'Stick' ? `${name} ${b.toLowerCase()}` : name;
-    });
+    const words = spell(game, lesson.text);
     paragraph(g, words, 320, 36, 356, { align: 'center', color: 0xffffff });
     text(g, `${game.input.label(0, 'Skill2')} to skip`, 320, 58, {
       align: 'center',

@@ -1,5 +1,5 @@
 import { flatWorld } from './helpers';
-import { ARSENAL, type MoveId, type WeaponClass } from '../src/content/weapons';
+import { ARSENAL, MOVES, type MoveId, type WeaponClass } from '../src/content/weapons';
 import { B } from '../src/core/buttons';
 import { newBuild } from '../src/sim/build';
 import { newFighter, refreshStats } from '../src/sim/fighter';
@@ -85,7 +85,18 @@ export function playRoute(
     i++;
     pressed = 0;
     if (i === steps.length) {
+      // Every stroke of the last blow has to land, the final one above all.
+      const { windows } = MOVES[cls][f.move];
+      const end = windows[windows.length - 1];
+      while (
+        f.state === 'attack' &&
+        f.moveT < end.to &&
+        !(f.moveT >= end.from && f.struck.has(foe.id))
+      )
+        w.step([0, 0]);
+      const last = f.moveT >= end.from && f.struck.has(foe.id);
       for (let k = 0; k < 30; k++) w.step([0, 0]);
+      if (!last) return done(String(step), `half @${Math.round((foe.x - f.x) * f.facing)}`);
       return done('', '');
     }
   }

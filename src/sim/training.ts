@@ -5,12 +5,15 @@ import { SHIELD } from './combat';
 import { refreshStats } from './fighter';
 import { UNION_PRICE, forgePrice, describeItem, fusionsOf } from './items';
 import { Puppet, type Act } from './puppet';
+import { sayStep } from './routes';
 import { spawnSoul } from './soul';
 import type { Fighter, GameEvent } from './entities';
 import type { Faction } from '../content/factions';
 import { FORGED_ARMS } from '../content/forge';
 import { RIPE, SKILLS, WHEEL } from '../content/skills';
+import { ROUTES } from '../content/movesets';
 import { STAGES } from '../content/stages';
+import { ARSENAL } from '../content/weapons';
 import { B, type ButtonName } from '../core/buttons';
 
 interface Moment {
@@ -55,6 +58,25 @@ function once(m: Moment, now: boolean): boolean {
   return now && !before;
 }
 
+/** A string of the weapon that a side starts with, to be landed blow by blow. */
+function stringLesson(only: Faction, n: number, text: string): Lesson {
+  const { name, steps } = ROUTES[ARSENAL[only][0]][n];
+  return {
+    title: name,
+    text: `${steps.map(sayStep).join(', ')}. ${text}`,
+    goal: 1,
+    dummy: 'stand',
+    only,
+    done(m) {
+      const { me, memory } = m;
+      if (!by(m, 'hit', m.dummy) || me.state !== 'attack') return false;
+      const at = memory.step ?? 0;
+      memory.step = me.move === steps[at] ? at + 1 : me.move === steps[0] ? 1 : 0;
+      return memory.step === steps.length;
+    },
+  };
+}
+
 export const LESSONS: readonly Lesson[] = [
   {
     title: 'Jump twice',
@@ -77,6 +99,10 @@ export const LESSONS: readonly Lesson[] = [
     dummy: 'hop',
     done: (m) => landed(m, 'up', 'airUp'),
   },
+  ...(['hell', 'heaven'] as const).flatMap((side) => [
+    stringLesson(side, 0, 'Press each as the one before lands.'),
+    stringLesson(side, 2, 'Three different blows open the last one.'),
+  ]),
   {
     title: 'Heavy attack',
     text: 'Hold {Heavy} until you flash, and hit the dummy. Heavy hits win fights.',
@@ -228,6 +254,11 @@ export class Training {
     this.match = new ArenaMatch(STAGES[0], [me, foe], seed);
     this.match.t = COUNTDOWN;
     this.lessons = LESSONS.filter((l) => !l.only || l.only === faction);
+  }
+
+  /** How many blows of the string that is being taught have landed. */
+  get stringed(): number {
+    return this.memory.step ?? 0;
   }
 
   /** The current lesson, or null once all are done. */

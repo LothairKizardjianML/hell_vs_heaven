@@ -474,6 +474,7 @@ export class WorldView {
       if (f.aegis > 0)
         fx.hold(`aegis${f.id}`, 'divineShield', f.x, f.y + 7, { ramp: 'moon', radius: 24 });
       if (f.state === 'dizzy') fx.hold(`dizzy${f.id}`, 'stunned', f.x, f.y + 4);
+      if (f.state === 'attack' && f.grounded && f.hitstop === 0) this.scuff(f);
       if (f.state === 'attack' && f.charge > 6)
         fx.hold(`charge${f.id}`, 'spellCharge', f.x - 9 * f.facing, f.y - 19, {
           ramp: f.faction === 'hell' ? 'ember' : 'grace',
@@ -481,6 +482,30 @@ export class WorldView {
           light: 0.7,
         });
     }
+  }
+
+  /** What a blow does to the ground: it cracks under a weapon driven into it, and dust flies. */
+  private scuff(f: Fighter): void {
+    const { body, windows, heavy } = MOVES[f.moveCls][f.move];
+    const w = windows.find((o) => o.from === f.moveT);
+    if (!w) return;
+    if (body === 'plant') {
+      this.fx.play('groundSlam', f.x + f.facing * 4, f.y, {
+        ramp: f.faction === 'hell' ? 'ember' : 'grace',
+        reach: w.trail.r,
+        last: heavy ? 0.6 : 0.42,
+      });
+      this.kick(heavy ? 3 : 1.2);
+    } else if (body === 'slide' || body === 'ram' || w.trail.from < -60 || w.trail.to < -60)
+      this.parts.burst(f.x + f.facing * 10, f.y - 1, {
+        n: 7,
+        colors: [0xb8ac98, 0x8c8070, 0xe0d8c8],
+        speed: [0.6, 2.4],
+        dir: f.facing > 0 ? -2.6 : -0.55,
+        spread: 0.7,
+        area: 10,
+        gravity: 0.12,
+      });
   }
 
   /** How far the floor is below a point, for sparks and rubble to land on. */
@@ -1477,7 +1502,15 @@ export class WorldView {
       g.restore();
       return;
     }
+    g.save();
+    if (f.grounded) {
+      // The part of a sweep that runs through the ground is not seen.
+      g.beginPath();
+      g.rect(f.x - r - 20, f.y - r - 40, r * 2 + 40, r + 42);
+      g.clip();
+    }
     this.put(g, slash(from, to, Math.round(r), k, tint), f.x + f.facing * PIVOT.x, y, f.facing);
+    g.restore();
   }
 
   private enemy(g: CanvasRenderingContext2D, e: Enemy): void {

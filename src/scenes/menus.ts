@@ -1,9 +1,14 @@
 import { text } from '../art/font';
 import { setVolume } from '../audio/engine';
 import { play } from '../audio/sfx';
+import { FACTIONS } from '../content/factions';
+import { ROUTES } from '../content/movesets';
+import { ARSENAL, WEAPON_CLASSES, WEAPON_SPECS, type WeaponClass } from '../content/weapons';
 import { BUTTON_NAMES, type ButtonName } from '../core/buttons';
 import { PAD_ACTIONS, resetKeys, saveSettings, settings } from '../core/settings';
 import { bar, menuList, panel, rect } from '../render/ui';
+import { sayStep } from '../sim/routes';
+import { fillButtons } from '../sim/training';
 import { SCREEN_H, SCREEN_W, type Game } from './game';
 
 type G = CanvasRenderingContext2D;
@@ -229,6 +234,63 @@ export class SettingsPage implements Page {
   }
 }
 
+/** Puts the player's own button names into a text. */
+export const spell = (game: Game, words: string): string =>
+  fillButtons(words, (b) => {
+    const name = game.input.label(0, b);
+    // The stick has one name for every direction, so the way to push it is spelled out.
+    return name === 'Stick' ? `${name} ${b.toLowerCase()}` : name;
+  });
+
+/** What can be strung together with each weapon. */
+class StringsPage implements Page {
+  constructor(
+    private readonly game: Game,
+    private at: number,
+  ) {}
+
+  update(): boolean {
+    const { nav } = this.game.input;
+    if (nav.back || nav.ok) {
+      play('back');
+      return true;
+    }
+    if (nav.left || nav.right) {
+      const n = WEAPON_CLASSES.length;
+      this.at = (this.at + (nav.right ? 1 : n - 1)) % n;
+      play('move');
+    }
+    return false;
+  }
+
+  draw(g: G): void {
+    const cls = WEAPON_CLASSES[this.at];
+    const { name, label } = WEAPON_SPECS[cls];
+    const side = ARSENAL.hell.includes(cls) ? 'hell' : 'heaven';
+    const { color } = FACTIONS[side];
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.86);
+    text(g, name, 320, 44, { align: 'center', scale: 3, color: 0xffe0b0 });
+    text(g, `< ${label} >`, 320, 78, { align: 'center', color });
+    ROUTES[cls].forEach((r, i) => {
+      const y = 104 + i * 58;
+      panel(g, 70, y, 500, 48, color, false);
+      text(g, r.name, 320, y + 9, { align: 'center', scale: 1.5, color: 0xffe0b0 });
+      const steps = r.steps.map((s) => spell(this.game, sayStep(s)));
+      text(g, steps.join('  >  '), 320, y + 31, { align: 'center', color: 0xffffff });
+    });
+    const more = [
+      'Hold the direction and press each blow as the one before lands. None comes twice in a string.',
+      'Three different blows in a row open the last one of the weapon.',
+    ];
+    more.forEach((line, i) =>
+      text(g, line, 320, 288 + i * 14, { align: 'center', color: 0xc8bca0 }),
+    );
+    text(g, 'Left and right: other weapons', 320, 330, { align: 'center', color: 0xa89c84 });
+  }
+}
+
+const PAUSED = ['Resume', 'Strings of blows', 'Controls', 'Settings', 'Quit to title'];
+
 /** Stops the game and offers a way out. */
 export class PauseMenu {
   open = false;
@@ -238,6 +300,8 @@ export class PauseMenu {
   constructor(
     private readonly game: Game,
     private readonly quit: () => void,
+    /** The weapon in hand, to begin with on the page of strings. */
+    private readonly arm: () => WeaponClass = () => 'hellfang',
   ) {}
 
   /** Returns true while the game must stand still. */
@@ -257,7 +321,7 @@ export class PauseMenu {
       return true;
     }
     if (nav.up || nav.down) {
-      this.sel = (this.sel + (nav.down ? 1 : 3)) % 4;
+      this.sel = (this.sel + (nav.down ? 1 : PAUSED.length - 1)) % PAUSED.length;
       play('move');
     }
     if (nav.pause || nav.back || (nav.ok && this.sel === 0)) {
@@ -265,8 +329,10 @@ export class PauseMenu {
       this.open = false;
     } else if (nav.ok) {
       play('select');
-      if (this.sel === 1) this.page = new ControlsPage(this.game);
-      else if (this.sel === 2) this.page = new SettingsPage(this.game);
+      if (this.sel === 1)
+        this.page = new StringsPage(this.game, WEAPON_CLASSES.indexOf(this.arm()));
+      else if (this.sel === 2) this.page = new ControlsPage(this.game);
+      else if (this.sel === 3) this.page = new SettingsPage(this.game);
       else this.quit();
     }
     return true;
@@ -280,14 +346,6 @@ export class PauseMenu {
     }
     rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.72);
     text(g, 'Paused', 320, 96, { align: 'center', scale: 4, color: 0xffe0b0 });
-    menuList(
-      g,
-      ['Resume', 'Controls', 'Settings', 'Quit to title'],
-      this.sel,
-      320,
-      160,
-      this.game.time,
-      24,
-    );
+    menuList(g, PAUSED, this.sel, 320, 160, this.game.time, 24);
   }
 }

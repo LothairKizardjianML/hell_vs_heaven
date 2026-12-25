@@ -316,6 +316,9 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   }
 
   if (attacker) attacker.tally.dealt += dmg;
+  // Whoever had come to their senses is at the start of a new string.
+  if (attacker && byArm(hit) && !attacker.connected && t.state !== 'stun' && !stout(t))
+    attacker.route = [];
   t.flash = 5;
 
   // Whoever is held stays where they are until enough blows have fallen.
@@ -461,6 +464,11 @@ export const HURL = {
   wall: 2.6,
   daze: 14,
 } as const;
+
+/** Foes that take many blows before they stagger. Blows on them count on, stunned or not. */
+const stout = (t: Entity): boolean =>
+  t.type === 'enemy' &&
+  (t.kind === 'boss' || t.kind === 'invader' || t.kind === 'brute' || t.elite);
 
 function staggerEnemy(t: Enemy, hit: Hit, kb: number, dmg: number): void {
   t.poise += dmg * (hit.heavy ? 1.6 : 1);

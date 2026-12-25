@@ -32,7 +32,11 @@ export class SandboxScene implements Scene {
 
   constructor(private readonly game: Game) {
     this.setup = last;
-    this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
+    this.pause = new PauseMenu(
+      game,
+      () => game.go(() => new TitleScene(game)),
+      () => this.sandbox.match.world.fighters[0].build.weapon.cls,
+    );
     game.input.solo = true;
     game.track('arena');
     this.begin();

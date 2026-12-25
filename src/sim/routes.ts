@@ -116,3 +116,33 @@ export function openings(f: Fighter): MoveId[] {
   if (isRipe(f)) next.push('finish');
   return next;
 }
+
+/** How to ask for a blow, with the names of buttons in braces. */
+export function sayStep(id: MoveId | 'jump'): string {
+  switch (id) {
+    case 'jump':
+      return '{Jump}';
+    case 'light1':
+    case 'light2':
+    case 'light3':
+    case 'air':
+      return '{Attack}';
+    case 'side':
+    case 'airSide':
+      return 'forward + {Attack}';
+    case 'up':
+    case 'airUp':
+      return '{Up} + {Attack}';
+    case 'low':
+    case 'spike':
+      return '{Down} + {Attack}';
+    case 'heavy':
+    case 'finish':
+      return '{Heavy}';
+    case 'heavyUp':
+      return '{Up} + {Heavy}';
+    case 'heavyLow':
+    case 'slam':
+      return '{Down} + {Heavy}';
+  }
+}

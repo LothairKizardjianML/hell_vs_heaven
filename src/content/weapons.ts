@@ -124,7 +124,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   hellfang: {
     label: 'Greatsword',
     reach: 31,
-    dmg: 1.02,
+    dmg: 0.99,
     kb: 1,
     name: 'Hellfang',
     power: 'Third combo hits and heavy hits set foes on fire',
@@ -132,7 +132,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   scythe: {
     label: 'Scythe',
     reach: 40,
-    dmg: 0.91,
+    dmg: 0.88,
     kb: 1,
     name: 'Harvester',
     power: 'Cuts deeper the more a foe is hurt, up to +30%',
@@ -140,7 +140,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   maul: {
     label: 'Maul',
     reach: 34,
-    dmg: 1.05,
+    dmg: 1.03,
     kb: 1.05,
     name: 'Skullmaul',
     power: 'Third combo hits and heavy hits send fire along the ground',
@@ -148,7 +148,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   claws: {
     label: 'Claws',
     reach: 25,
-    dmg: 1.03,
+    dmg: 1.17,
     kb: 1,
     name: 'Ripper Claws',
     power: 'Each hit in a row deals 4% more, up to +24%',
@@ -156,7 +156,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   blade: {
     label: 'Sword',
     reach: 30,
-    dmg: 1.03,
+    dmg: 0.97,
     kb: 1,
     name: 'Dawnblade',
     power: 'Third combo hits and heavy hits that land veil you',
@@ -164,7 +164,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   lance: {
     label: 'Lance',
     reach: 42,
-    dmg: 1,
+    dmg: 0.98,
     kb: 1.12,
     name: 'Seraph Lance',
     power: 'Hits with the tip deal 25% more and mark',
@@ -172,7 +172,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   censer: {
     label: 'Censer',
     reach: 34,
-    dmg: 0.79,
+    dmg: 0.71,
     kb: 0.9,
     name: 'Vigil Censer',
     power: 'Swings all around. Heavy swings leave searing smoke that marks',
@@ -180,7 +180,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   bow: {
     label: 'Bow',
     reach: 13,
-    dmg: 0.69,
+    dmg: 0.94,
     kb: 0.84,
     name: 'Choir Bow',
     power: 'Looses arrows that mark. Heavy arrows go through foes',

@@ -398,8 +398,8 @@ export const MOVESETS: Record<WeaponClass, Record<MoveId, Sketch>> = {
     finish: {
       wind: 9,
       strokes: [
-        { shape: cut(130, -80, 1.1), on: 4, gap: 7, hit: [7, -78, 4.2, 0] },
-        { shape: cut(-90, 120, 1.3), on: 5, hit: [18, 56, 5.2, 0.108] },
+        { shape: cut(130, -80, 1.1), on: 4, gap: 7, hit: [7, -88, 4.2, 0] },
+        { shape: cut(-140, 140, 1.3), on: 5, hit: [18, 56, 5.2, 0.108], out: true },
       ],
       rest: 26,
       body: 'chop',
