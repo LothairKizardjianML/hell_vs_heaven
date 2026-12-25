@@ -8,6 +8,7 @@ import { Contact, SHIELD, applyHit, breakShield, heal, stepStatus } from './comb
 import { DECREE } from './decrees';
 import type { Fighter, FighterState, Hit } from './entities';
 import { SKILL_CASTS, diveBurst, diveStrike } from './skills';
+import { STREAK } from './streak';
 import type { Mode, World } from './world';
 import { MOVES, type Move, type MoveId } from '../content/weapons';
 import { SKILLS } from '../content/skills';
@@ -106,6 +107,7 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     aegis: 0,
     aegisLevel: 1,
     aegisForm: 0,
+    streak: 0,
     rage: 0,
     rageLevel: 1,
     rageForm: 0,
@@ -310,7 +312,7 @@ function friction(f: Fighter, n: number): void {
 /** Run and drift. Speed above the limit bleeds off slowly, so momentum carries. */
 function steer(f: Fighter, k = 1): void {
   const dir = axisX(f);
-  const top = f.stats.speed * (f.rage > 0 ? 1.15 : 1);
+  const top = f.stats.speed * (f.rage > 0 ? 1.15 : 1) * (1 + STREAK.speed * f.streak);
   const accel = (f.grounded ? MOVE.groundAccel : MOVE.airAccel) * k;
   if (dir === 0) friction(f, f.grounded ? MOVE.groundFriction : MOVE.airFriction);
   else if (Math.abs(f.vx) > top && Math.sign(f.vx) === dir)

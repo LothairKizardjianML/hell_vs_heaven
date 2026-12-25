@@ -14,6 +14,7 @@ import type { ArenaMatch } from '../sim/arena';
 import { describeChoice, trophyLabel, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
 import { BAG_SLOTS, fusionsOf } from '../sim/items';
+import { RANKS, STREAK_NAMES } from '../sim/streak';
 import {
   RESPAWN_FRAMES,
   ROOM_LABELS,
@@ -106,6 +107,20 @@ function shadeTop(g: G, v: View): void {
 }
 
 /** Phase 1 readout for one player, inside their part of the screen. */
+/** The streak of a hunt: its name, and a notch for every rank. */
+function streakBar(g: G, s: RunSession, x: number, y: number): void {
+  const { streak, faction } = s;
+  if (streak.kills === 0) return;
+  const { rank } = streak;
+  const color = streak.fading ? 0x8c8478 : rank > 0 ? FACTIONS[faction].color : 0xb4a88c;
+  text(g, STREAK_NAMES[faction].name, x, y, { color: rank > 0 ? color : 0xb4a88c });
+  const [w, gap] = [15, 2];
+  RANKS.forEach((n, i) => {
+    const from = i ? RANKS[i - 1] : 0;
+    bar(g, x + 1 + i * (w + gap), y + 12, w, 2, (streak.kills - from) / (n - from), color);
+  });
+}
+
 export function drawRunHud(
   g: G,
   s: RunSession,
@@ -133,6 +148,7 @@ export function drawRunHud(
   text(g, `Lv ${b.level}`, x, 27, { color: 0xb8ccd4 });
   drawIcon(g, b.faction === 'hell' ? 'coins' : 'halocoin', x + 32, 22);
   text(g, `${b.coins}`, x + 51, 27, { color: 0xffe9a0 });
+  streakBar(g, s, x + 119, 9);
   // The score hangs beside the relics of the second player.
   relicRow(g, b, split && player === 1 ? x + 1 : x - 2, 39);
   const bosses = s.world.enemies.filter((e) => e.kind === 'boss');

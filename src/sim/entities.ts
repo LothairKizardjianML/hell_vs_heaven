@@ -124,6 +124,8 @@ export interface Fighter extends Combatant {
   aegis: number;
   aegisLevel: number;
   aegisForm: Form | 0;
+  /** Rank of the streak in a hunt, which quickens the feet. */
+  streak: number;
   rage: number;
   rageLevel: number;
   rageForm: Form | 0;
@@ -365,6 +367,7 @@ export type GameEventType =
   | 'pickup'
   | 'levelup'
   | 'oath'
+  | 'streak'
   | 'clear'
   | 'chest'
   | 'door'

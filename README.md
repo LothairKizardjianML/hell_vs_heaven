@@ -31,7 +31,10 @@ Then open the address it prints (http://localhost:5173).
    skills, blessings, weapons, relics, a shop or a rest. Some rooms hold a surprise: an
    ambush, cursed gold, a thief to catch, or a knight of the other side who comes to duel you. Elites
    carry one of eight traits, such as armour that only heavy hits break; later on they lead ordinary
-   packs too, and may have two. Heavy hits throw monsters: a thrown one knocks over
+   packs too, and may have two. The last two of a pack come looking for you. Foes slain in a row make a
+   **streak**, which quickens your feet and brings more experience, and each side keeps it in its own
+   way: Hell's _Slaughter_ fades when you stop striking, and Heaven's _Unscathed_ pays for every wound.
+   Heavy hits throw monsters: a thrown one knocks over
    whoever it meets and breaks against walls. Each side has a foe of its own: the **Grave Maw** digs its way under
    your feet, and the **Veiled Mourner** brings back the fallen unless a blow breaks its prayer. Every
    fifth room is a boss. There are four, two from each side, and you meet them all before one comes back. Two blessings that belong together swear an **oath**, a power of

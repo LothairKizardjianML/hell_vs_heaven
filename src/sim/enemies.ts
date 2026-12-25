@@ -228,17 +228,42 @@ function face(e: Enemy, f: Fighter): void {
   if (Math.abs(f.x - e.x) > 3) e.facing = f.x > e.x ? 1 : -1;
 }
 
+/** The last of a pack go looking for the player, so that nobody has to look for them. */
+const SEEK = { left: 2, speed: 1.5, jump: -7.6, near: 40 } as const;
+
+const seeks = (w: World, e: Enemy): boolean =>
+  w.enemies.length <= SEEK.left && e.thief === 0 && w.fighters[0].state !== 'dead';
+
+/** Heads for the player over gaps and walls, and down from platforms. */
+function come(w: World, e: Enemy, f: Fighter, speed: number): void {
+  const [dx, dy] = [Math.abs(f.x - e.x), f.y - e.y];
+  if (dx > SEEK.near) face(e, f);
+  e.vx = approach(e.vx, e.facing * Math.max(speed, SEEK.speed), 0.15);
+  if (!e.grounded) return;
+  if (dy > SEEK.near && dx < 120 && !w.map.solidAt(e.x, e.y + 2)) {
+    e.drop = 10;
+    return;
+  }
+  const blocked = e.wall !== 0 || (dy < SEEK.near && !groundAhead(w.map, e, e.facing));
+  const above = dy < -SEEK.near && dx < 90 && w.rng.chance(0.03);
+  if (!blocked && !above) return;
+  e.vy = SEEK.jump;
+  e.grounded = false;
+}
+
 /** Walks back and forth without leaving its ledge. */
 function patrol(w: World, e: Enemy, speed: number): void {
+  if (seeks(w, e)) return come(w, e, w.fighters[0], speed);
   if (e.grounded && (e.wall !== 0 || !groundAhead(w.map, e, e.facing)))
     e.facing = e.wall !== 0 ? -e.wall : -e.facing;
   e.vx = approach(e.vx, e.facing * speed, 0.15);
 }
 
-/** Walks at the player, stopping at ledges. */
+/** Walks at the player, stopping at ledges unless it is one of the last. */
 function stalk(w: World, e: Enemy, f: Fighter, speed: number): void {
   face(e, f);
   const stop = e.grounded && !groundAhead(w.map, e, e.facing);
+  if ((stop || e.wall !== 0) && seeks(w, e)) return come(w, e, f, speed);
   e.vx = approach(e.vx, stop ? 0 : e.facing * speed, 0.2);
 }
 
@@ -297,7 +322,7 @@ const BRAINS: Record<EnemyKind, Brain> = {
     if (e.state === 'roam') {
       if (e.grounded) e.vx *= 0.7;
       if (e.t > 34 && e.grounded) {
-        if (canSee(e, f, 220, 120)) face(e, f);
+        if (canSee(e, f, 220, 120) || seeks(w, e)) face(e, f);
         else if (e.wall !== 0) e.facing = -e.wall;
         else if (w.rng.chance(0.3)) e.facing *= -1;
         e.struck.clear();
@@ -322,7 +347,7 @@ const BRAINS: Record<EnemyKind, Brain> = {
     const speed = ENEMIES.flyer.speed;
     const cy = f.y - 13;
     if (e.state === 'roam') {
-      if (!canSee(e, f, 260, 190)) {
+      if (!canSee(e, f, 260, 190) && !seeks(w, e)) {
         e.vx = approach(e.vx, Math.sin(w.frame / 70 + e.id) * 0.6, 0.05);
         e.vy = Math.cos(w.frame / 40 + e.id) * 0.4;
         return;

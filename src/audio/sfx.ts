@@ -219,6 +219,10 @@ const SOUNDS = {
       .tone({ type: 'triangle', from: 220, to: 330, time: 1.1, vol: 0.1 }),
   soulhit: (v) => v.tone({ type: 'sine', from: 1250, to: 640, time: 0.16, vol: 0.16 }),
   soulgone: (v) => v.notes([880, 659, 440], 0.12, 0.4, 'sine', 0.09),
+  streak: (v) =>
+    v
+      .notes([330, 494, 659], 0.05, 0.28, 'triangle', 0.13)
+      .hiss({ time: 0.22, from: 500, to: 2400, vol: 0.1, q: 2 }),
   claim: (v) =>
     v
       .notes([523, 784, 1047, 1319, 1568], 0.05, 0.5, 'triangle', 0.17)

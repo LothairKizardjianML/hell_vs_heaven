@@ -23,11 +23,12 @@ import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
 import { DENSITY, Pix, css, mix, outline, paste, silhouette, type Sprite } from '../art/pixels';
 import { drawTerrain, glow, plankArt, type Terrain, type Theme } from '../art/terrain';
-import { FACTIONS } from '../content/factions';
+import { FACTIONS, type Faction } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
 import { MOVES } from '../content/weapons';
 import { HURL, SHIELD, isPerfect } from '../sim/combat';
 import { PLANK, type Plank } from '../sim/planks';
+import { STREAK_NAMES } from '../sim/streak';
 import { PIVOT } from '../sim/swing';
 import { TILE } from '../sim/tilemap';
 import { settings } from '../core/settings';
@@ -307,6 +308,16 @@ export class WorldView {
         dir: -Math.PI / 2,
         spread: 1,
         area: 9,
+      });
+    if (f.streak > 0 && Math.abs(f.vx) > 1 && this.world.frame % (8 - f.streak * 2) === 0)
+      this.parts.burst(f.x, f.y - 4, {
+        n: 1,
+        colors: f.faction === 'hell' ? FIRE : HOLY,
+        speed: [0.2, 0.9],
+        dir: -Math.PI / 2,
+        spread: 0.8,
+        area: 6,
+        life: [12, 26],
       });
     if (f.surge > 0 && (f.surge > 90 || f.surge % 20 < 10))
       this.parts.burst(f.x, f.y - 6, {
@@ -967,6 +978,19 @@ export class WorldView {
       case 'soulgone':
         say('soulgone');
         this.fx.play('poof', e.x, e.y + 17, { ramp: 'soul', last: 0.7 });
+        return;
+      case 'streak':
+        say('streak');
+        this.burstOfLight(e.x, e.y + 13, ramp);
+        this.popups.push({
+          x: e.x,
+          y: e.y - 14,
+          vy: -1.2,
+          age: -14,
+          text: STREAK_NAMES[e.tag as Faction].name + '!'.repeat(e.n),
+          color: FACTIONS[e.tag as Faction].color,
+          scale: 1,
+        });
         return;
       case 'oath':
         say('claim');

@@ -16,6 +16,7 @@ import { ENEMY_TEAM, depthDamage, enrage, newEnemy } from './enemies';
 import type { Enemy, EnemyKind, Fighter } from './entities';
 import { newFighter, refreshStats, setState } from './fighter';
 import { describeItem, rarityOf, sell, tidy } from './items';
+import { STREAK, STREAK_NAMES, Streak } from './streak';
 import { T, TILE, TileMap } from './tilemap';
 import { imbue, pickTraits } from './traits';
 import { World } from './world';
@@ -267,6 +268,10 @@ export class RunSession {
   deaths = 0;
   kills = 0;
   dealt = 0;
+  readonly streak: Streak;
+  private taught = false;
+  /** Health and blows landed a frame ago, to notice a wound or a hit. */
+  private last = { hp: 0, hits: 0 };
   /** Traits of the bosses met in this phase, so that none comes twice. */
   private readonly ordeals: Trait[] = [];
   private queue: ChoicePool[] = [];
@@ -289,6 +294,7 @@ export class RunSession {
   ) {
     this.build = carry ?? newBuild(faction);
     this.build.trophies = 0;
+    this.streak = new Streak(faction);
     this.later = carry !== null;
     this.room = this.start = startDepth(this.build);
     // Rooms and loot use separate streams, so both players of a match meet the
@@ -773,6 +779,7 @@ export class RunSession {
 
   private readEvents(): void {
     const { world, build, fighter } = this;
+    const slain = this.kills;
     let trophy = false;
     for (const e of world.events) {
       if (e.type === 'kill' || e.type === 'bosskill') this.kills++;
@@ -792,12 +799,30 @@ export class RunSession {
       else this.gainXp(e.n * fighter.stats.greed);
     }
     this.dealt = fighter.tally.dealt;
+    this.stepStreak(this.kills - slain);
     if (trophy) this.boast('Trophy', 'Tougher in the next duel');
+  }
+
+  private stepStreak(slain: number): void {
+    const { streak, last, fighter: f, world } = this;
+    if (slain > 0 && streak.add(slain)) {
+      world.emit('streak', f.x, f.y - f.h, { n: streak.rank, id: f.id, tag: f.faction });
+      // Told once, the first time it matters.
+      if (!this.later && !this.taught) {
+        const { name, rule } = STREAK_NAMES[f.faction];
+        this.news = { title: name, text: rule, t: 0 };
+        this.taught = true;
+      }
+    }
+    // Doors, cards and cleared rooms are no time to lose it.
+    if (world.enemies.length > 0) streak.step(f.tally.hits > last.hits, f.hp < last.hp);
+    this.last = { hp: f.hp, hits: f.tally.hits };
+    f.streak = streak.rank;
   }
 
   private gainXp(n: number): void {
     const { build, fighter, world } = this;
-    build.xp += n;
+    build.xp += n * (1 + STREAK.xp * this.streak.rank);
     while (build.xp >= xpNeeded(build.level)) {
       build.xp -= xpNeeded(build.level);
       build.level++;
@@ -832,6 +857,8 @@ export class RunSession {
   private die(): void {
     const { fighter: f, world } = this;
     this.deaths++;
+    this.streak.end();
+    f.streak = 0;
     f.hp = 0;
     f.burn = null;
     f.marks = null;

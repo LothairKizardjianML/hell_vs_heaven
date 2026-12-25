@@ -22,7 +22,7 @@ export const FACTIONS: Record<Faction, FactionSpec> = {
     motto: 'Burn what you cannot keep.',
     trait: 'Bloodlust',
     traitText:
-      'Hits 8% harder. Fire piles up on foes until a heavy blow makes it erupt. Kills heal. Up + Heavy in the air soars.',
+      'Hits harder. Fire piles up on foes until a heavy blow makes it erupt. Kills heal. Up + Heavy in the air soars.',
     color: 0xe0562c,
     pale: 0xf4c4a0,
     dark: 0x3a1412,
