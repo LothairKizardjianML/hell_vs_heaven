@@ -4,6 +4,7 @@ import { stepEnemy } from './enemies';
 import type {
   Enemy,
   Entity,
+  Fallen,
   Fighter,
   GameEvent,
   GameEventType,
@@ -48,6 +49,8 @@ export class World {
   shots: Shot[] = [];
   zones: Zone[] = [];
   pickups: Pickup[] = [];
+  /** Foes that fell lately, oldest first. */
+  fallen: Fallen[] = [];
   ledges: Ledge[] = [];
   readonly planks: Plank[];
   /** Drifts through the arena now and then. */
@@ -97,7 +100,7 @@ export class World {
   }
 
   *foes(team: number): Generator<Entity> {
-    for (const e of this.enemies) if (e.team !== team && !e.dead) yield e;
+    for (const e of this.enemies) if (e.team !== team && !e.dead && e.state !== 'under') yield e;
     for (const f of this.fighters) if (f.team !== team && f.state !== 'dead') yield f;
   }
 

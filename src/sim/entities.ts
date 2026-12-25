@@ -143,9 +143,31 @@ export interface Fighter extends Combatant {
 }
 
 export type EnemyKind =
-  'grunt' | 'hopper' | 'flyer' | 'caster' | 'charger' | 'brute' | 'invader' | 'boss';
+  | 'grunt'
+  | 'hopper'
+  | 'flyer'
+  | 'caster'
+  | 'charger'
+  | 'brute'
+  | 'digger'
+  | 'mourner'
+  | 'invader'
+  | 'boss';
 /** Only invaders guard. */
-export type EnemyState = 'spawn' | 'roam' | 'windup' | 'strike' | 'recover' | 'stun' | 'guard';
+/** `under` is under the ground, where nothing can reach. */
+export type EnemyState =
+  'spawn' | 'roam' | 'windup' | 'strike' | 'recover' | 'stun' | 'guard' | 'under';
+
+/** A foe that fell a moment ago, for those who can bring it back. */
+export interface Fallen {
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  maxHp: number;
+  dmg: number;
+  /** Frame on which it fell. */
+  at: number;
+}
 
 export interface Enemy extends Combatant {
   type: 'enemy';
@@ -183,6 +205,8 @@ export interface Enemy extends Combatant {
   aimX: number;
   aimY: number;
   phase: number;
+  /** Brought back from the dead. Nothing is gained by killing it again. */
+  raised: boolean;
   dead: boolean;
 }
 
@@ -351,6 +375,9 @@ export type GameEventType =
   | 'soulhit'
   | 'soulgone'
   | 'claim'
+  | 'dig'
+  | 'pray'
+  | 'raise'
   | 'bellhit'
   | 'toll'
   | 'bellready'

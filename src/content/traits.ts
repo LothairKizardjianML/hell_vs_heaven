@@ -17,9 +17,19 @@ export const TRAITS: Record<Trait, TraitSpec> = {
   volatile: { name: 'Volatile', text: 'bursts when slain', color: 0xff7a2c },
   plated: { name: 'Plated', text: 'heavy hits break its armour', color: 0xa8c4e0 },
   frenzied: { name: 'Frenzied', text: 'tireless when wounded', color: 0xff4050 },
-  legion: { name: 'Legion', text: 'splits in two when slain', color: 0x9ad070 },
+  legion: {
+    name: 'Legion',
+    text: 'splits in two when slain',
+    color: 0x9ad070,
+    not: ['digger', 'mourner'],
+  },
   thirsting: { name: 'Thirsting', text: 'heals when it hurts you', color: 0xff8ac0 },
-  herald: { name: 'Herald', text: 'shelters its allies', color: 0xffd860 },
-  stalking: { name: 'Stalking', text: 'turns up behind you', color: 0xc8a8ff },
-  trailing: { name: 'Blazing', text: 'leaves fire in its steps', color: 0xffa040, not: ['flyer'] },
+  herald: { name: 'Herald', text: 'shelters its allies', color: 0xffd860, not: ['digger'] },
+  stalking: { name: 'Stalking', text: 'turns up behind you', color: 0xc8a8ff, not: ['digger'] },
+  trailing: {
+    name: 'Blazing',
+    text: 'leaves fire in its steps',
+    color: 0xffa040,
+    not: ['flyer', 'digger'],
+  },
 };

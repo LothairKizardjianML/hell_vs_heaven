@@ -1,7 +1,7 @@
 /**
  * Measures phase 1 by letting a bot play it with the same buttons a person has.
  *
- *   npx vite-node tools/pace.ts [runs] [rounds] [dodge chance] [first seed] [seconds]
+ *   npx vite-node tools/pace.ts [runs] [rounds] [dodge chance] [first seed] [seconds] [side]
  *
  * The bot walks, fights and shops sensibly but without finesse, so read the numbers
  * as a rough middle and compare them with each other, not with a real player.
@@ -16,7 +16,7 @@ import { forgePrice, fusionsOf, itemsOf, rarityOf } from '../src/sim/items';
 import { RunSession } from '../src/sim/run';
 import { T, TILE } from '../src/sim/tilemap';
 
-const [runs = '12', rounds = '1', dodge = '0.5', first = '0', seconds = '300'] =
+const [runs = '12', rounds = '1', dodge = '0.5', first = '0', seconds = '300', side = ''] =
   process.argv.slice(2);
 
 class Bot {
@@ -193,7 +193,7 @@ const forgedAt: number[] = [];
 const rarities = [0, 0, 0, 0, 0];
 for (let i = 0; i < Number(runs); i++) {
   const seed = Number(first) + i * 31 + 1;
-  const faction: Faction = i % 2 ? 'heaven' : 'hell';
+  const faction = (side || (i % 2 ? 'heaven' : 'hell')) as Faction;
   let build: Build | null = null;
   for (let r = 0; r < Number(rounds); r++) {
     const s: RunSession = new RunSession(faction, seed + r * 7717, 0, build);

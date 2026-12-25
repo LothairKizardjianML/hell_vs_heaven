@@ -336,6 +336,49 @@ export function drawHead(p: Pix, look: Look, x: number, y: number): void {
       for (const i of [0, 1, 2, 3, 4]) limb(-4 + i * 2, 5.4, -4 + i * 2, 6.6, 0.5, 0.1, trim);
       break;
     }
+    case 'veiled': {
+      // No face, only where one presses against the cloth. Gold has run down from the eyes.
+      p.grain = 'cloth';
+      limb(-2.6, -1, -6.4, 11, 2.8, 1.6, dim(hair, 0.72));
+      limb(-5, 6, -9.4, 18, 1.5, 0.2, dim(hair, 0.62));
+      p.poly(
+        at(
+          [-4.6, -2.4],
+          [-2, -5],
+          [2.2, -5],
+          [4.4, -2],
+          [4.6, 3.6],
+          [5, 9],
+          [2.8, 8],
+          [0.8, 11],
+          [-1.6, 8.8],
+          [-3.8, 11.4],
+          [-5.2, 7.4],
+        ),
+        hair,
+      );
+      line(-2.8, -3.6, -3.8, 8, hair[0]);
+      line(-1.2, 4.4, -1.6, 8.4, hair[0]);
+      p.grain = 'smooth';
+      p.ellipse(x + 1.7, y + 0.4, 2.8, 3.8, [hair[1], hair[2], hair[2]]);
+      line(0.2, 0.4, 1.8, 0, hair[0]);
+      line(2.9, 0, 4, 0.4, hair[0]);
+      p.dot(x + 2.4, y + 2.8, hair[0]);
+      line(1, 0.8, 0.8, 5, trim[1]);
+      line(3.4, 0.8, 3.7, 3.8, trim[1]);
+      // A circlet of thin spikes.
+      p.grain = 'steel';
+      limb(-4.4, -3.6, 4.4, -3.6, 0.6, 0.6, trim);
+      for (const [i, h] of [
+        [-4, 3.4],
+        [-2, 5.4],
+        [0.2, 8],
+        [2.4, 5.4],
+        [4.2, 3.4],
+      ])
+        limb(i, -4, i * 1.3, -4 - h, 0.45, 0.1, trim);
+      break;
+    }
     case 'ogre': {
       // All jaw: tusks, a split lip, old scars, and eyes lost under the brow.
       horn(

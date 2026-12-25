@@ -374,7 +374,9 @@ export class RunSession {
 
   private populate(layout: RoomLayout, rng: Rng, depth: number, elite: boolean): void {
     const { world } = this;
-    const pool = (Object.keys(ENEMIES) as EnemyKind[]).filter((k) => ENEMIES[k].from <= depth);
+    const pool = (Object.keys(ENEMIES) as EnemyKind[]).filter(
+      (k) => ENEMIES[k].from <= depth && (ENEMIES[k].side ?? this.faction) === this.faction,
+    );
     const bag = pool.flatMap((k) => Array<EnemyKind>(ENEMIES[k].weight).fill(k));
     const ground = rng.shuffle(layout.ground);
     const air = rng.shuffle(layout.air);
@@ -394,6 +396,8 @@ export class RunSession {
     for (let i = 0; i < count; i++) {
       let kind = rng.pick(bag);
       if (kind === 'flyer' && air.length === 0) kind = 'grunt';
+      const { most = Infinity } = ENEMIES[kind];
+      if (world.enemies.filter((e) => e.kind === kind).length >= most) kind = 'grunt';
       const spots = kind === 'flyer' ? air : ground;
       const at = spots[i % spots.length];
       if (!at) continue;

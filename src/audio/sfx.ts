@@ -245,6 +245,23 @@ const SOUNDS = {
   select: (v) => v.notes([660, 990], 0.05, 0.12, 'square', 0.07),
   back: (v) => v.notes([500, 330], 0.05, 0.1, 'square', 0.06),
   tick: (v) => v.tone({ from: 1000, time: 0.05, vol: 0.12 }),
+  dig: (v) =>
+    v
+      .hiss({ time: 0.22, filter: 'lowpass', from: 360, to: 90, vol: 0.4 })
+      .tone({ type: 'sine', from: 64, to: 46, time: 0.2, vol: 0.2 }),
+  unearth: (v) =>
+    v
+      .hiss({ time: 0.42, filter: 'lowpass', from: 1700, to: 90, vol: 0.55 })
+      .tone({ type: 'sawtooth', from: 74, to: 190, time: 0.2, vol: 0.2 })
+      .tone({ type: 'sawtooth', from: 190, to: 58, time: 0.34, vol: 0.18, at: 0.16 }),
+  prayer: (v) =>
+    v
+      .notes([220, 262, 330, 415], 0.26, 0.9, 'sine', 0.09)
+      .tone({ type: 'triangle', from: 110, to: 165, time: 1.3, vol: 0.08 }),
+  raise: (v) =>
+    v
+      .notes([415, 523, 659], 0.02, 0.9, 'sine', 0.11)
+      .hiss({ time: 0.6, from: 400, to: 2400, vol: 0.12, q: 2 }),
   gong: (v) =>
     v
       .tone({ type: 'sine', from: 98, to: 92, time: 2.6, vol: 0.5 })

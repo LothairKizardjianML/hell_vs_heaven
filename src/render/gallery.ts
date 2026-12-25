@@ -1,7 +1,15 @@
 import { FOE_LOOKS } from '../art/looks';
 import { paste, type Sprite } from '../art/pixels';
 import { ANIMS, type AnimId } from '../art/poses';
-import { chargerFrame, flyerFrame, heroFor, hopperFrame, LOOPING, rigFrame } from '../art/sprites';
+import {
+  chargerFrame,
+  diggerFrame,
+  flyerFrame,
+  heroFor,
+  hopperFrame,
+  LOOPING,
+  rigFrame,
+} from '../art/sprites';
 import { ARSENAL } from '../content/weapons';
 
 /** Every sprite on one page, for checking the art. Open the game with ?gallery. */
@@ -11,7 +19,7 @@ export function showGallery(canvas: HTMLCanvasElement): void {
   const g = canvas.getContext('2d')!;
   const S = 3;
   canvas.width = 1560;
-  canvas.height = 2600;
+  canvas.height = 2800;
   g.imageSmoothingEnabled = false;
   const paint = (): void => {
     const now = performance.now() / 1000;
@@ -71,6 +79,13 @@ export function showGallery(canvas: HTMLCanvasElement): void {
       put(rigFrame(L, 'idle', t, true), 200 + i * 780, y);
       put(rigFrame(L, 'heavy', t), 570 + i * 780, y);
     });
+    y += 190;
+    (['move', 'windup', 'strike', 'hurt'] as const).forEach((a, i) =>
+      put(diggerFrame(a, t), 110 + i * 170, y),
+    );
+    (['idle', 'run', 'raise', 'cast', 'hurt'] as const).forEach((a, i) =>
+      put(rigFrame(FOE_LOOKS.mourner.heaven, a, t, LOOPING.has(a)), 830 + i * 145, y),
+    );
     if (freeze === null) requestAnimationFrame(paint);
   };
   paint();

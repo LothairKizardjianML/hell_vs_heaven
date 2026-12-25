@@ -13,6 +13,12 @@ export interface EnemySpec {
   from: number;
   weight: number;
   names: Record<Faction, string>;
+  /** Set for foes that only one side has. */
+  side?: Faction;
+  /** What the player has to know about it, in a few words. */
+  hint?: string;
+  /** Most of them in one room. */
+  most?: number;
 }
 
 export const ENEMIES: Record<EnemyKind, EnemySpec> = {
@@ -81,6 +87,37 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
     from: 4,
     weight: 2,
     names: { hell: 'Pit Ogre', heaven: 'Marble Golem' },
+  },
+  // The next two have the same weight, so that players of different sides still meet the same rooms.
+  // Hell's own. It travels under the ground, comes up below its prey, and needs a while to go back.
+  digger: {
+    w: 18,
+    h: 32,
+    hp: 48,
+    dmg: 14,
+    speed: 2.3,
+    mass: 1.4,
+    from: 3,
+    weight: 3,
+    names: { hell: 'Grave Maw', heaven: 'Grave Maw' },
+    side: 'hell',
+    hint: 'comes up under your feet',
+    most: 2,
+  },
+  // Heaven's own. It brings the fallen back for as long as it is left in peace.
+  mourner: {
+    w: 14,
+    h: 28,
+    hp: 40,
+    dmg: 10,
+    speed: 0.7,
+    mass: 1,
+    from: 3,
+    weight: 3,
+    names: { hell: 'Veiled Mourner', heaven: 'Veiled Mourner' },
+    side: 'heaven',
+    hint: 'brings back the fallen',
+    most: 1,
   },
   // Never part of a normal room: it comes for the player on its own.
   invader: {

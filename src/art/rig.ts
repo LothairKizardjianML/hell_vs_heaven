@@ -12,6 +12,7 @@ export type HeadKind =
   | 'imp'
   | 'zealot'
   | 'cultist'
+  | 'veiled'
   | 'archer'
   | 'ogre'
   | 'golem'

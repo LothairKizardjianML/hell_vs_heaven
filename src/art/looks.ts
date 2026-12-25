@@ -101,8 +101,31 @@ const PLAIN = {
   weaponScale: 1,
 } as const;
 
+const MOURNER: Look = {
+  ...PLAIN,
+  head: 'veiled',
+  // Arms of old bronze, so that a prayer shows against the veil.
+  skin: [0x4c3614, 0x94702e, 0xe0b864],
+  cloth: [0x3c3a44, 0x6c6a72, 0xb0aca4],
+  trim: [0x6c4818, 0xb88838, 0xf4d480],
+  hair: [0x6e6a68, 0xb4ac9c, 0xf0e6cc],
+  boots: [0x3c3a44, 0x6c6a72, 0xb0aca4],
+  wing: [0, 0, 0],
+  eye: 0xffe9a0,
+  line: 0x20202e,
+  skirt: 'robe',
+  pads: false,
+  leg: [5.4, 5.4, 1.5],
+  arm: [6.6, 7, 1.3],
+  torso: [7, 3, 2.8],
+  headR: 4.6,
+  frame: [80, 80, 40, 58],
+  weapon: 'none',
+  faction: 'heaven',
+};
+
 export const FOE_LOOKS: Record<
-  'grunt' | 'caster' | 'brute' | 'boss' | 'boss2',
+  'grunt' | 'caster' | 'brute' | 'mourner' | 'boss' | 'boss2',
   Record<Faction, Look>
 > = {
   grunt: {
@@ -250,6 +273,8 @@ export const FOE_LOOKS: Record<
       faction: 'heaven',
     },
   },
+  // Heaven alone has mourners.
+  mourner: { hell: MOURNER, heaven: MOURNER },
   boss: {
     hell: {
       ...PLAIN,

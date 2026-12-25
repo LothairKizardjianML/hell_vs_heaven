@@ -359,3 +359,128 @@ export function drawHopper(faction: Faction, squash: number, t: number): Pix {
   }
   return p;
 }
+
+/**
+ * Grave Maw: a starved thing whose ribs have become its jaws. The ground is at (32, 66), and `windup`
+ * shows no more than the claws that break through first.
+ */
+export function drawDigger(anim: BeastAnim, t: number): Pix {
+  const p = new Pix(64, 72, DENSITY);
+  const flesh: Ramp = [0x1e1618, 0x4a3836, 0x8c7062];
+  const claw: Ramp = [0x4c3c30, 0x9a8464, 0xe0cca0];
+  const a = t * Math.PI * 2;
+  const ground = 66;
+
+  /** A hand as wide as a spade, `turn` in degrees from straight up. */
+  const hand = (x: number, y: number, turn: number, side: number, c: Ramp): void => {
+    p.grain = 'skin';
+    p.ellipse(x, y, 2.6, 2.3, c);
+    p.grain = 'bone';
+    for (const i of [-1.5, -0.5, 0.5, 1.5]) {
+      const q = ((turn + i * 24) * Math.PI) / 180;
+      const [dx, dy] = [Math.sin(q), -Math.cos(q)];
+      const mx = x + dx * 5;
+      const my = y + dy * 5;
+      p.limb(x + dx * 1.6, y + dy * 1.6, mx, my, 1.1, 0.9, claw);
+      p.limb(mx, my, mx + dx * 2 + side * 2.4, my + dy * 2 + 1.6, 0.9, 0.1, claw);
+    }
+  };
+
+  if (anim === 'windup') {
+    // Two hands feel for the edge of the grave.
+    for (const s of [-1, 1]) {
+      const grip = Math.sin(a + s) * 1.2;
+      p.grain = 'skin';
+      p.limb(32 + s * 5, ground + 3, 32 + s * 8, ground - 7 - grip, 2.4, 1.7, flesh);
+      hand(32 + s * 8.4, ground - 9 - grip, s * 34, s, flesh);
+    }
+    p.rim(0xff7a30, 0.45);
+    p.outline(0x0e0608);
+    return p;
+  }
+
+  const strike = anim === 'strike';
+  const breath = Math.sin(a) * 0.8;
+  const tall = strike ? 45 : anim === 'hurt' ? 33 : 31 + breath;
+  const lean = strike ? 1 : anim === 'hurt' ? -6 : 5;
+  const [cx, cy] = [32 + lean * 0.5, ground - tall * 0.52];
+  const [nx, ny] = [32 + lean, ground - tall * 0.84];
+  const [hx, hy] = [nx + lean * 0.5 + 1, ny - 4.6];
+  const arm = (s: number, c: Ramp): void => {
+    const [sx, sy] = [nx + s * 6 - 1, ny + 4];
+    const [ex, ey] = strike ? [sx + s * 8, sy - 5] : [sx + s * 8, sy + 5];
+    const [wx, wy] = strike ? [sx + s * 7, sy - 15] : [sx + s * 9.6, ground - 3.4 - breath * 0.4];
+    p.grain = 'skin';
+    p.limb(sx, sy, ex, ey, 2.7, 1.9, c);
+    p.limb(ex, ey, wx, wy, 2, 1.6, c);
+    // A spur of bone at the elbow.
+    p.grain = 'bone';
+    p.limb(ex, ey, ex + s * 3.4, ey - 3, 1.1, 0.1, BONE);
+    hand(wx, wy, strike ? s * 14 : s * 118, s, c);
+  };
+
+  arm(-1, dim(flesh));
+  // Torn cloth of the shroud it was buried in.
+  p.grain = 'cloth';
+  const shroud: Ramp = [0x2a2020, 0x54423a, 0x8a7460];
+  for (const i of [0, 1, 2, 3, 4])
+    p.limb(25 + i * 3.4, cy + 7, 22 + i * 4.6, ground + 2 - (i % 2) * 3, 2.2, 1.2, shroud);
+  p.grain = 'skin';
+  p.limb(32, ground + 4, cx, cy, 5, 7.2, flesh);
+  p.limb(cx, cy, nx, ny + 2, 7.4, 4.6, flesh);
+
+  // The maw: a chest split from throat to belly, with fire at the bottom of it.
+  const gape = strike ? 5.4 : 2.4 + breath * 0.5;
+  const [mx, my] = [cx + 2, cy - 1.4];
+  p.grain = 'smooth';
+  p.ellipse(mx, my, gape + 1.6, 8.6, 0x16060a);
+  p.ellipse(mx, my + 2.4, gape, 5, 0x5c140c);
+  p.ellipse(mx, my + 3.6, gape * 0.66, 3.2, 0xc8481a);
+  p.ellipse(mx, my + 4.2, gape * 0.36, 1.7, 0xffc860);
+  p.grain = 'bone';
+  for (let i = 0; i < 5; i++) {
+    const y = my - 6.6 + i * 3.1;
+    const w = gape + 2.4 - Math.abs(i - 2) * 0.7;
+    for (const s of [-1, 1]) {
+      p.limb(mx + s * (w + 2), y - 1.6, mx + s * w, y + 0.2, 1, 0.9, BONE);
+      p.limb(mx + s * w, y + 0.2, mx + s * (w - 3.2), y + 1.8, 0.9, 0.1, BONE);
+    }
+  }
+
+  // A skull with nothing left to see with, and one horn broken.
+  p.grain = 'bone';
+  p.limb(hx - 2, hy - 2.4, hx - 7, hy - 6, 1.5, 1.1, dim(BONE, 0.7));
+  p.limb(hx - 7, hy - 6, hx - 7.4, hy - 11, 1.1, 0.1, dim(BONE, 0.7));
+  p.limb(hx + 1, hy - 3, hx + 2.6, hy - 6, 1.4, 1, dim(BONE, 0.78));
+  p.grain = 'skin';
+  p.ellipse(hx, hy, 4.4, 3.9, BONE);
+  p.limb(hx + 1, hy + 1.4, hx + 4.8, hy + 2, 2, 1.3, BONE);
+  const jaw = strike || anim === 'hurt' ? 3 : 1;
+  p.limb(hx, hy + 3.4 + jaw * 0.4, hx + 4.6, hy + 3.6 + jaw, 1.1, 0.8, dim(BONE, 0.84));
+  p.ellipse(hx + 2, hy - 0.4, 1.3, 1, 0x140608);
+  p.line(hx - 3, hy - 2.4, hx - 0.6, hy - 0.8, 0x3a2418);
+  for (const i of [0, 1, 2]) p.dot(hx + 2 + i * 1.2, hy + 3.2, 0x241410);
+  p.dot(hx + 2.2, hy - 0.4, 0xff7a20);
+
+  arm(1, flesh);
+  p.rim(0xff7a30, 0.45);
+  p.outline(0x0e0608);
+  return p;
+}
+
+/** Broken earth around whatever comes out of it. The ground is at (24, 14). */
+export function drawMound(wide: number): Pix {
+  const p = new Pix(48, 18, DENSITY);
+  const earth: Ramp = [0x1c1416, 0x40302c, 0x70584a];
+  p.grain = 'stone';
+  for (let i = 0; i < 9; i++) {
+    const k = (i / 8) * 2 - 1;
+    const r = 1.4 + (1 - k * k) * 1.4 + ((i * 7) % 3) * 0.4;
+    p.ellipse(24 + k * wide, 14.4 - r * 0.5, r * 1.25, r, i % 2 ? earth : dim(earth, 0.85));
+  }
+  p.grain = 'smooth';
+  for (const s of [-1, 0.2, 0.9])
+    p.line(24 + s * wide * 0.6, 14, 24 + s * wide * 0.8, 11.6, EMBER[1]);
+  p.outline(0x0e0608);
+  return p;
+}

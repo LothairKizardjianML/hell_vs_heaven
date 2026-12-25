@@ -1,7 +1,7 @@
 import { groundAhead, makeBody, moveBody, touchesHazard } from './body';
 import { stepStatus } from './combat';
-import type { Enemy, EnemyKind, EnemyState, Fighter, Hit } from './entities';
-import { TILE } from './tilemap';
+import type { Enemy, EnemyKind, EnemyState, Fallen, Fighter, Hit } from './entities';
+import { T, TILE } from './tilemap';
 import { stepTraits } from './traits';
 import type { World } from './world';
 import { ENEMIES } from '../content/enemies';
@@ -70,6 +70,7 @@ export function newEnemy(
     aimX: 0,
     aimY: 0,
     phase: 1,
+    raised: false,
     dead: false,
   };
 }
@@ -135,6 +136,7 @@ export function stepEnemy(w: World, e: Enemy): void {
   const foe = w.fighters[0];
   const flies = e.kind === 'flyer';
 
+  if (e.state === 'under') return burrow(w, e, foe);
   if (e.state === 'spawn') {
     if (e.t > 30) go(e, 'roam');
     return;
@@ -413,9 +415,162 @@ const BRAINS: Record<EnemyKind, Brain> = {
     }
   },
 
+  digger: diggerBrain,
+  mourner: mournerBrain,
   invader: invaderBrain,
   boss: bossBrain,
 };
+
+/** Frames of a digger's warning, its bite, the rest after it, and its way back down. */
+export const DIG = { warn: 32, bite: 10, open: 84, down: 20, wide: 30, tall: 54 } as const;
+/** Longest it stays below, and how far it can tell where its prey stands. */
+const BELOW = { most: 170, least: 34, sense: 300 };
+
+/** Whether there is earth to dig in right under a foe. */
+const onEarth = (w: World, e: Enemy): boolean =>
+  e.grounded && w.map.solidAt(e.x, e.y + 2) && !touchesHazard(w.map, e);
+
+function diggerBrain(w: World, e: Enemy, f: Fighter): void {
+  e.vx *= e.grounded ? 0.7 : 0.98;
+  if (e.state === 'roam') {
+    face(e, f);
+    // Boards are no place for it, so it lets itself fall.
+    if (e.grounded && !w.map.solidAt(e.x, e.y + 2)) e.drop = 10;
+    else if (e.rest === 0 && onEarth(w, e) && canSee(e, f, BELOW.sense, 220)) {
+      go(e, 'recover');
+      e.pattern = 'down';
+      w.emit('dig', e.x, e.y, { n: 1 });
+    }
+  } else if (e.state === 'windup') {
+    if (e.t > DIG.warn) {
+      go(e, 'strike');
+      w.emit('dig', e.x, e.y, { n: 2 });
+    }
+  } else if (e.state === 'strike') {
+    const box = { x: e.x - DIG.wide / 2, y: e.y - DIG.tall, w: DIG.wide, h: DIG.tall };
+    w.strike(box, e.team, hitOf(e, 1, 78, { base: 4.6 }), e.struck);
+    if (e.t > DIG.bite) {
+      go(e, 'recover');
+      e.pattern = 'open';
+    }
+  } else if (e.pattern === 'down') {
+    if (e.t > DIG.down) go(e, 'under');
+  } else if (e.t > DIG.open) {
+    go(e, 'roam');
+    e.rest = 12;
+  }
+}
+
+/** Moves through the earth toward the player, and up below them. */
+function burrow(w: World, e: Enemy, f: Fighter): void {
+  const dx = f.x - e.x;
+  const lost = !canSee(e, f, BELOW.sense * 1.4, 400);
+  const there = Math.abs(dx) < 7 && f.grounded;
+  if (!there && !lost) {
+    e.facing = dx > 0 ? 1 : -1;
+    const x = e.x + clamp(dx, -ENEMIES.digger.speed, ENEMIES.digger.speed);
+    const y = surface(w, e.x, x, e.y);
+    if (y !== null) {
+      e.x = x;
+      e.y = y;
+    } else if (e.t > BELOW.least) e.t = BELOW.most;
+  }
+  if (w.frame % 7 === 0) w.emit('dig', e.x, e.y, { n: 0 });
+  if ((there && e.t > BELOW.least) || e.t >= BELOW.most) {
+    e.vx = e.vy = 0;
+    e.grounded = true;
+    warn(w, e);
+  }
+}
+
+/** Tiles a digger can climb or go down at once inside a cliff. */
+const CLIFF = 10;
+
+/**
+ * Height of the surface at `x` for a digger that is under (x0, y), or null where the earth ends.
+ * It follows solid ground up and down, but never crosses open air.
+ */
+function surface(w: World, x0: number, x: number, y: number): number | null {
+  const { map } = w;
+  const [from, to] = [Math.floor(x0 / TILE), Math.floor(x / TILE)];
+  if (from === to) return y;
+  const row = Math.round(y / TILE);
+  let ty = row;
+  if (map.solid(to, row)) while (map.solid(to, ty - 1) && row - ty < CLIFF) ty--;
+  else for (; !map.solid(to, ty); ty++) if (!map.solid(from, ty) || ty - row >= CLIFF) return null;
+  const above = map.get(to, ty - 1);
+  return above === T.Solid || above === T.Hazard ? null : ty * TILE;
+}
+
+/** Frames of a mourner's prayer for the dead, and of the one against the living. */
+export const PRAYER = { raise: 78, smite: 34, delay: 42 } as const;
+/** How long the fallen can be called back, from how far, how often, and how whole they return. */
+const GRIEF = { time: 420, range: 230, most: 3, hp: 0.5 };
+
+/** Whom a mourner would call back: whoever fell last within its reach. */
+const mourned = (w: World, e: Enemy): Fallen | undefined =>
+  w.fallen
+    .filter(
+      (d) =>
+        d.kind !== 'mourner' &&
+        w.frame - d.at < GRIEF.time &&
+        Math.hypot(d.x - e.x, d.y - e.y) < GRIEF.range,
+    )
+    .pop();
+
+function mournerBrain(w: World, e: Enemy, f: Fighter): void {
+  if (e.state === 'roam') {
+    if (!canSee(e, f, 280, 160)) return patrol(w, e, 0.4);
+    face(e, f);
+    // Keeps away from the living.
+    const near = Math.abs(f.x - e.x) < 100 && Math.abs(f.y - e.y) < 50;
+    const back = near && groundAhead(w.map, e, -e.facing);
+    e.vx = approach(e.vx, back ? -e.facing * ENEMIES.mourner.speed : 0, 0.1);
+    if (e.rest > 0) return;
+    const dead = e.phase <= GRIEF.most ? mourned(w, e) : undefined;
+    e.pattern = dead ? 'raise' : 'smite';
+    if (dead) {
+      e.aimX = dead.x;
+      e.aimY = dead.y;
+      if (Math.abs(dead.x - e.x) > 3) e.facing = dead.x > e.x ? 1 : -1;
+      w.emit('pray', e.x, e.y - e.h, { id: e.id });
+    }
+    warn(w, e);
+  } else if (e.state === 'windup') {
+    e.vx *= 0.8;
+    if (e.pattern === 'raise') {
+      if (e.t > PRAYER.raise) {
+        const dead = w.fallen.filter((d) => d.x === e.aimX && d.y === e.aimY).pop();
+        if (dead) callBack(w, e, dead);
+        go(e, 'recover');
+      }
+    } else if (e.t > PRAYER.smite) {
+      const y = w.map.floorBelow(f.x, f.y - 6, 12);
+      if (y !== null && canSee(e, f, 300, 200))
+        w.zone('column', e.team, f.x, y, 34, 66, hitOf(e, 1, 70, { source: 'zone' }), {
+          delay: PRAYER.delay,
+          life: 8,
+        });
+      go(e, 'recover');
+    }
+  } else if (e.t > 30) {
+    go(e, 'roam');
+    e.rest = e.pattern === 'raise' ? 50 : 80;
+  }
+}
+
+function callBack(w: World, e: Enemy, d: Fallen): void {
+  w.fallen = w.fallen.filter((o) => o !== d);
+  e.phase++;
+  const back = newEnemy(w, d.kind, e.faction, d.x, d.y, 1);
+  back.maxHp = d.maxHp;
+  back.hp = d.maxHp * GRIEF.hp;
+  back.dmg = d.dmg;
+  back.loot = 0;
+  back.raised = true;
+  w.enemies.push(back);
+  w.emit('raise', d.x, d.y - back.h / 2, { tag: e.faction });
+}
 
 /** Warning frames for each attack of an invader. */
 export const INVADER_WINDUP: Record<string, number> = { combo: 20, thrust: 28, crush: 38 };

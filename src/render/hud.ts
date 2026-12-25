@@ -278,9 +278,17 @@ function drawTwist(g: G, s: RunSession, v: View, time: number): void {
   text(g, line, x, 65, { align: 'center', color: 0xe8dcc4, alpha });
 }
 
-/** Tells what the elites of a room can do, for as long as they live. */
+/** Tells what the elites and the special foes of a room can do, for as long as they live. */
 function drawTraits(g: G, s: RunSession, v: View): void {
-  const traits = [...new Set(s.world.enemies.flatMap((e) => e.traits))].map((t) => TRAITS[t]);
+  const { enemies } = s.world;
+  const kinds = [...new Set(enemies.map((e) => e.kind))].flatMap((k) => {
+    const { hint, names } = ENEMIES[k];
+    return hint ? [{ name: names[s.faction], text: hint, color: 0xe8c890 }] : [];
+  });
+  const traits = [
+    ...kinds,
+    ...[...new Set(enemies.flatMap((e) => e.traits))].map((t) => TRAITS[t]),
+  ];
   const right = v.x + v.w - 8;
   traits.forEach((t, i) => {
     const y = v.y + v.h - 16 - (traits.length - 1 - i) * LINE;

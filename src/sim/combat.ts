@@ -1,5 +1,5 @@
 import { ARMS } from './arms';
-import type { Enemy, Entity, Fighter, Hit } from './entities';
+import type { Enemy, EnemyKind, Entity, Fighter, Hit } from './entities';
 import type { World } from './world';
 import { DECREE, avenging } from './decrees';
 import { HERALD, drink, lastWords, shelteredBy, soak } from './traits';
@@ -514,9 +514,27 @@ export function addVeil(w: World, f: Fighter, share = 1): void {
   f.wardT = VERDICT.wardTime;
 }
 
+/** Experience for each kind of foe. */
+const XP: Record<EnemyKind, number> = {
+  grunt: 8,
+  hopper: 7,
+  flyer: 8,
+  caster: 10,
+  charger: 11,
+  brute: 18,
+  digger: 12,
+  mourner: 12,
+  invader: 45,
+  boss: 90,
+};
+
 function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
   e.dead = true;
   lastWords(w, e);
+  if (!e.raised && !e.small && e.thief === 0 && e.kind !== 'boss' && e.kind !== 'invader') {
+    const { kind, x, y, maxHp, dmg } = e;
+    w.fallen.push({ kind, x, y, maxHp, dmg, at: w.frame });
+  }
   w.emit(e.kind === 'boss' ? 'bosskill' : 'kill', e.x, e.y - e.h / 2, {
     tag: e.faction,
     n: e.w,
@@ -526,10 +544,8 @@ function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
     by.tally.kills++;
     if (by.faction === 'hell') heal(w, by, 3);
   }
-  const xp =
-    { grunt: 8, hopper: 7, flyer: 8, caster: 10, charger: 11, brute: 18, invader: 45, boss: 90 }[
-      e.kind
-    ] * (e.elite ? 2 : e.small ? 0.5 : 1);
+  if (e.raised) return;
+  const xp = XP[e.kind] * (e.elite ? 2 : e.small ? 0.5 : 1);
   const orbs = clamp(Math.round(xp / 4), 2, 14);
   for (let i = 0; i < orbs; i++) w.drop('xp', e.x, e.y - e.h / 2, xp / orbs);
   const coins = (e.kind === 'boss' ? 10 : e.elite ? 5 : w.rng.int(1, 2)) * e.loot;

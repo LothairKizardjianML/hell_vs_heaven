@@ -1,6 +1,6 @@
 import { WAVE, drawBehind, drawFixtures, drawWave } from './fixtures';
 import { SOUL, soulReady, type Soul } from '../sim/soul';
-import { ENEMY_TEAM } from '../sim/enemies';
+import { DIG, ENEMY_TEAM, PRAYER } from '../sim/enemies';
 import { SMALL, plateOf, shelteredBy } from '../sim/traits';
 import { TRAITS } from '../content/traits';
 import { play, type SoundId } from '../audio/sfx';
@@ -36,12 +36,15 @@ import type { Enemy, Entity, Fighter, GameEvent, Zone } from '../sim/entities';
 import type { Chest, Grave, Portal, ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
 import { enemySprite, fighterSprite } from './anim';
+import { moundSprite } from '../art/sprites';
 import { FxLayer, drawLoop, type RampId } from './fx-layer';
 import { Particles } from './particles';
 
 export const FIRE = [0xffd078, 0xf08a2c, 0xc8481a, 0x7c2010];
 const SOUL_DUST = [0xffffff, 0xc8e4ff, 0x70a8ff];
 export const HOLY = [0xfffdf0, 0xfbeab0, 0xf0cc70, 0xc8983c];
+/** Clods of a grave, and what glows between them. */
+const EARTH = [0x40302c, 0x70584a, 0x2c2020, 0xc8481a];
 const GOLD_DUST = [0xffffff, 0xffe070, 0xf0b030];
 const GRUDGE = [0xffffff, 0xffd050, 0xff5030];
 const WOOD = [0xb08858, 0x7c5a3a, 0x4a3626];
@@ -91,6 +94,14 @@ export interface View {
   y: number;
   w: number;
   h: number;
+}
+
+/** How far a digger stands out of the ground, from 0 to 1. */
+function risen(e: Enemy): number {
+  if (e.state === 'windup') return Math.min(1, e.t / 10);
+  if (e.state === 'strike') return Math.min(1, 0.45 + e.t / 6);
+  if (e.state === 'recover' && e.pattern === 'down') return Math.max(0, 1 - e.t / DIG.down);
+  return 1;
 }
 
 /** Draws one world into one part of the screen, and turns its events into effects. */
@@ -656,6 +667,31 @@ export class WorldView {
       case 'spawn':
         say('spawn');
         this.fx.play('collectBurst', e.x, e.y + 30, { ramp });
+        return;
+      case 'dig':
+        // It crawls along, dives, or breaks out.
+        if (e.n === 0) {
+          if (this.world.frame % 21 < 7) say('dig', 0.35);
+        } else say(e.n === 1 ? 'dig' : 'unearth');
+        if (e.n === 2) this.kick(4);
+        parts.burst(e.x, e.y - 1, {
+          n: [3, 10, 22][e.n],
+          colors: EARTH,
+          speed: e.n === 2 ? [1.5, 5] : [0.4, 1.8],
+          dir: -Math.PI / 2,
+          spread: e.n === 2 ? 0.9 : 1.3,
+          area: e.n === 2 ? 10 : 7,
+          life: [14, 34],
+          size: [1, e.n === 2 ? 4 : 2],
+        });
+        return;
+      case 'pray':
+        say('prayer');
+        return;
+      case 'raise':
+        say('raise');
+        this.fx.play('collectBurst', e.x, e.y + 14, { ramp: 'grace' });
+        parts.burst(e.x, e.y, { n: 18, colors: HOLY, speed: [0.4, 2.4], life: [18, 40], area: 9 });
         return;
       case 'kill':
         say('kill');
@@ -1343,6 +1379,7 @@ export class WorldView {
   }
 
   private enemy(g: CanvasRenderingContext2D, e: Enemy): void {
+    if (e.state === 'under') return this.furrow(g, e);
     const b = this.body(e.id);
     const s = enemySprite(e, b.stride, this.time);
     const scale = e.elite ? 1.25 : e.small ? SMALL : 1;
@@ -1395,6 +1432,21 @@ export class WorldView {
             ? 0.6
             : -0.6
           : 0;
+    if (e.kind === 'digger' && e.state === 'windup') this.grave(g, e);
+    if (e.kind === 'mourner' && e.state === 'windup' && e.pattern === 'raise') this.prayer(g, e);
+    if (e.raised) {
+      // Not quite here, and worth nothing.
+      g.globalAlpha *= 0.8;
+      this.put(g, outline(s, 0xfbeab0), e.x + jig, e.y, e.facing, scale, scale);
+    }
+    const rise = e.kind === 'digger' ? risen(e) : 1;
+    if (rise < 1) {
+      g.save();
+      g.beginPath();
+      g.rect(e.x - 60, e.y - 100, 120, 100.5);
+      g.clip();
+      g.translate(0, (1 - rise) * 46 * scale);
+    }
     // The rim names the trait at a glance. Allies of a herald wear its colour.
     const rims = guarded ? [TRAITS.herald] : traits;
     if (rims.length > 0) {
@@ -1410,7 +1462,10 @@ export class WorldView {
       scale,
       scale,
     );
+    if (rise < 1) g.restore();
     g.globalAlpha = 1;
+    if (e.kind === 'digger' && e.grounded && (rise < 1 || e.pattern === 'open'))
+      this.put(g, moundSprite(e.state === 'windup' ? 11 : 13), e.x, e.y + 1);
     this.brands(g, e);
     if (e.kind === 'invader' && e.state === 'guard') this.wall(g, e);
     if (e.kind === 'invader' && e.state === 'strike') this.cut(g, e);
@@ -1460,6 +1515,67 @@ export class WorldView {
         color: traits[0].color,
         align: 'center',
       });
+  }
+
+  /** The earth heaves where a digger passes below. */
+  private furrow(g: CanvasRenderingContext2D, e: Enemy): void {
+    this.put(g, moundSprite(7), e.x, e.y + 1.5 + Math.sin(this.time * 22) * 0.8);
+  }
+
+  /** Where a digger is about to break out: danger from foes is always this red. */
+  private grave(g: CanvasRenderingContext2D, e: Enemy): void {
+    const k = Math.min(1, e.t / DIG.warn);
+    const left = e.x - DIG.wide / 2;
+    g.fillStyle = '#ff2030';
+    g.globalAlpha = 0.12 + 0.24 * k;
+    g.fillRect(left, e.y - DIG.tall, DIG.wide, DIG.tall);
+    g.globalAlpha = this.world.frame % 6 < 3 ? 1 : 0.6;
+    g.fillRect(left, e.y - 2, DIG.wide, 2);
+    g.globalAlpha = 1;
+  }
+
+  /** Beads of light run to a corpse, and its shape comes back as the ring around it closes. */
+  private prayer(g: CanvasRenderingContext2D, e: Enemy): void {
+    const dead = this.world.fallen.find((d) => d.x === e.aimX && d.y === e.aimY);
+    if (!dead) return;
+    const k = Math.min(1, e.t / PRAYER.raise);
+    const ghost: Enemy = {
+      ...e,
+      kind: dead.kind,
+      state: 'roam',
+      vx: 0,
+      grounded: true,
+      pattern: '',
+    };
+    g.globalAlpha = 0.12 + 0.5 * k;
+    this.put(
+      g,
+      enemySprite(ghost, 0, this.time),
+      dead.x,
+      dead.y + 8 * (1 - k),
+      1,
+      1,
+      1,
+      0,
+      '#fffdf0',
+    );
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.5 + 0.4 * k;
+    g.drawImage(glow(0xffe9a0), dead.x - 24, dead.y - 30, 48, 48);
+    g.strokeStyle = '#ffe9a0';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.ellipse(dead.x, dead.y - 1, 17, 4, 0, 0, Math.PI * 2 * k);
+    g.stroke();
+    g.fillStyle = '#fffdf0';
+    for (let i = 0; i < 7; i++) {
+      const q = (this.time * 0.9 + i / 7) % 1;
+      const x = lerp(e.x + e.facing * 6, dead.x, q);
+      const y = lerp(e.y - 24, dead.y - 8, q) - Math.sin(q * Math.PI) * 22;
+      g.fillRect(Math.round(x * 2) / 2 - 0.5, Math.round(y * 2) / 2 - 0.5, 1.5, 1.5);
+    }
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
   }
 
   private shot(g: CanvasRenderingContext2D, s: World['shots'][number]): void {
