@@ -48,11 +48,11 @@ const SKILL_ANIM: Record<SkillId, AnimId> = {
   sanctuary: 'raise',
 };
 
-/** Lines up any swing with the drawn one: 0.35 is the first active frame, 0.6 the last. */
+/** Lines up any swing with the drawn one, which hurts from 0.38 to 0.56. */
 export function swingTime(t: number, startup: number, active: number, total: number): number {
-  if (t < startup) return (0.34 * t) / startup;
-  if (t < startup + active) return 0.42 + (0.18 * (t - startup)) / active;
-  return 0.6 + (0.4 * (t - startup - active)) / Math.max(1, total - startup - active);
+  if (t < startup) return (0.37 * t) / startup;
+  if (t < startup + active) return 0.4 + (0.16 * (t - startup)) / active;
+  return 0.56 + (0.44 * (t - startup - active)) / Math.max(1, total - startup - active);
 }
 
 /** `stride` counts distance walked, so that feet match the ground. */
@@ -67,7 +67,7 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
         (f.moveCls === 'lance' || f.moveCls === 'bow') &&
         (id === 'light1' || id === 'light2' || id === 'light3' || id === 'heavy')
       )
-        id = f.moveCls === 'bow' ? 'cast' : 'stab';
+        id = f.moveCls === 'bow' ? 'shoot' : 'stab';
       const t =
         f.move === 'slam'
           ? Math.min(1, f.moveT / (m.startup * 2))
@@ -79,7 +79,7 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
       return loop(SKILL_ANIM[id], swingTime(f.t, SKILLS[id].cast, 6, SKILLS[id].total));
     }
     case 'dash':
-      return loop('dash', 0);
+      return loop('dash', Math.min(1, f.t / 10));
     case 'stun':
       return loop('hurt', time * 4);
     case 'dizzy':
@@ -95,7 +95,7 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
         return f.downHeld > 0 ? loop('crouch', 0) : loop('idle', time * 0.8);
       }
       if (f.wall !== 0 && f.vy > 0 && f.vy < 1.8) return loop('wall', 0);
-      if (f.vy < 0) return loop('jump', 0);
+      if (f.vy < 0) return loop('jump', Math.max(0, Math.min(1, 1 + f.vy / 6)));
       return f.glide > 0 && f.vy < 2 ? loop('glide', time * 2) : loop('fall', time * 3);
   }
 }

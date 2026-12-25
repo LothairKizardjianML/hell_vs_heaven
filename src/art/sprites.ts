@@ -6,19 +6,21 @@ import {
   drawMound,
   type BeastAnim,
 } from './beasts';
-import { heroLook } from './looks';
+import { drawFigure } from './figure';
+import { heroKit, type Body } from './heroes';
 import { sprite, type Sprite } from './pixels';
-import { ANIMS, ANIM_FRAMES, PLANTED, type AnimId } from './poses';
+import { ANIMS, ANIM_FRAMES, PLANTED, type Actor, type AnimId } from './poses';
 import { drawRig, type Look } from './rig';
 import type { Faction } from '../content/factions';
 import type { Weapon } from '../content/weapons';
 
-const rigs = new WeakMap<Look, Map<string, Sprite>>();
-const heroes = new Map<string, Look>();
+const rigs = new WeakMap<Look | Body, Map<string, Sprite>>();
+const heroes = new Map<string, Body>();
+const PLAIN: Actor = { stance: {}, trail: () => null };
 const beasts = new Map<string, Sprite>();
 
 /** One frame of a two-legged character, drawn on first use. `t` runs 0 to 1. */
-export function rigFrame(look: Look, anim: AnimId, t: number, loops = false): Sprite {
+export function rigFrame(look: Look | Body, anim: AnimId, t: number, loops = false): Sprite {
   const n = ANIM_FRAMES[anim];
   const i = loops
     ? ((Math.floor(t * n) % n) + n) % n
@@ -29,16 +31,23 @@ export function rigFrame(look: Look, anim: AnimId, t: number, loops = false): Sp
   let s = frames.get(key);
   if (!s) {
     const k = loops ? i / n : n === 1 ? 0 : i / (n - 1);
-    s = sprite(drawRig(look, ANIMS[anim](k), PLANTED.has(anim)), look.frame[2], look.frame[3]);
+    s =
+      'thigh' in look
+        ? drawFigure(look, ANIMS[anim](k, look.actor), PLANTED.has(anim)).sprite()
+        : sprite(
+            drawRig(look, ANIMS[anim](k, PLAIN), PLANTED.has(anim)),
+            look.frame[2],
+            look.frame[3],
+          );
     frames.set(key, s);
   }
   return s;
 }
 
-export function heroFor(faction: Faction, alt: boolean, weapon: Weapon): Look {
+export function heroFor(faction: Faction, alt: boolean, weapon: Weapon): Body {
   const key = `${faction}${alt}${weapon.cls}${weapon.rarity}`;
   let look = heroes.get(key);
-  if (!look) heroes.set(key, (look = heroLook(faction, alt, weapon)));
+  if (!look) heroes.set(key, (look = heroKit(faction, alt, weapon)));
   return look;
 }
 
@@ -78,7 +87,7 @@ export const moundSprite = (wide: number): Sprite =>
 let ahead: (() => void)[] = [];
 
 /** Puts a character's animations in line to be drawn before they are needed. */
-export function prepare(look: Look, anims: readonly AnimId[], first = false): void {
+export function prepare(look: Look | Body, anims: readonly AnimId[], first = false): void {
   const jobs = anims.flatMap((id) => {
     const n = ANIM_FRAMES[id];
     const loops = LOOPING.has(id);
@@ -96,7 +105,7 @@ export function drawAhead(ms: number): void {
 }
 
 /** Draws every frame a fighter can need, so that none is made mid-fight. */
-export function preloadHero(look: Look): void {
+export function preloadHero(look: Body): void {
   for (const id of Object.keys(ANIMS) as AnimId[]) {
     const n = ANIM_FRAMES[id];
     const loops = LOOPING.has(id);
