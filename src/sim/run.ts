@@ -29,7 +29,8 @@ import { STREAK, STREAK_NAMES, Streak } from './streak';
 import { T, TILE, TileMap } from './tilemap';
 import { imbue, pickTraits } from './traits';
 import { World } from './world';
-import { ENEMIES, bossName } from '../content/enemies';
+import { bossAfter, bossName, drawLords } from '../content/bosses';
+import { ENEMIES } from '../content/enemies';
 import { RITES_MOST, seasoned } from '../content/rites';
 import { otherFaction, realmOf, type Faction } from '../content/factions';
 import { SKILLS, isFused, topRank, type SkillId } from '../content/skills';
@@ -251,11 +252,6 @@ export function buildRoom(rng: Rng, chunks: number): RoomLayout {
   return layout;
 }
 
-/** The boss met after `met` others: those of the realm that is hunted in, then those of the other. */
-export const bossAfter = (realm: Faction, met: number): [Faction, 0 | 1] => [
-  met % 4 < 2 ? realm : otherFaction(realm),
-  met % 2 ? 1 : 0,
-];
 /** Extra health of bosses in later hunts, so that their trophies have to be earned. */
 const SEASONED = 1.5;
 /** The room of a later hunt that holds two bosses at once, and the share of health each has. */
@@ -509,7 +505,8 @@ export class RunSession {
   private guard(layout: RoomLayout, rng: Rng, depth: number): void {
     const { world, build, realm } = this;
     const at = layout.ground[0];
-    const add = (side: Faction, variant: 0 | 1, x: number): Enemy => {
+    if (!build.lords.length) build.lords = drawLords((of) => rng.shuffle(of));
+    const add = (side: Faction, variant: number, x: number): Enemy => {
       const e = newEnemy(world, 'boss', side, x, at.y, depth, false, variant);
       if (this.later) e.hp = e.maxHp *= SEASONED;
       world.enemies.push(e);
@@ -521,7 +518,7 @@ export class RunSession {
     };
     const short = (e: Enemy): string[] => bossName(e.faction, e.variant).split(', ');
     if (this.later && this.visited === PAIR.room) {
-      const v = build.met++ % 2 ? 1 : 0;
+      const [, v] = bossAfter(realm, build.met++, build.lords);
       const pair = [add(realm, v, at.x), add(otherFaction(realm), v, at.x - 7 * TILE)];
       for (const e of pair) {
         e.hp = e.maxHp *= PAIR.health;
@@ -534,7 +531,7 @@ export class RunSession {
       };
       return;
     }
-    const boss = add(...bossAfter(realm, build.met++), at.x);
+    const boss = add(...bossAfter(realm, build.met++, build.lords), at.x);
     if (this.later) {
       imbue(boss, pickTraits(rng, 'boss', 1, this.ordeals));
       this.ordeals.push(...boss.traits);

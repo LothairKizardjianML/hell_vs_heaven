@@ -12,6 +12,7 @@ import {
   cues,
   has,
   humOf,
+  kindOf,
   matterOf,
   voiceOf,
 } from '../src/audio/cues';
@@ -19,9 +20,11 @@ import { SPELLS, THINGS } from '../src/audio/spells';
 import { SOUNDS } from '../src/audio/sounds';
 import { ELEMENTS } from '../src/audio/sounds/magic';
 import { HALLS } from '../src/audio/synth/halls';
+import { BOSSES } from '../src/content/bosses';
 import { SKILLS } from '../src/content/skills';
 import { MOVES } from '../src/content/weapons';
 import type { GameEvent } from '../src/sim/entities';
+import { LORE } from '../src/sim/bosses';
 import type { World } from '../src/sim/world';
 
 const event = (type: string, more: Partial<GameEvent> = {}): GameEvent =>
@@ -125,9 +128,21 @@ describe('voices', () => {
           expect(voiceOf({ kind, side, variant: 0 }, what)).toBe(`${kind}.${side}.${what}`);
   });
 
+  it('gives each move of each boss a warning in its own voice', () => {
+    for (const side of ['hell', 'heaven'] as const)
+      BOSSES[side].forEach(({ id }, variant) => {
+        for (const move of Object.keys(LORE[id].moves)) {
+          const voice = voiceOf({ kind: 'boss', side, variant }, 'warn', move);
+          expect(voice, move).toMatch(new RegExp(`^boss\\.${side}\\.${variant}\\.warn\\.`));
+          expect(has(voice), move).toBe(true);
+          if (move !== 'answer') expect(voice.endsWith(kindOf(move)), `${id} ${move}`).toBe(true);
+        }
+      });
+  });
+
   it('gives each boss a warning for each kind of attack', () => {
     for (const side of ['hell', 'heaven'] as const)
-      for (const variant of [0, 1])
+      for (const variant of [0, 1, 2, 3, 4])
         for (const what of ['attack', 'hurt', 'death', 'rage', 'wake'] as const)
           expect(voiceOf({ kind: 'boss', side, variant }, what)).toBe(
             `boss.${side}.${variant}.${what}`,

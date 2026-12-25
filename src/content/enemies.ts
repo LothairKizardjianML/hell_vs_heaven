@@ -131,6 +131,7 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
     weight: 0,
     names: { hell: 'Drowned Knight', heaven: 'Crimson Knight' },
   },
+  // Each boss has numbers of its own in `bosses.ts`.
   boss: {
     w: 34,
     h: 54,
@@ -140,15 +141,6 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
     mass: 5,
     from: 99,
     weight: 0,
-    names: { hell: 'Moloch, the Gatekeeper', heaven: 'Justicar, the First Blade' },
+    names: { hell: 'Lord of Hell', heaven: 'Lord of Heaven' },
   },
 };
-
-/** The bosses that take turns with the ones above. */
-const SECOND_BOSS: Record<Faction, string> = {
-  hell: 'Vexa, the Ash Widow',
-  heaven: 'Seraphine, the Last Choir',
-};
-
-export const bossName = (side: Faction, variant: 0 | 1): string =>
-  variant ? SECOND_BOSS[side] : ENEMIES.boss.names[side];

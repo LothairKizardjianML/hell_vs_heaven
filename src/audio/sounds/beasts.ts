@@ -907,7 +907,7 @@ const BOSSES: Record<string, Boss> = {
   },
   // Vexa, the Ash Widow: a whisper in too many mouths.
   'hell.1': {
-    moves: ['blink', 'cast', 'rush'],
+    moves: ['blink', 'cast'],
     who: { size: 1.05, rough: 0.55, breath: 0.95 },
     pitch: 128,
     mouth: 'ieae',
@@ -922,7 +922,7 @@ const BOSSES: Record<string, Boss> = {
   },
   // Justicar, the First Blade: a statue's breath, and a very long sword.
   'heaven.0': {
-    moves: ['rush', 'cast', 'smash', 'call'],
+    moves: ['rush', 'cast', 'smash', 'blink'],
     who: { size: 1.7, rough: 0.3, breath: 0.45 },
     pitch: 82,
     mouth: 'oaoa',
@@ -936,7 +936,7 @@ const BOSSES: Record<string, Boss> = {
   },
   // Seraphine, the Last Choir: one singer who is many.
   'heaven.1': {
-    moves: ['blink', 'cast', 'rush'],
+    moves: ['cast', 'call'],
     who: { size: 0.86, rough: 0.05, breath: 0.4 },
     pitch: 294,
     mouth: 'uoaa',
@@ -954,6 +954,105 @@ const BOSSES: Record<string, Boss> = {
         ],
       ),
     blow: (rng) => ring(rng, church(587, 2), 1.4, { ms: 0.2, beat: 0.002 }),
+  },
+  // Cerberus, the Threefold Hunger: three hounds who never quite growl together.
+  'hell.2': {
+    moves: ['rush', 'cast', 'call', 'smash'],
+    who: { size: 1.7, rough: 1, breath: 0.45 },
+    pitch: 74,
+    mouth: 'uroa',
+    below: 0.6,
+    body: (rng, sec, level) =>
+      stack(
+        [speak(rng, HOUND, sec, 'oruo', () => 97, level, 0.4), 0.03, 0.7],
+        [speak(rng, HOUND, sec, 'raoa', () => 118, level, 0.3), 0.07, 0.55],
+        [pant(rng, sec, level, 'aea', 1.5, 0.9), 0, 0.6],
+      ),
+    blow: (rng) =>
+      stack(
+        [ring(rng, TEETH, 0.4, { ms: 0.3, beat: 0.004 }), 0, 0.6],
+        [ring(rng, TEETH, 0.4, { ms: 0.3, beat: 0.004 }), 0.05, 0.4],
+      ),
+  },
+  // Malgrith, the Perched Stone: a cathedral block that learned to breathe.
+  'hell.3': {
+    moves: ['blink', 'smash', 'cast', 'rush'],
+    who: { size: 1.5, rough: 0.7, breath: 0.7 },
+    pitch: 66,
+    mouth: 'ouao',
+    below: 0.5,
+    body: (rng, sec, level) =>
+      stack(
+        [scrape(rng, STATUE, sec, glide(0, 40, sec, 120), level), 0, 0.9],
+        [cloth(rng, sec, level, 1.8, 900), 0, 0.5],
+      ),
+    blow: (rng) => splinter(rng, 0.7, glide(0, 160, 0.7, 12), fall(0.7), 380),
+  },
+  // Vharok, the Buried Flame: too large a chest, and a fire that never went out in it.
+  'hell.4': {
+    moves: ['cast', 'smash', 'rush', 'blink'],
+    who: { size: 3.1, rough: 0.9, breath: 0.6 },
+    pitch: 39,
+    mouth: 'uaoa',
+    below: 0.9,
+    body: (rng, sec, level) =>
+      stack(
+        [blaze(rng, sec, level, 2.4, 26), 0, 1],
+        [pant(rng, sec, level, 'uou', 3, 0.9), 0, 0.8],
+        [chatter(rng, sec, () => 14, level), 0, 0.25],
+      ),
+    blow: (rng) => stack([blaze(rng, 1.1, fall(1.1), 2.6, 18), 0, 0.9], [thump(90, 30, 0.5), 0, 1]),
+  },
+  // Galgaliel, the Thousand Eyes: bronze rims that turn in each other, and no mouth at all.
+  'heaven.2': {
+    moves: ['cast', 'rush', 'call'],
+    who: { size: 1.2, rough: 0.02, breath: 0.15 },
+    pitch: 147,
+    mouth: 'uuoo',
+    below: 0.6,
+    body: (rng, sec, level) =>
+      stack(
+        [scrape(rng, WHEEL, sec, glide(0, 90, sec, 260), level), 0, 0.9],
+        [chant(rng, sec, [147, 156, 220], 'uou', level, 0.9), 0, 0.6],
+      ),
+    blow: (rng) => ring(rng, WHEEL, 1.4, { ms: 0.2, beat: 0.003 }),
+  },
+  // Agnath, the Seven-Horned: a bull's lungs under a choirboy's bell.
+  'heaven.3': {
+    moves: ['rush', 'smash', 'cast', 'blink'],
+    who: { size: 2, rough: 0.45, breath: 0.7 },
+    pitch: 98,
+    mouth: 'eaou',
+    below: 0.7,
+    body: (rng, sec, level) =>
+      stack(
+        [pant(rng, sec, level, 'uoa', 2, 1), 0, 0.9],
+        [
+          ring(rng, bowl(392, 2, 6), sec, {
+            by: shape(noise(rng, sec, 'pink'), level),
+            beat: 0.004,
+          }),
+          0,
+          0.4,
+        ],
+      ),
+    blow: (rng) =>
+      stack([thump(130, 44, 0.24), 0, 1], [ring(rng, bowl(392, 2, 6), 1, { ms: 0.4 }), 0, 0.3]),
+  },
+  // Raguel, the Sealed Helm: an empty suit of armour that the wind has taught to speak.
+  'heaven.4': {
+    moves: ['rush', 'cast', 'smash'],
+    who: { size: 1.35, rough: 0.12, breath: 1 },
+    pitch: 110,
+    mouth: 'aoae',
+    below: 0.7,
+    body: (rng, sec, level) =>
+      stack(
+        [links(rng, sec, () => 22, level, 1.1), 0, 0.5],
+        [scrape(rng, ARMOUR, sec, () => 70, level), 0, 0.5],
+        [cloth(rng, sec, level, 2, 4200), 0, 0.4],
+      ),
+    blow: (rng) => ring(rng, held(SWORD, 1.7), 1.1, { ms: 0.12, beat: 0.002 }),
   },
 };
 

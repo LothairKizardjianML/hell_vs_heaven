@@ -146,8 +146,7 @@ export function contact(x: Wave): Contact {
   const top = Math.max(...e);
   const first = e.findIndex((v) => v > top * 0.12);
   const last = (k: number): number => e.length - [...e].reverse().findIndex((v) => v > top * k);
-  const band = (lo: number, hi: number): Wave =>
-    steep(steep(x.slice(), 'high', lo), 'low', hi);
+  const band = (lo: number, hi: number): Wave => steep(steep(x.slice(), 'high', lo), 'low', hi);
   const rises = [
     [120, 300],
     [300, 900],

@@ -1,7 +1,8 @@
 import { LINE, measure, paragraph, text, wrap } from '../art/font';
 import { mix } from '../art/pixels';
 import { heroFor } from '../art/sprites';
-import { ENEMIES, bossName } from '../content/enemies';
+import { bossName } from '../content/bosses';
+import { ENEMIES } from '../content/enemies';
 import { DECREES, type Decree } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
 import { TRAITS } from '../content/traits';

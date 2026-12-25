@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { bossOf } from '../src/content/bosses';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../src/content/rooms';
 import { newBuild } from '../src/sim/build';
 import { Contact, applyHit } from '../src/sim/combat';
 import { newEnemy } from '../src/sim/enemies';
 import { newFighter } from '../src/sim/fighter';
-import { bossAfter, buildRoom, RivalRun, RunSession } from '../src/sim/run';
+import { buildRoom, RivalRun, RunSession } from '../src/sim/run';
 import { T, TILE, TileMap } from '../src/sim/tilemap';
 import { World } from '../src/sim/world';
 import { B } from '../src/core/buttons';
@@ -109,23 +110,21 @@ describe('bosses', () => {
     return s;
   };
 
-  it('come from both sides before one comes back', () => {
-    const met = [0, 1, 2, 3, 4].map((n) => bossAfter('hell', n));
-    expect(met).toEqual([
-      ['hell', 0],
-      ['hell', 1],
-      ['heaven', 0],
-      ['heaven', 1],
-      ['hell', 0],
-    ]);
+  it('are other ones in the next room, and in the order of the match', () => {
+    const s = reach(new RunSession('hell', 5), 5);
+    const names = [s.news?.title];
+    for (const room of [10, 15]) names.push(reach(s, room).news?.title);
+    expect(new Set(names).size).toBe(3);
+    expect(s.build.lords).toHaveLength(5);
   });
 
   it('have a trait from the second round on, never the same one twice in a hunt', () => {
     const first = reach(new RunSession('hell', 5), 5);
     expect(first.world.enemies).toHaveLength(1);
     expect(first.world.enemies[0].traits).toEqual([]);
-    // Hell hunts in Heaven's land, so Heaven's lord comes first.
-    expect(first.news?.title).toBe('Justicar');
+    // Hell hunts in Heaven's land, so Heaven's lords come first.
+    expect(first.world.enemies[0].faction).toBe('heaven');
+    expect(first.news?.title).toBe(bossOf(first.world.enemies[0]).name);
     for (let seed = 1; seed <= 20; seed++) {
       const s = reach(new RunSession('hell', seed, 0, newBuild('hell')), 5);
       const [a] = s.world.enemies[0].traits;
@@ -142,7 +141,7 @@ describe('bosses', () => {
     const [a, b] = s.world.enemies;
     expect(s.world.enemies.map((e) => e.kind)).toEqual(['boss', 'boss']);
     expect(new Set([a.faction, b.faction]).size).toBe(2);
-    expect(s.news?.title).toBe('Moloch and Justicar');
+    expect(s.news?.title).toBe(`${bossOf(a).name} and ${bossOf(b).name}`);
     const { trophies } = s.build;
     s.world.emit('bosskill', a.x, a.y, {});
     a.dead = true;
@@ -183,7 +182,7 @@ describe('bosses', () => {
       for (let x = 0; x < 40; x++) for (let y = 10; y < 12; y++) map.set(x, y, T.Solid);
       const w = new World('run', map, new Rng(seed));
       const f = newFighter(w, 0, newBuild('hell'), 60 + seed * 17, 160);
-      const e = newEnemy(w, 'boss', 'heaven', 320, 160, 10, false, 1);
+      const e = newEnemy(w, 'boss', 'hell', 320, 160, 10, false, 1);
       e.state = 'strike';
       e.pattern = 'rain';
       w.fighters.push(f);

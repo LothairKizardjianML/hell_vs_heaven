@@ -349,7 +349,8 @@ export class World {
         // Shockwaves hug the floor and stop at walls and edges.
         const floor = this.map.floorBelow(s.x, s.y - 8, 2);
         if (floor === null || this.map.solidAt(s.x, s.y - 6)) s.dead = true;
-      } else if (!s.ghost && this.map.solidAt(s.x, s.y)) {
+      } else if (s.bounces) rebound(this.map, s);
+      else if (!s.ghost && this.map.solidAt(s.x, s.y)) {
         s.x -= s.vx;
         s.y -= s.vy;
         s.dead = true;
@@ -535,4 +536,16 @@ export function findLedges(map: TileMap): Ledge[] {
       }
     }
   return out;
+}
+
+/** Turns a shot back at the wall it is about to enter. */
+function rebound(map: TileMap, s: Shot): void {
+  if (map.solidAt(s.x + Math.sign(s.vx) * s.r, s.y)) {
+    s.x -= s.vx;
+    s.vx = -s.vx;
+  }
+  if (map.solidAt(s.x, s.y + Math.sign(s.vy) * s.r)) {
+    s.y -= s.vy;
+    s.vy = -s.vy;
+  }
 }

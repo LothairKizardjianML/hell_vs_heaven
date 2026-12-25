@@ -78,6 +78,8 @@ export interface Build {
   trophies: number;
   /** Bosses met over the whole match, which decides who comes next. */
   met: number;
+  /** The order in which the lords of a side come, drawn when the first one is met. */
+  lords: number[];
 }
 
 export const newBuild = (faction: Faction): Build => ({
@@ -92,6 +94,7 @@ export const newBuild = (faction: Faction): Build => ({
   spill: null,
   trophies: 0,
   met: 0,
+  lords: [],
 });
 
 /** What a character is worth in numbers. All of it comes from what they wear. */
