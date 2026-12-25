@@ -8,19 +8,17 @@ import {
 } from './beasts';
 import { drawFigure } from './figure';
 import { heroKit, type Body } from './heroes';
-import { sprite, type Sprite } from './pixels';
-import { ANIMS, ANIM_FRAMES, PLANTED, type Actor, type AnimId } from './poses';
-import { drawRig, type Look } from './rig';
+import type { Sprite } from './pixels';
+import { ANIMS, ANIM_FRAMES, PLANTED, type AnimId } from './poses';
 import type { Faction } from '../content/factions';
 import type { Weapon } from '../content/weapons';
 
-const rigs = new WeakMap<Look | Body, Map<string, Sprite>>();
+const rigs = new WeakMap<Body, Map<string, Sprite>>();
 const heroes = new Map<string, Body>();
-const PLAIN: Actor = { stance: {}, trail: () => null };
 const beasts = new Map<string, Sprite>();
 
 /** One frame of a two-legged character, drawn on first use. `t` runs 0 to 1. */
-export function rigFrame(look: Look | Body, anim: AnimId, t: number, loops = false): Sprite {
+export function rigFrame(look: Body, anim: AnimId, t: number, loops = false): Sprite {
   const n = ANIM_FRAMES[anim];
   const i = loops
     ? ((Math.floor(t * n) % n) + n) % n
@@ -31,14 +29,7 @@ export function rigFrame(look: Look | Body, anim: AnimId, t: number, loops = fal
   let s = frames.get(key);
   if (!s) {
     const k = loops ? i / n : n === 1 ? 0 : i / (n - 1);
-    s =
-      'thigh' in look
-        ? drawFigure(look, ANIMS[anim](k, look.actor), PLANTED.has(anim)).sprite()
-        : sprite(
-            drawRig(look, ANIMS[anim](k, PLAIN), PLANTED.has(anim)),
-            look.frame[2],
-            look.frame[3],
-          );
+    s = drawFigure(look, ANIMS[anim](k, look.actor), PLANTED.has(anim)).sprite();
     frames.set(key, s);
   }
   return s;
@@ -61,33 +52,32 @@ const frame = (t: number, n: number): number => ((Math.floor(t * n) % n) + n) % 
 
 export function chargerFrame(f: Faction, anim: BeastAnim, t: number): Sprite {
   const i = frame(t, 8);
-  return beast(`c${f}${anim}${i}`, () => sprite(drawCharger(f, anim, i / 8), 32, 39));
+  return beast(`c${f}${anim}${i}`, () => drawCharger(f, anim, i / 8));
 }
 
 export function flyerFrame(f: Faction, anim: BeastAnim, t: number): Sprite {
   const i = frame(t, 8);
-  return beast(`f${f}${anim}${i}`, () => sprite(drawFlyer(f, anim, i / 8), 32, 36));
+  return beast(`f${f}${anim}${i}`, () => drawFlyer(f, anim, i / 8));
 }
 
 export function hopperFrame(f: Faction, squash: number, t: number): Sprite {
   const q = Math.round(squash * 3);
   const i = frame(t, 6);
-  return beast(`h${f}${q}${i}`, () => sprite(drawHopper(f, q / 3, i / 6), 24, 35));
+  return beast(`h${f}${q}${i}`, () => drawHopper(f, q / 3, i / 6));
 }
 
 export function diggerFrame(anim: BeastAnim, t: number): Sprite {
   const i = frame(t, 8);
-  return beast(`d${anim}${i}`, () => sprite(drawDigger(anim, i / 8), 32, 66));
+  return beast(`d${anim}${i}`, () => drawDigger(anim, i / 8));
 }
 
-export const moundSprite = (wide: number): Sprite =>
-  beast(`m${wide}`, () => sprite(drawMound(wide), 24, 14));
+export const moundSprite = (wide: number): Sprite => beast(`m${wide}`, () => drawMound(wide));
 
 /** Frames to draw ahead of time, a few at each step. */
 let ahead: (() => void)[] = [];
 
 /** Puts a character's animations in line to be drawn before they are needed. */
-export function prepare(look: Look | Body, anims: readonly AnimId[], first = false): void {
+export function prepare(look: Body, anims: readonly AnimId[], first = false): void {
   const jobs = anims.flatMap((id) => {
     const n = ANIM_FRAMES[id];
     const loops = LOOPING.has(id);

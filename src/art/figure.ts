@@ -16,6 +16,8 @@ export interface Joints {
   foot: readonly [Pt, Pt];
   /** Angles of the far arm, which may have been led to the weapon. */
   far: readonly [number, number];
+  /** Angle of the weapon, which the ground may have stopped. */
+  wp: number;
 }
 
 /**
@@ -54,6 +56,8 @@ export interface Kit {
   pair?: boolean;
   /** Where the far hand holds it, along the weapon. */
   grip?: number;
+  /** Length and half width of a weapon so big that the ground stops it. */
+  reach?: readonly [number, number];
   front?(s: Slab, j: Joints, p: Pose): void;
 }
 
@@ -109,10 +113,17 @@ export function joints(k: Kit, p: Pose, planted: boolean): Joints {
   ];
   const elbow: [Pt, Pt] = [along(shoulder[0], au, p.af), along(shoulder[1], au, p.ab)];
   const hand: [Pt, Pt] = [along(elbow[0], al, p.af + p.ef), along(elbow[1], al, p.ab + p.eb)];
+  let wp = p.wp;
+  if (planted && k.reach) {
+    const [len, half] = k.reach;
+    const most = Math.asin(Math.max(-1, Math.min(1, (-hand[0][1] - half) / len))) / RAD;
+    const down = (((-wp % 360) + 540) % 360) - 180;
+    if (down > most && down < 180 - most) wp = down <= 90 ? -most : most - 180;
+  }
   let far: readonly [number, number] = [p.ab, p.eb];
   if (k.grip !== undefined && p.two > 0.05) {
     // The far hand goes where the weapon is.
-    const at = along(hand[0], k.grip * p.two, p.wp + 90);
+    const at = along(hand[0], k.grip * p.two, wp + 90);
     const held = reachFor(shoulder[1], at, au, al);
     const q = Math.min(1, p.two * 2.5);
     far = [p.ab + (held[0] - p.ab) * q, p.eb + (held[1] - p.eb) * q];
@@ -120,7 +131,7 @@ export function joints(k: Kit, p: Pose, planted: boolean): Joints {
     hand[1] = along(elbow[1], al, far[0] + far[1]);
   }
   const neck: Pt = [chest[0] + sin * 1.6 + 0.5, chest[1] - cos * 1.6];
-  return { hip, chest, neck, shoulder, elbow, hand, far, ...lower };
+  return { hip, chest, neck, shoulder, elbow, hand, far, wp, ...lower };
 }
 
 /** Draws one pose of a figure. */
@@ -133,7 +144,7 @@ export function drawFigure(k: Kit, p: Pose, planted: boolean): Slab {
     const far = i === 1;
     on(j.knee[i], bend - up, () => k.shin(s, far));
     // A foot on the ground lies flat. In the air it follows the shin.
-    const low = planted && j.foot[i][1] > -2.6;
+    const low = planted && j.foot[i][1] > -3.4 * Math.max(1, (k.leg[0] + k.leg[1]) / 14);
     const pitch = low ? 0 : Math.max(-20, Math.min(70, (bend - up) * 0.7 + 12));
     on(j.foot[i], pitch, () => k.foot(s, far));
     on(j.hipOf[i], -up, () => k.thigh(s, far));
@@ -144,7 +155,7 @@ export function drawFigure(k: Kit, p: Pose, planted: boolean): Slab {
     on(j.shoulder[i], -up, () => k.upperArm(s, far));
     on(j.elbow[i], -(up + bend), () => k.foreArm(s, far));
     if (k.weapon && (i === 0 || k.pair))
-      on(j.hand[i], -(i ? p.wp - 14 : p.wp), () => k.weapon!(s, far));
+      on(j.hand[i], -(i ? j.wp - 14 : j.wp), () => k.weapon!(s, far));
     on(j.hand[i], -(up + bend), () => k.hand(s, far));
     if (k.shoulder) on(j.shoulder[i], p.lean * 0.7 - up * 0.22, () => k.shoulder!(s, far));
   };

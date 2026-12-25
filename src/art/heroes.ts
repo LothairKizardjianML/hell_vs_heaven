@@ -1,5 +1,5 @@
 import type { Slab, Tones } from './carve';
-import { drape, edges, folds } from './cloth';
+import { drape, edges, folds, skirt } from './cloth';
 import type { Joints, Kit } from './figure';
 import type { Actor, Pose, Stance } from './poses';
 import { T } from './tones';
@@ -103,35 +103,7 @@ function greaves(d: Dress, spiked: boolean): Pick<Kit, 'thigh' | 'shin' | 'foot'
 }
 
 /** The mail and plates between belt and knee, which follow the legs. */
-function fauld(s: Slab, j: Joints, d: Dress, long: number): void {
-  const [hx, hy] = j.hip;
-  const back = Math.min(j.knee[0][0], j.knee[1][0], hx - 1.6) - 0.9;
-  const front = Math.max(j.knee[0][0], j.knee[1][0], hx + 1.4) + 0.8;
-  const y = hy + long;
-  drape(
-    s,
-    {
-      left: [
-        [hx - 2.7, hy - 1.6],
-        [hx - 3.2 + (back - hx + 3) * 0.3, hy + long * 0.4],
-        [back * 0.75 + (hx - 2.8) * 0.25, y],
-      ],
-      right: [
-        [hx + 2.7, hy - 1.6],
-        [hx + 3.2 + (front - hx - 3) * 0.3, hy + long * 0.4],
-        [front * 0.75 + (hx + 2.8) * 0.25, y],
-      ],
-    },
-    d.under,
-    folds(
-      [0, 0.2, 1, 0.92],
-      [0.2, 0.42, 2, 1],
-      [0.42, 0.62, 3, 0.94],
-      [0.62, 0.82, 2, 1.0],
-      [0.82, 1, 3, 0.9],
-    ),
-  );
-}
+const fauld = (s: Slab, j: Joints, d: Dress, long: number): void => skirt(s, j, d.under, long);
 
 /** A length of cloth that hangs from the belt in front. */
 function tabard(s: Slab, j: Joints, p: Pose, c: Tones, hem: number, x: number): void {
@@ -475,7 +447,7 @@ function heavenKnight(d: Dress): Omit<Kit, 'weapon' | 'grip' | 'pair'> {
 }
 
 /** The string follows the far hand, with an arrow on it while it is drawn. */
-function bowString(s: Slab, j: Joints, p: Pose, rarity: number): void {
+export function bowString(s: Slab, j: Joints, p: Pose, rarity: number): void {
   const at = (x: number, y: number): readonly [number, number] => {
     const r = (-p.wp * Math.PI) / 180;
     return [

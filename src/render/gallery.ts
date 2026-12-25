@@ -1,4 +1,4 @@
-import { FOE_LOOKS } from '../art/looks';
+import { FOES } from '../art/foes';
 import { paste, type Sprite } from '../art/pixels';
 import { ANIMS, type AnimId } from '../art/poses';
 import {
@@ -54,7 +54,7 @@ export function showGallery(canvas: HTMLCanvasElement): void {
     });
     y += 150;
     for (const f of ['hell', 'heaven'] as const) {
-      const L = FOE_LOOKS;
+      const L = FOES;
       let x = 70;
       for (const [k, w] of [
         ['grunt', 110],
@@ -75,7 +75,7 @@ export function showGallery(canvas: HTMLCanvasElement): void {
     }
     y += 160;
     (['hell', 'heaven'] as const).forEach((f, i) => {
-      const L = FOE_LOOKS.boss[f];
+      const L = FOES.boss[f];
       put(rigFrame(L, 'idle', t, true), 200 + i * 780, y);
       put(rigFrame(L, 'heavy', t), 570 + i * 780, y);
     });
@@ -84,7 +84,7 @@ export function showGallery(canvas: HTMLCanvasElement): void {
       put(diggerFrame(a, t), 110 + i * 170, y),
     );
     (['idle', 'run', 'raise', 'cast', 'hurt'] as const).forEach((a, i) =>
-      put(rigFrame(FOE_LOOKS.mourner.heaven, a, t, LOOPING.has(a)), 830 + i * 145, y),
+      put(rigFrame(FOES.mourner.heaven, a, t, LOOPING.has(a)), 830 + i * 145, y),
     );
     if (freeze === null) requestAnimationFrame(paint);
   };

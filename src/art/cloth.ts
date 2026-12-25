@@ -81,3 +81,85 @@ export function drape(s: Slab, e: { left: Pt[]; right: Pt[] }, t: Tones, list: r
     s.fill(pts, t[Math.max(0, Math.min(5, f.tone + s.lift))]);
   }
 }
+
+/** The joints a skirt has to know. */
+interface Legs {
+  hip: Pt;
+  knee: readonly [Pt, Pt];
+  foot: readonly [Pt, Pt];
+}
+const MAIL = folds(
+  [0, 0.2, 1, 0.92],
+  [0.2, 0.42, 2, 1],
+  [0.42, 0.62, 3, 0.94],
+  [0.62, 0.82, 2, 1],
+  [0.82, 1, 3, 0.9],
+);
+
+/** Cloth or mail around the hips, down to somewhere above the knee, spread by the legs. */
+export function skirt(
+  s: Slab,
+  j: Legs,
+  t: Tones,
+  long: number,
+  list: readonly Fold[] = MAIL,
+  wide = 2.7,
+): void {
+  const [hx, hy] = j.hip;
+  const back = Math.min(j.knee[0][0], j.knee[1][0], hx - wide * 0.6) - wide * 0.34;
+  const front = Math.max(j.knee[0][0], j.knee[1][0], hx + wide * 0.5) + wide * 0.3;
+  const y = hy + long;
+  drape(
+    s,
+    {
+      left: [
+        [hx - wide, hy - 1.6],
+        [hx - wide * 1.18 + (back - hx + wide) * 0.3, hy + long * 0.4],
+        [back * 0.75 + (hx - wide) * 0.25, y],
+      ],
+      right: [
+        [hx + wide, hy - 1.6],
+        [hx + wide * 1.18 + (front - hx - wide) * 0.3, hy + long * 0.4],
+        [front * 0.75 + (hx + wide) * 0.25, y],
+      ],
+    },
+    t,
+    list,
+  );
+}
+
+/** A robe from the chest down to the feet. It hides the legs, trails behind and sways. */
+export function robe(
+  s: Slab,
+  j: Legs & { chest: Pt },
+  t: Tones,
+  wide: readonly [number, number],
+  sway: number,
+  list: readonly Fold[],
+): void {
+  const [cx, cy] = j.chest;
+  const [hx, hy] = j.hip;
+  const ground = Math.max(j.foot[0][1], j.foot[1][1]) + 1.4;
+  const back = Math.min(j.foot[0][0], j.foot[1][0], hx - wide[1] * 0.4) - wide[1] * 0.3 - sway;
+  const front =
+    Math.max(j.foot[0][0], j.foot[1][0], hx + wide[1] * 0.3) + wide[1] * 0.22 - sway * 0.4;
+  drape(
+    s,
+    {
+      left: [
+        [cx - wide[0], cy],
+        [hx - wide[0] * 1.1, hy],
+        [(hx - wide[0]) * 0.4 + back * 0.6, (hy + ground) / 2],
+        [back, ground],
+      ],
+      right: [
+        [cx + wide[0], cy],
+        [hx + wide[0] * 1.05, hy],
+        [(hx + wide[0]) * 0.4 + front * 0.6, (hy + ground) / 2],
+        [front, ground],
+      ],
+    },
+    t,
+    list,
+  );
+}

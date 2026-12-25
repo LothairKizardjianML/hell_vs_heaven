@@ -1,4 +1,4 @@
-import { FOE_LOOKS } from '../art/looks';
+import { FOES } from '../art/foes';
 import type { Sprite } from '../art/pixels';
 import type { AnimId } from '../art/poses';
 import {
@@ -119,15 +119,15 @@ const invaderArm = (f: Faction): Weapon => ({ ...starter(f), rarity: 2 });
 /** Gets the foes of one side ready while the first room is still calm. The boss comes later on. */
 export function prepareFoes(faction: Faction): void {
   const common = ['run', 'idle', 'hurt'] as const;
-  prepare(FOE_LOOKS.grunt[faction], [...common, 'light3']);
-  prepare(FOE_LOOKS.caster[faction], [...common, 'cast']);
-  prepare(FOE_LOOKS.brute[faction], [...common, 'heavy']);
-  if (faction === 'heaven') prepare(FOE_LOOKS.mourner.heaven, [...common, 'raise', 'cast']);
+  prepare(FOES.grunt[faction], [...common, 'light3']);
+  prepare(FOES.caster[faction], [...common, faction === 'heaven' ? 'shoot' : 'cast']);
+  prepare(FOES.brute[faction], [...common, 'heavy']);
+  if (faction === 'heaven') prepare(FOES.mourner.heaven, [...common, 'raise', 'cast']);
   // The other side's bosses come as well, after those of this one.
   const boss = [...new Set(Object.values(BOSS_ANIM))];
   for (const side of [faction, otherFaction(faction)]) {
-    prepare(FOE_LOOKS.boss[side], [...common, ...boss]);
-    prepare(FOE_LOOKS.boss2[side], [...common, ...boss]);
+    prepare(FOES.boss[side], [...common, ...boss]);
+    prepare(FOES.boss2[side], [...common, ...boss]);
   }
   prepare(heroFor(otherFaction(faction), true, invaderArm(otherFaction(faction))), [
     ...common,
@@ -138,6 +138,37 @@ export function prepareFoes(faction: Faction): void {
     'jump',
     'fall',
   ]);
+}
+
+/** When an invader's second cut comes, as in the simulation. */
+const SECOND_CUT = 20;
+
+/** How many steps a foe takes over each part of a blow: raise it, hurt with it, follow through, stand up. */
+const PACE: Record<string, readonly [number, number, number, number]> = {
+  grunt: [21, 9, 14, 26],
+  caster: [34, 0, 0, 22],
+  brute: [36, 7, 16, 40],
+  mourner: [PRAYER.smite, 0, 0, 30],
+  boss: [30, 8, 26, 34],
+};
+
+/** The same swing for a foe: it is raised early and held there, so that it can be read. */
+function foeTime(
+  state: Enemy['state'],
+  t: number,
+  pace: readonly [number, number, number, number],
+) {
+  const [wind, active, strike, stand] = pace;
+  if (state === 'windup') {
+    const k = Math.min(1, t / (wind * 0.62));
+    return 0.35 * k * (2 - k);
+  }
+  if (state === 'strike')
+    return t < active
+      ? 0.4 + (0.16 * t) / active
+      : Math.min(0.72, 0.56 + (0.16 * (t - active)) / Math.max(1, strike - active));
+  const from = strike ? 0.72 : 0.4;
+  return Math.min(1, from + ((1 - from) * t) / stand);
 }
 
 export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
@@ -171,15 +202,22 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
       const look = heroFor(e.faction, true, invaderArm(e.faction));
       const thrust = e.pattern === 'thrust';
       const swing: AnimId = thrust ? 'stab' : e.pattern === 'crush' ? 'heavy' : 'light1';
-      if (e.state === 'windup')
-        return rigFrame(look, swing, Math.min(0.34, (0.5 * e.t) / INVADER_WINDUP[e.pattern]));
-      if (e.state === 'strike') {
-        const second = e.pattern === 'combo' && e.t > 13;
-        const t = second ? e.t - 13 : e.t;
-        const at = thrust ? 0.48 + t * 0.012 : second ? 0.2 + t * 0.03 : 0.42 + t * 0.025;
-        return rigFrame(look, second ? 'light2' : swing, Math.min(0.8, at));
+      const pace = [
+        INVADER_WINDUP[e.pattern],
+        thrust ? 12 : 6,
+        thrust ? 18 : 16,
+        e.pattern === 'crush' ? 42 : 30,
+      ] as const;
+      if (e.state === 'strike' && e.pattern === 'combo') {
+        // Two cuts: the second is raised out of the end of the first.
+        const second = e.t > SECOND_CUT - 5;
+        const k = e.t < SECOND_CUT ? 0.36 : foeTime('strike', e.t - SECOND_CUT, pace);
+        return rigFrame(look, second ? 'light2' : swing, second ? k : foeTime('strike', e.t, pace));
       }
-      if (e.state === 'recover') return rigFrame(look, swing, Math.min(1, 0.7 + e.t * 0.012));
+      if (e.state === 'recover' && e.pattern === 'combo')
+        return rigFrame(look, 'light2', foeTime(e.state, e.t, pace));
+      if (e.state === 'windup' || e.state === 'strike' || e.state === 'recover')
+        return rigFrame(look, swing, foeTime(e.state, e.t, pace));
       if (e.state === 'guard') return rigFrame(look, 'light1', 0.12);
       if (e.state === 'stun') return rigFrame(look, 'hurt', time * 4, true);
       if (!e.grounded) return rigFrame(look, e.vy < 0 ? 'jump' : 'fall', 0, e.vy >= 0);
@@ -188,12 +226,15 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
         : rigFrame(look, 'idle', time * 0.8, true);
     }
     default: {
-      const look = FOE_LOOKS[e.kind === 'boss' && e.variant ? 'boss2' : e.kind][e.faction];
+      const look = FOES[e.kind === 'boss' && e.variant ? 'boss2' : e.kind][e.faction];
+      const bow = e.kind === 'caster' && e.faction === 'heaven';
       const swing: AnimId =
         e.kind === 'boss'
           ? (BOSS_ANIM[e.pattern] ?? 'heavy')
           : e.kind === 'caster'
-            ? 'cast'
+            ? bow
+              ? 'shoot'
+              : 'cast'
             : e.kind === 'mourner'
               ? e.pattern === 'raise'
                 ? 'raise'
@@ -201,17 +242,12 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
               : e.kind === 'brute'
                 ? 'heavy'
                 : 'light3';
-      const wind = {
-        grunt: 21,
-        caster: 34,
-        brute: 36,
-        mourner: e.pattern === 'raise' ? PRAYER.raise * 0.5 : PRAYER.smite,
-        boss: 30,
-      }[e.kind];
-      if (e.state === 'windup')
-        return rigFrame(look, swing, Math.min(0.34, (0.34 * e.t) / (wind * 0.6)));
-      if (e.state === 'strike') return rigFrame(look, swing, Math.min(0.75, 0.42 + e.t * 0.025));
-      if (e.state === 'recover') return rigFrame(look, swing, Math.min(1, 0.7 + e.t * 0.01));
+      const pace =
+        e.kind === 'mourner' && e.pattern === 'raise'
+          ? ([PRAYER.raise * 0.6, 0, 0, 30] as const)
+          : PACE[e.kind];
+      if (e.state === 'windup' || e.state === 'strike' || e.state === 'recover')
+        return rigFrame(look, swing, foeTime(e.state, e.t, pace));
       if (e.state === 'stun') return rigFrame(look, 'hurt', time * 4, true);
       return Math.abs(e.vx) > 0.15
         ? rigFrame(
