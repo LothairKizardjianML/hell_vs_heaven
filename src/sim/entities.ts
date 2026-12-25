@@ -376,6 +376,7 @@ export type GameEventType =
   | 'soulgone'
   | 'claim'
   | 'dig'
+  | 'pass'
   | 'pray'
   | 'raise'
   | 'bellhit'

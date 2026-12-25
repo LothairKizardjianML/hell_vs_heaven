@@ -3,10 +3,11 @@
  *
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
- * Topics: factions, weapons, arms, hell, heaven, forms, passives, oaths, relics, forged, runs, decrees, late,
+ * Topics: factions, hunts, weapons, arms, hell, heaven, forms, passives, oaths, relics, forged, runs, decrees, late,
  * stages, all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
+import { Bot } from './bot';
 import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
 import { DECREE_IDS, type Decree } from '../src/content/decrees';
 import { STAGES } from '../src/content/stages';
@@ -26,7 +27,7 @@ import { Rng } from '../src/core/rng';
 import { ArenaMatch } from '../src/sim/arena';
 import { newBuild, type Build } from '../src/sim/build';
 import { CpuBrain } from '../src/sim/cpu';
-import { RivalRun, type Difficulty } from '../src/sim/run';
+import { RivalRun, RunSession, type Difficulty } from '../src/sim/run';
 
 const [topic = 'all', count = '60', level = 'hard', first = '0', only = ''] = process.argv.slice(2);
 const N = Number(count);
@@ -108,6 +109,18 @@ const grown = (f: Faction, seed: number, progress = 1, rounds = 1): Build => {
   r.update(progress);
   return r.build;
 };
+
+/** A character made in a real phase 1, played by the bot. */
+function hunted(f: Faction, seed: number): Build {
+  const s = new RunSession(f, seed, 0);
+  const bot = new Bot(new Rng(seed), 0.5);
+  for (let t = 0; t < 300 * 60; t++) {
+    s.update(bot.think(s));
+    s.world.drain();
+  }
+  s.finish();
+  return s.build;
+}
 
 const topics: Record<string, () => void> = {
   factions() {
@@ -285,6 +298,19 @@ const topics: Record<string, () => void> = {
           (i) => grown('heaven', i + 901, 1, round),
         ),
       );
+  },
+  /** Both sides again, with what each of them brings home from the same five minutes of rooms. */
+  hunts() {
+    const t: Tally = { wins: 0, games: 0, frames: 0, margin: 0 };
+    const levels = [0, 0];
+    for (let i = Number(first); i < Number(first) + N; i++) {
+      const [a, b] = (['hell', 'heaven'] as const).map((f) => hunted(f, i * 31 + 1));
+      levels[0] += a.level / N;
+      levels[1] += b.level / N;
+      for (let g = 0; g < 4; g++) fight(a, b, i * 3 + (g >> 1), t, g % 2 === 1);
+    }
+    report('hell vs heaven (hunted)', t);
+    console.log(`levels: hell ${levels[0].toFixed(1)}, heaven ${levels[1].toFixed(1)}`);
   },
   /** How much a better phase 1 is worth in phase 2. */
   runs() {

@@ -141,10 +141,10 @@ export class SelectScene implements Scene {
         text(g, '→', 268 + b, 54, { align: 'center', scale: 2 });
       }
 
-      panel(g, 30, 236, 260, 62, f.color, mine);
-      text(g, f.champion, 160, 243, { align: 'center', color: f.pale });
-      text(g, f.trait, 160, 256, { align: 'center', color: f.color });
-      paragraph(g, f.traitText, 160, 269, 244, { align: 'center', color: 0xe0d4bc });
+      panel(g, 30, 233, 260, 68, f.color, mine);
+      text(g, f.champion, 160, 239, { align: 'center', color: f.pale });
+      text(g, f.trait, 160, 251, { align: 'center', color: f.color });
+      paragraph(g, f.traitText, 160, 264, 244, { align: 'center', color: 0xe0d4bc });
 
       if (cpu) {
         text(g, `Difficulty: ${LEVEL_NAMES[LEVELS[this.level]]}`, 160, 306, {

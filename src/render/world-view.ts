@@ -104,6 +104,26 @@ function risen(e: Enemy): number {
   return 1;
 }
 
+/** One of Heaven's marks, in light. */
+function star(g: CanvasRenderingContext2D, x: number, y: number): void {
+  g.drawImage(glow(0xffe9a0), x - 8, y - 8, 16, 16);
+  g.fillStyle = '#fff6d0';
+  g.fillRect(x - 0.5, y - 4.5, 1, 9);
+  g.fillRect(x - 2.5, y - 1, 5, 1);
+  g.fillRect(x - 1, y - 2, 2, 3);
+}
+
+/** Marks on their way from the slain to the next foe. */
+interface Flight {
+  x: number;
+  y: number;
+  to: { x: number; y: number };
+  n: number;
+  age: number;
+}
+/** Frames that a flight takes, and how far apart its marks follow each other. */
+const FLIGHT = { time: 9, gap: 2 };
+
 /** Draws one world into one part of the screen, and turns its events into effects. */
 export class WorldView {
   readonly cam = { x: 0, y: 0, zoom: 1 };
@@ -121,6 +141,7 @@ export class WorldView {
   private curtain: number;
   /** A cone of light where someone was knocked out. */
   private waves: { x: number; y: number; age: number; color: number }[] = [];
+  private flights: Flight[] = [];
   private kos: { x: number; y: number; dx: number; dy: number; age: number; color: number }[] = [];
 
   constructor(
@@ -205,6 +226,8 @@ export class WorldView {
     this.popups = this.popups.filter((p) => p.age < 46);
     for (const s of this.ghosts) s.age++;
     this.ghosts = this.ghosts.filter((s) => s.age < 14);
+    for (const f of this.flights) f.age++;
+    this.flights = this.flights.filter((f) => f.age < FLIGHT.time + f.n * FLIGHT.gap);
     for (const v of this.waves) v.age++;
     this.waves = this.waves.filter((v) => v.age < WAVE);
     for (const k of this.kos) k.age++;
@@ -685,6 +708,12 @@ export class WorldView {
           size: [1, e.n === 2 ? 4 : 2],
         });
         return;
+      case 'pass': {
+        say('mark2', 0.7);
+        const to = this.world.enemies.find((o) => o.id === e.id);
+        if (to) this.flights.push({ x: e.x, y: e.y, to, n: e.n, age: 0 });
+        return;
+      }
       case 'pray':
         say('prayer');
         return;
@@ -1028,6 +1057,7 @@ export class WorldView {
           p.body.y + Math.sin(this.time * 5 + p.body.x) * 1.5,
         );
     for (const e of world.enemies) this.enemy(g, e);
+    this.passing(g);
     for (const s of this.ghosts) {
       g.globalAlpha = 0.5 * (1 - s.age / 14);
       this.put(g, s.s, s.x, s.y, s.facing, 1, 1, 0, s.color);
@@ -1198,12 +1228,31 @@ export class WorldView {
       const a = this.time * 2.4 + i * Math.PI;
       const x = Math.round((e.x + Math.cos(a) * (e.w / 2 + 9)) * 2) / 2;
       const top = Math.round((y - 4 + Math.sin(a) * 5) * 2) / 2;
-      g.drawImage(glow(0xffe9a0), x - 8, top - 8, 16, 16);
-      g.fillStyle = '#fff6d0';
-      g.fillRect(x - 0.5, top - 4.5, 1, 9);
-      g.fillRect(x - 2.5, top - 1, 5, 1);
-      g.fillRect(x - 1, top - 2, 2, 3);
+      star(g, x, top);
     }
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  /** Marks fly in an arc from whoever fell to the next foe, one after the other. */
+  private passing(g: CanvasRenderingContext2D): void {
+    g.globalCompositeOperation = 'lighter';
+    for (const f of this.flights)
+      for (let i = 0; i < f.n; i++) {
+        const k = (f.age - i * FLIGHT.gap) / FLIGHT.time;
+        if (k < 0 || k > 1) continue;
+        for (const [back, alpha] of [
+          [0.24, 0.25],
+          [0.12, 0.5],
+          [0, 1],
+        ]) {
+          const q = Math.max(0, k - back);
+          const x = lerp(f.x, f.to.x, q);
+          const y = lerp(f.y, f.to.y - 14, q) - Math.sin(q * Math.PI) * (18 + i * 8);
+          g.globalAlpha = alpha;
+          star(g, Math.round(x * 2) / 2, Math.round(y * 2) / 2);
+        }
+      }
+    g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
 

@@ -3,7 +3,8 @@ import { flatWorld } from './helpers';
 import type { Faction } from '../src/content/factions';
 import { B } from '../src/core/buttons';
 import { newBuild } from '../src/sim/build';
-import { CINDERS, applyHit } from '../src/sim/combat';
+import { CINDERS, MARK_FLIGHT, applyHit } from '../src/sim/combat';
+import { newEnemy } from '../src/sim/enemies';
 import type { Fighter, Hit } from '../src/sim/entities';
 import { newFighter } from '../src/sim/fighter';
 import { SKILL_CASTS } from '../src/sim/skills';
@@ -148,5 +149,46 @@ describe('Molten Skull', () => {
       for (let i = 0; i < 60; i++) w.step([i === 0 ? B.Skill1 : 0, 0]);
       expect(d.percent, `${dist} away`).toBeGreaterThan(before);
     }
+  });
+});
+
+describe('marks in a hunt', () => {
+  /** A marked foe close to death, and another one `gap` further on. */
+  const hunt = (gap: number) => {
+    const { w, f: a } = flatWorld('run', 'heaven');
+    a.stats = { ...a.stats, crit: 0 };
+    const [first, next] = [30, 30 + gap].map((at) => {
+      const e = newEnemy(w, 'brute', 'heaven', a.x + at, 160, 1);
+      e.state = 'roam';
+      w.enemies.push(e);
+      return e;
+    });
+    first.hp = 1;
+    return { w, a, first, next };
+  };
+
+  it('fly on from the slain to the next foe', () => {
+    const { w, a, first, next } = hunt(80);
+    applyHit(w, first, blow(a), first.x, first.y);
+    expect(first.dead).toBe(true);
+    expect(next.marks?.n).toBe(1);
+    expect(w.drain().some((e) => e.type === 'pass' && e.id === next.id)).toBe(true);
+  });
+
+  it('add up with those already there, and bring down the verdict', () => {
+    const { w, a, first, next } = hunt(80);
+    first.marks = { n: 1, t: 60 };
+    next.marks = { n: 1, t: 60 };
+    applyHit(w, first, blow(a), first.x, first.y);
+    expect(next.marks).toBeNull();
+    expect(w.zones.map((z) => [z.kind, z.x])).toEqual([['verdict', next.x]]);
+    expect(a.ward).toBeGreaterThan(0);
+  });
+
+  it('are lost when no one is near enough', () => {
+    const { w, a, first, next } = hunt(MARK_FLIGHT + 40);
+    applyHit(w, first, blow(a), first.x, first.y);
+    expect(next.marks).toBeNull();
+    expect(w.zones).toHaveLength(0);
   });
 });

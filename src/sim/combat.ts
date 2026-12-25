@@ -24,12 +24,17 @@ const OATH = {
 /** Hell: burning hits pile up cinders, and a heavy weapon hit sets them all off. */
 export const CINDERS = 3;
 const RUPTURE = { base: 6, each: 4, r: 32 } as const;
-/** Heaven: the third mark brings down a verdict, which veils whoever placed it. */
+/**
+ * Heaven: the third mark brings down a verdict, which veils whoever placed it. It falls harder in a
+ * hunt, where foes seldom live long enough to be marked three times.
+ */
 export const MARKS = 3;
-const VERDICT = { dmg: 6.5, more: 3, ward: 4, wardRun: 8, wardTime: 5 * 60 } as const;
+const VERDICT = { dmg: 6.5, dmgRun: 22, more: 3, ward: 4, wardRun: 8, wardTime: 5 * 60 } as const;
 /** Frames before the same foe can be marked again, and how long marks last. */
 const MARK_GAP = 18;
 const MARK_TIME = 6 * 60;
+/** How far the marks of the slain fly to find another foe. */
+export const MARK_FLIGHT = 180;
 /** Martyr's Horn: how long a hit is remembered, and what the answer deals. */
 const GRUDGE_TIME = 4 * 60;
 const GRUDGE_DAMAGE = 1.5;
@@ -491,7 +496,9 @@ export function addMark(w: World, a: Fighter, t: Entity, all = false): void {
     30,
     150,
     {
-      dmg: VERDICT.dmg + VERDICT.more * Math.max(0, a.stats.burn - 1),
+      dmg:
+        (w.mode === 'run' ? VERDICT.dmgRun : VERDICT.dmg) +
+        VERDICT.more * Math.max(0, a.stats.burn - 1),
       angle: 75,
       base: 2.4,
       growth: 0.02,
@@ -504,6 +511,18 @@ export function addMark(w: World, a: Fighter, t: Entity, all = false): void {
     { delay: 9, life: 6 },
   );
   addVeil(w, a);
+}
+
+/** Marks are not lost with whoever bore them: they fly on to the next foe, and add up there. */
+function passMarks(w: World, e: Enemy, by: Fighter): void {
+  if (!e.marks) return;
+  const next = w.nearestFoe(by.team, e.x, e.y - e.h / 2, MARK_FLIGHT);
+  if (!next) return;
+  w.emit('pass', e.x, e.y - e.h / 2, { n: e.marks.n, id: next.id });
+  const n = e.marks.n + (next.marks?.n ?? 0);
+  e.marks = null;
+  if (n >= MARKS) addMark(w, by, next, true);
+  else next.marks = { n, t: 0 };
 }
 
 /** Veils a fighter in light, unless a stronger veil is still up. */
@@ -543,6 +562,7 @@ function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
   if (by) {
     by.tally.kills++;
     if (by.faction === 'hell') heal(w, by, 3);
+    else passMarks(w, e, by);
   }
   if (e.raised) return;
   const xp = XP[e.kind] * (e.elite ? 2 : e.small ? 0.5 : 1);

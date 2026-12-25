@@ -22,7 +22,8 @@ Then open the address it prints (http://localhost:5173).
    round can last three minutes instead of five. The sides share no weapon and no skill.
    **Hell** burns: fire piles up on a foe, and a heavy weapon hit makes it all erupt. It hits harder,
    heals on kills, and its Up + Heavy in the air climbs once per jump. **Heaven** judges: skills leave
-   marks, and the third brings down a smite and veils whoever placed it. It gets one more air jump
+   marks, and the third brings down a smite and veils whoever placed it. When a marked monster
+   falls, its marks fly on to the next one. It gets one more air jump
    and can glide. Both players may pick the same side.
 2. **Phase 1, five minutes, alone.** Clear rooms, level up, and choose between doors that promise
    skills, blessings, weapons, relics, a shop or a rest. Some rooms hold a surprise: an
