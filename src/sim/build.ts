@@ -106,6 +106,8 @@ export interface Stats {
   kb: number;
   weight: number;
   greed: number;
+  /** Extra damage of blows struck at a run. */
+  rush: number;
   oaths: readonly OathId[];
   /** Everything that acts like a relic. */
   relics: readonly RelicId[];
@@ -117,7 +119,7 @@ export const oathsOf = (b: Build): OathId[] =>
 
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.04;
-const HELL_ARENA_DAMAGE = 1.19;
+const HELL_ARENA_DAMAGE = 1.21;
 
 export function computeStats(b: Build): Stats {
   const p = (id: PassiveId): number => b.passives[id] ?? 0;
@@ -153,7 +155,8 @@ export function computeStats(b: Build): Stats {
     kb: 1 + 0.08 * p('force') + (affix('heavy') ? 0.1 : 0) + (has('cataclysm') ? 0.08 : 0),
     weight:
       (hell ? 1 : 1.02) + 0.035 * p('vigor') + 0.005 * b.mastery.body + (has('titan') ? 0.03 : 0),
-    greed: 1 + 0.3 * p('fortune'),
+    greed: 1 + 0.2 * p('fortune'),
+    rush: 0.08 * p('swift'),
     oaths: oathsOf(b),
     relics,
   };

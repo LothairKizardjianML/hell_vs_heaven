@@ -83,14 +83,16 @@ export class RunScene implements Scene {
       this.sessions.length > 1 ? 0.75 : 1,
     );
     v.snap(this.views[i]);
+    v.ears.enter(s.type);
     return v;
   }
 
   private setTrack(): void {
-    const boss = this.sessions.some((s) => s.type === 'boss' && !s.cleared);
+    const room = this.sessions.find((s) => s.type === 'boss' && !s.cleared);
+    const boss = room?.world.enemies.find((e) => e.kind === 'boss');
     // With one player on each side the two themes take turns.
     const turn = Math.floor((this.total - this.left) / (60 * 45)) % this.sessions.length;
-    this.game.track(boss ? 'boss' : this.sessions[turn].faction);
+    this.game.track(boss ? `boss.${boss.faction}` : this.sessions[turn].faction);
   }
 
   update(): void {
@@ -124,7 +126,7 @@ export class RunScene implements Scene {
     }
     if (this.left <= 0) {
       this.over = 1;
-      play('gong');
+      play('timeup');
       for (const s of this.sessions) s.finish();
     }
   }

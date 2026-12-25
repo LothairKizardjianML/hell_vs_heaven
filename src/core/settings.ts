@@ -20,6 +20,8 @@ export type PadBindings = Record<PadAction, number[]>;
 export interface Settings {
   music: number;
   sfx: number;
+  /** Wind, fire, water and whatever else a place is full of. */
+  ambience: number;
   shake: boolean;
   /** Controller vibration. */
   rumble: boolean;
@@ -80,6 +82,7 @@ const KEY = 'hell-vs-heaven';
 const defaults = (): Settings => ({
   music: 0.5,
   sfx: 0.7,
+  ambience: 0.6,
   shake: true,
   rumble: true,
   trained: false,
@@ -115,6 +118,7 @@ function load(): Settings {
     return {
       music: saved.music ?? base.music,
       sfx: saved.sfx ?? base.sfx,
+      ambience: saved.ambience ?? base.ambience,
       shake: saved.shake ?? base.shake,
       rumble: saved.rumble ?? base.rumble,
       trained: saved.trained ?? base.trained,

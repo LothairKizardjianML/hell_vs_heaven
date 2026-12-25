@@ -1,4 +1,5 @@
 import { backdrop } from './art/backdrop';
+import { openBank } from './audio/bank';
 import { setVolume, unlockAudio } from './audio/engine';
 import { settings } from './core/settings';
 import { Input } from './input/input';
@@ -32,6 +33,7 @@ function start(): void {
   const input = new Input(window);
   setVolume('music', settings.music);
   setVolume('sfx', settings.sfx);
+  setVolume('ambience', settings.ambience);
   input.onGesture = () => void unlockAudio();
 
   // `?time=30` shortens phase 1, which helps when testing phase 2.
@@ -59,7 +61,12 @@ function start(): void {
   if (import.meta.env.DEV) Object.assign(window, { game });
 }
 
-if (params.has('gallery')) {
+// Sounds are made away from the page, so they can start before anything else.
+openBank();
+if (params.has('listen')) {
+  document.getElementById('loading')?.remove();
+  void import('./audio/listen').then((m) => m.showListeningRoom(canvas));
+} else if (params.has('gallery')) {
   document.getElementById('loading')?.remove();
   showGallery(canvas);
 } else {

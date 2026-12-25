@@ -134,6 +134,8 @@ export interface Fighter extends Combatant {
   /** Frames left of faster skills from a claimed soul. */
   /** Frames left in which the Oath of the Phantom strengthens the next hit. */
   veil: number;
+  /** Whether the current blow was struck at a run. */
+  running: boolean;
   surge: number;
   /** Ripper Claws: hits landed in a row, and the frames left to add another. */
   frenzy: number;
