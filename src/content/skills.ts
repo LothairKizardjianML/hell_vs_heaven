@@ -89,7 +89,7 @@ type Entry = Omit<SkillSpec, 'faction' | 'id'>;
 const hell: Record<HellSpell, Entry> = {
   firebolt: {
     name: 'Molten Skull',
-    cooldown: 3.6,
+    cooldown: 4.2,
     cast: 9,
     total: 24,
     text: 'Lob a molten skull. It bursts and leaves the ground on fire.',
@@ -97,7 +97,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   hound: {
     name: 'Hellhound',
-    cooldown: 9,
+    cooldown: 11,
     cast: 8,
     total: 24,
     text: 'Let a hound loose. It runs down the nearest foe and bites until its fire is out.',
@@ -135,7 +135,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   pitch: {
     name: 'Pitch',
-    cooldown: 7.5,
+    cooldown: 6.5,
     cast: 8,
     total: 24,
     text: 'Spill a pot of pitch. Foes can hardly wade through it. Press again, or use any fire, to light it.',
@@ -144,7 +144,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   breath: {
     name: 'Furnace Breath',
-    cooldown: 8,
+    cooldown: 6.5,
     cast: 8,
     total: 24,
     text: 'Hold to breathe fire. You can walk meanwhile, and aim it up or down.',
@@ -161,7 +161,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   bones: {
     name: 'Bone Wall',
-    cooldown: 8,
+    cooldown: 7,
     cast: 9,
     total: 25,
     text: 'Raise a wall of bone that stops foes and shots. Strike it, and the bones fly.',
@@ -188,7 +188,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   keg: {
     name: 'Powder Keg',
-    cooldown: 7,
+    cooldown: 5,
     cast: 7,
     total: 20,
     text: 'Set down a keg. Strike it to send it flying: it goes off where it lands. So does fire.',
@@ -210,7 +210,7 @@ const hell: Record<HellSpell, Entry> = {
 const heaven: Record<HeavenSpell, Entry> = {
   lance: {
     name: 'Lances of Dawn',
-    cooldown: 3.6,
+    cooldown: 4.8,
     cast: 9,
     total: 24,
     text: 'Three lances rise over you, then fly at the nearest foe one by one.',
@@ -226,7 +226,7 @@ const heaven: Record<HeavenSpell, Entry> = {
   },
   sanctuary: {
     name: 'Sanctuary',
-    cooldown: 11,
+    cooldown: 12,
     cast: 10,
     total: 26,
     text: 'Bless the ground for 5s. It heals you, mends your shield and sears foes.',
@@ -234,7 +234,7 @@ const heaven: Record<HeavenSpell, Entry> = {
   },
   angelus: {
     name: 'Angelus',
-    cooldown: 6.5,
+    cooldown: 5.5,
     cast: 8,
     total: 22,
     text: 'Hang a small bell in the air. It tolls when a foe comes near, and stuns whoever hears.',
@@ -269,7 +269,7 @@ const heaven: Record<HeavenSpell, Entry> = {
   },
   sunray: {
     name: 'Morning Ray',
-    cooldown: 8,
+    cooldown: 7,
     cast: 8,
     total: 24,
     text: 'Hold to shine a long ray. Turn it with up and down.',
@@ -306,7 +306,7 @@ const heaven: Record<HeavenSpell, Entry> = {
   },
   likeness: {
     name: 'Likeness',
-    cooldown: 8,
+    cooldown: 5,
     cast: 3,
     total: 18,
     text: 'Step back out of yourself. Your likeness draws foes, and bursts when it is struck.',
@@ -315,10 +315,10 @@ const heaven: Record<HeavenSpell, Entry> = {
   },
   cherub: {
     name: 'Cherub',
-    cooldown: 11,
+    cooldown: 15,
     cast: 8,
     total: 22,
-    text: 'A cherub hovers at your shoulder for 9s. It looses an arrow whenever you strike.',
+    text: 'A cherub hovers at your shoulder for 7s. It looses an arrow whenever you strike.',
     ranks: ['It takes one blow for you', 'It also shoots by itself'],
   },
 };
@@ -326,7 +326,7 @@ const heaven: Record<HeavenSpell, Entry> = {
 const hellFused: Record<HellFusion, Entry> = {
   howler: {
     name: 'Howler',
-    cooldown: 6.5,
+    cooldown: 9,
     cast: 9,
     total: 24,
     text: 'A burning skull hunts foes along the ground, tears through them, then bursts.',
@@ -335,7 +335,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   kennel: {
     name: 'Kennel',
-    cooldown: 11,
+    cooldown: 8,
     cast: 9,
     total: 24,
     text: 'Set down an iron cage. Whoever comes near lets three hounds out.',
@@ -344,7 +344,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   gibbet: {
     name: 'Gibbet',
-    cooldown: 7.5,
+    cooldown: 6.2,
     cast: 8,
     total: 26,
     text: 'Hook a foe, drag them in and hang them up. They stay up for three blows.',
@@ -363,7 +363,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   blackroad: {
     name: 'Black Road',
-    cooldown: 8,
+    cooldown: 7.4,
     cast: 5,
     total: 24,
     text: 'Charge, and spill a road of burning pitch behind you. Foes stick to it.',
@@ -372,7 +372,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   wildfire: {
     name: 'Wildfire',
-    cooldown: 8.5,
+    cooldown: 6.5,
     cast: 8,
     total: 24,
     text: 'Hold to spew burning pitch. It goes on burning wherever it lands.',
@@ -382,7 +382,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   fumarole: {
     name: 'Fumarole',
-    cooldown: 9,
+    cooldown: 10.5,
     cast: 12,
     total: 30,
     text: 'Open a vent under the nearest foe. For 5s it breathes fire, and blows them off their feet.',
@@ -391,7 +391,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   ossuary: {
     name: 'Ossuary',
-    cooldown: 8,
+    cooldown: 6.6,
     cast: 12,
     total: 32,
     text: 'Ribs burst from the ground one after another. The last ones stay up as a wall.',
@@ -409,10 +409,10 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   blooddebt: {
     name: 'Blood Debt',
-    cooldown: 9.5,
+    cooldown: 14,
     cast: 5,
     total: 13,
-    text: 'For 2.5s nothing stops or hurts you. Then half of it comes due, and foes are paid the whole in sickles.',
+    text: 'For 2s nothing stops or hurts you. Then half of it comes due, and foes are paid the whole in sickles.',
     ranks: ['Slay a foe or launch a rival meanwhile, and your half is forgiven'],
     of: ['bloodpact', 'spite'],
   },
@@ -427,7 +427,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   powderstar: {
     name: 'Powder Star',
-    cooldown: 8,
+    cooldown: 6.6,
     cast: 12,
     total: 30,
     text: 'A star of black powder falls, and throws out four kegs that go off in turn.',
@@ -448,7 +448,7 @@ const hellFused: Record<HellFusion, Entry> = {
 const heavenFused: Record<HeavenFusion, Entry> = {
   rosewindow: {
     name: 'Rose Window',
-    cooldown: 9,
+    cooldown: 10.5,
     cast: 10,
     total: 26,
     text: 'A round window opens above you. Shots break on it, and lances pour out for 3s.',
@@ -466,7 +466,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   evensong: {
     name: 'Evensong',
-    cooldown: 12,
+    cooldown: 13,
     cast: 10,
     total: 26,
     text: 'A bell swings over holy ground. Every toll heals you and throws foes back.',
@@ -475,7 +475,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   heldnote: {
     name: 'Held Note',
-    cooldown: 9,
+    cooldown: 6.5,
     cast: 8,
     total: 24,
     text: 'Hang a bell. When it tolls, everyone in earshot floats up and stays there.',
@@ -484,7 +484,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   rapture: {
     name: 'Rapture',
-    cooldown: 7.5,
+    cooldown: 7,
     cast: 5,
     total: 27,
     text: 'Rise, and take everyone around you along. Press again to cast them down.',
@@ -494,7 +494,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   wrathday: {
     name: 'Day of Wrath',
-    cooldown: 8,
+    cooldown: 8.6,
     cast: 4,
     total: 27,
     text: 'Rise on a beam of light. From the top, three more come down on foes. Press again to dive.',
@@ -504,7 +504,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   noon: {
     name: 'High Noon',
-    cooldown: 9,
+    cooldown: 6.6,
     cast: 10,
     total: 28,
     text: 'Hold to call the sun down. Its beam goes where you steer it.',
@@ -532,7 +532,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   mirrormoon: {
     name: 'Mirror Moon',
-    cooldown: 10,
+    cooldown: 12,
     cast: 6,
     total: 18,
     text: 'A mirror circles you for 6s. It cuts foes and sends shots back. Press again to throw it.',
@@ -542,7 +542,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   emptyrobe: {
     name: 'Empty Robe',
-    cooldown: 7.5,
+    cooldown: 4,
     cast: 2,
     total: 40,
     text: 'Leave only your robe standing. Whoever strikes it is bound in light, with you behind them.',
@@ -551,7 +551,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   secondself: {
     name: 'Second Self',
-    cooldown: 12,
+    cooldown: 10.5,
     cast: 8,
     total: 22,
     text: 'For 9s your likeness stands on the other side of your foe, and strikes when you strike.',

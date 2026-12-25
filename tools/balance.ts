@@ -4,7 +4,7 @@
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
  * Topics: factions, hunts, weapons, arms, hell, heaven, fused, relics, forged, runs, decrees, late,
- * stages, levels, all.
+ * stages, levels, mix, mixfused, all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { Bot } from './bot';
@@ -256,6 +256,9 @@ const topics: Record<string, () => void> = {
     report('hell vs heaven (hunted)', t);
     console.log(`levels: hell ${levels[0].toFixed(1)}, heaven ${levels[1].toFixed(1)}`);
   },
+  /** All spells of a side at once, which says more for the time it takes. */
+  mix: () => mix(false),
+  mixfused: () => mix(true),
   /** Each level of the computer against the one below it, with equal characters. */
   levels() {
     for (const [a, b] of [
@@ -302,6 +305,47 @@ function spells(f: Faction, ids: readonly SkillId[]): void {
         (i) => top(base(f, pool(i).slice(2, 5))),
       ),
     );
+  }
+}
+
+/**
+ * Lets two sets of three spells drawn at random fight, over and over, and tells how often a set
+ * with a given spell beats one without it. `only` may name a side.
+ */
+function mix(fused: boolean): void {
+  for (const f of (['hell', 'heaven'] as const).filter((s) => s.includes(only))) {
+    const score = new Map<SkillId, [number, number]>();
+    const t: Tally = { wins: 0, games: 0, frames: 0, margin: 0 };
+    for (let i = Number(first); i < Number(first) + N; i++) {
+      const rng = new Rng(i * 131 + 17);
+      const draw = (): SkillId[] => {
+        const own: SkillId[] = fused ? rng.shuffle(FUSED[f]).slice(0, 2) : [];
+        const parts = own.flatMap((id): readonly SkillId[] => SKILLS[id].of ?? []);
+        const rest = rng.shuffle(WHEEL[f].filter((o) => !parts.includes(o)));
+        return [...own, ...rest].slice(0, 3);
+      };
+      const [a, b] = [draw(), draw()];
+      const before = t.wins;
+      fight(top(base(f, a)), top(base(f, b)), i, t, i % 2 === 1);
+      const won = t.wins - before;
+      for (const [mine, theirs, w] of [
+        [a, b, won],
+        [b, a, 1 - won],
+      ] as const)
+        for (const id of mine) {
+          if (theirs.includes(id)) continue;
+          const s = score.get(id) ?? [0, 0];
+          score.set(id, [s[0] + w, s[1] + 1]);
+        }
+    }
+    const ids: readonly SkillId[] = fused ? FUSED[f] : WHEEL[f];
+    for (const id of ids) {
+      const [w, n] = score.get(id) ?? [0, 0];
+      const p = w / Math.max(1, n);
+      const err = 1.96 * Math.sqrt((p * (1 - p)) / Math.max(1, n));
+      const [win, off] = [p, err].map((v) => (v * 100).toFixed(0).padStart(3));
+      console.log(`${f} ${SKILLS[id].name.padEnd(18)} win ${win}% ±${off}  (n=${n})`);
+    }
   }
 }
 

@@ -118,7 +118,7 @@ export function bless(w: World, f: Fighter, wide: number, extra: Partial<Zone> =
 
 /* ---- Angelus ---- */
 
-const BELL = { life: 15 * 60, arm: 24, near: 50, reach: 74, stun: 44, rest: 80 };
+const BELL = { life: 15 * 60, arm: 16, near: 58, reach: 80, stun: 54, rest: 80 };
 
 export const ring = (w: World, t: Thing): void => {
   if (t.cd > 0) return;
@@ -126,7 +126,7 @@ export const ring = (w: World, t: Thing): void => {
   t.n++;
   go(t, 'rings');
   w.emit('ring', t.x, midY(t), { n: BELL.reach, tag: 'angelus', id: t.id });
-  const toll = hit(t.owner, 9, 60, 1.6, 0.008, {
+  const toll = hit(t.owner, 12, 60, 1.6, 0.008, {
     source: 'zone',
     binds: { kind: 'stun', t: BELL.stun },
   });
@@ -344,8 +344,8 @@ const LIKENESS = { life: 300, back: 7.4, frames: 10 };
 const likeness: ThingRule = {
   stops: true,
   broken(w, t) {
-    const blow = hit(t.owner, 15, 52, 3.4, 0.03, { source: 'zone', dooms: t.rank >= 3 });
-    w.blast(t.x, midY(t), 44, t.team, blow);
+    const blow = hit(t.owner, 30, 52, 4.2, 0.04, { source: 'zone', dooms: t.rank >= 3 });
+    w.blast(t.x, midY(t), 58, t.team, blow);
   },
 };
 
@@ -367,7 +367,7 @@ export function swap(w: World, f: Fighter, t: Thing): void {
 
 /* ---- Cherub ---- */
 
-const CHERUB = { life: 540, rest: 14, own: 66, dmg: 5.4 };
+const CHERUB = { life: 420, rest: 48, own: 150, dmg: 2.6 };
 
 /** Hovers at a spot beside its owner. */
 export function flit(t: Thing, dx: number, dy: number): void {
@@ -386,7 +386,7 @@ function arrowFrom(w: World, t: Thing, dmg: number): void {
   t.cd = CHERUB.rest;
   t.facing = Math.sign(vx) || t.facing;
   go(t, 'shoots');
-  const dart = hit(f, dmg, 34, 1.5, 0.01, { source: 'shot' });
+  const dart = hit(f, dmg, 34, 0.8, 0.006, { source: 'shot' });
   w.shoot('arrow', t.team, t.x, midY(t), vx, vy, dart, { r: 4, life: 34 });
   w.emit('shoot', t.x, midY(t), { tag: 'arrow' });
 }
@@ -410,7 +410,7 @@ export function shielded(w: World, f: Fighter): boolean {
   t.flash = 10;
   t.x = f.x;
   t.y = f.y - 4;
-  f.invuln = Math.max(f.invuln, 24);
+  f.invuln = Math.max(f.invuln, 12);
   w.emit('block', f.x, midY(f), { id: f.id });
   return true;
 }
@@ -423,7 +423,7 @@ export const heavenCasts: Record<HeavenSpell, Cast> = {
       for (let i = 0; i < 3; i++) {
         const a = ((90 + (i - 1) * 38) * Math.PI) / 180;
         const [x, y] = [f.x - Math.cos(a) * 24 * f.facing, f.y - 16 - Math.sin(a) * 22];
-        const blow = hit(f, 9, 32, 2.6, 0.022, { source: 'shot' });
+        const blow = hit(f, 6, 32, 2, 0.018, { source: 'shot' });
         w.shoot('lance', f.team, x, y, f.facing * 8.5, 0, blow, {
           r: 6,
           life: 34,
@@ -532,7 +532,7 @@ export const heavenCasts: Record<HeavenSpell, Cast> = {
       turn(f, 2.2, 80);
       if (n % RAY.every !== 1) return;
       const jolt = n % 24 === 1;
-      const light = hit(f, 3.7, 40, jolt ? 1.6 : 0, 0.006, { soft: !jolt, source: 'zone' });
+      const light = hit(f, 5.4, 40, jolt ? 1.6 : 0, 0.006, { soft: !jolt, source: 'zone' });
       strikeLine(w, f.team, rayPath(w, f, rank), light, new Set());
       if (n % 16 === 1) w.emit('shoot', f.x, f.y - 16, { tag: 'holy' });
     },

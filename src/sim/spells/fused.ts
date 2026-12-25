@@ -38,7 +38,7 @@ import { bless, dash, dive, flit, hang, hangPane, lanceAt, soar, strikeLine, swa
 
 /* ---- Howler ---- */
 
-const HOWLER = { life: 210, speed: 3.6, every: 16, bites: 6 };
+const HOWLER = { life: 160, speed: 3.2, every: 20, bites: 4 };
 
 const howler: ThingRule = {
   step(w, t) {
@@ -48,9 +48,10 @@ const howler: ThingRule = {
     if (t.dead) return;
     if (t.t % 13 === 0 && t.grounded && !pup) ablaze(w, t.owner, t, 20, 60, 1.8);
     if (t.t % HOWLER.every === 0) t.struck.clear();
-    const bite = hit(t.owner, pup ? 3.6 : 6.4, 46, 1.9, 0.012, {
+    const bite = hit(t.owner, pup ? 2.4 : 4.6, 46, 1.6, 0.012, {
       dir: t.facing,
       burns: true,
+      soft: true,
       source: 'zone',
     });
     if (w.strike(boxOf(t), t.team, bite, t.struck) && ++t.n >= (pup ? 2 : HOWLER.bites)) howl(w, t);
@@ -64,7 +65,7 @@ function howl(w: World, t: Thing): void {
   const pup = t.a > 0;
   const blow = pup
     ? hit(f, 8, 58, 3, 0.02, { source: 'zone', burns: true })
-    : hit(f, 24, 58, 4.6, 0.05, { source: 'zone', heavy: true, burns: true });
+    : hit(f, 15, 58, 4.2, 0.04, { source: 'zone', heavy: true, burns: true });
   w.blast(t.x, midY(t), pup ? 30 : 50, t.team, blow);
   if (pup || t.rank < 2) return;
   for (const dir of [-1, 1]) {
@@ -77,7 +78,7 @@ function howl(w: World, t: Thing): void {
 
 /* ---- Kennel ---- */
 
-const KENNEL = { life: 1080, arm: 26, near: 96, hp: 46 };
+const KENNEL = { life: 1080, arm: 26, near: 120, hp: 80 };
 
 const kennel: ThingRule = {
   step(w, t) {
@@ -90,7 +91,7 @@ const kennel: ThingRule = {
     w.emit('snap', t.x, midY(t), { tag: 'kennel', id: t.id });
     for (let i = 0; i < 3; i++)
       loose(w, t.owner, t.x + (i - 1) * 8, t.y - 4, {
-        life: 270,
+        life: 330,
         cd: i * 9,
         a: t.rank >= 2 ? 1 : 0,
         facing: i === 1 ? t.facing : i - 1,
@@ -101,7 +102,7 @@ const kennel: ThingRule = {
 /* ---- Black Road ---- */
 
 const road: ThingRule = {
-  step: (w, t) => stick(w, t, true, 3.4),
+  step: (w, t) => stick(w, t, true, 4.4),
   ended(w, t) {
     if (t.rank < 2) return;
     const n = Math.max(1, Math.round(t.w / 32));
@@ -115,7 +116,7 @@ const road: ThingRule = {
 
 /* ---- Fumarole ---- */
 
-const VENT = { life: 300, every: 50 };
+const VENT = { life: 300, every: 60 };
 
 const vent: ThingRule = {
   step(w, t) {
@@ -124,11 +125,11 @@ const vent: ThingRule = {
       w.strike(
         { x: t.x - 20, y: t.y - 42, w: 40, h: 44 },
         t.team,
-        sear(f, 2.8, { burns: true }),
+        sear(f, 2.4, { burns: true }),
         new Set(),
       );
     if (t.t % VENT.every !== 20) return;
-    const blow = hit(f, 13, 86, 4.8, 0.034, { source: 'zone', burns: true });
+    const blow = hit(f, 11, 86, 4.8, 0.034, { source: 'zone', burns: true });
     w.zone('pillar', t.team, t.x, t.y, 44, 100, blow, { delay: 8, life: 10 });
     go(t, 'breathes');
     if (t.rank < 2) return;
@@ -142,7 +143,7 @@ const vent: ThingRule = {
 
 /* ---- Hungry Wall ---- */
 
-const FLESH = { w: 18, h: 48, hp: 74, life: 480, every: 32, reach: 54, dmg: 8.5, feed: 4 };
+const FLESH = { w: 18, h: 48, hp: 60, life: 420, every: 36, reach: 52, dmg: 7.5, feed: 3 };
 
 const fleshwall: ThingRule = {
   stops: true,
@@ -194,7 +195,7 @@ const boulder: ThingRule = {
 
 /* ---- Rose Window ---- */
 
-const ROSE = { life: 200, from: 18, every: 19, size: 36, hp: 62 };
+const ROSE = { life: 200, from: 18, every: 21, size: 36, hp: 62 };
 
 const rose: ThingRule = {
   stops: true,
@@ -203,8 +204,8 @@ const rose: ThingRule = {
     const last = t.t + ROSE.every >= t.life;
     const great = last && t.rank >= 2;
     const blow = great
-      ? hit(t.owner, 20, 36, 4.2, 0.04, { source: 'shot', heavy: true, dooms: true })
-      : hit(t.owner, 7.2, 32, 2.1, 0.016, { source: 'shot' });
+      ? hit(t.owner, 17, 36, 4, 0.038, { source: 'shot', heavy: true, dooms: true })
+      : hit(t.owner, 4.4, 32, 1.8, 0.016, { source: 'shot' });
     if (lanceAt(w, t.owner, t.x, midY(t), blow, great ? { r: 11 } : { r: 6 }, 280))
       w.emit('shoot', t.x, midY(t), { tag: 'holy' });
   },
@@ -212,7 +213,7 @@ const rose: ThingRule = {
 
 /* ---- Evensong ---- */
 
-const VESPER = { every: 60, reach: 76, heal: 7 };
+const VESPER = { every: 60, reach: 76, heal: 4.5 };
 
 const vesper: ThingRule = {
   step(w, t) {
@@ -222,7 +223,7 @@ const vesper: ThingRule = {
     }
     if (t.t % VESPER.every !== 24) return;
     w.emit('ring', t.x, midY(t), { n: VESPER.reach, tag: 'evensong', id: t.id });
-    const toll = hit(t.owner, 9, 38, 4.6, 0.026, { source: 'zone' });
+    const toll = hit(t.owner, 7, 38, 4.4, 0.026, { source: 'zone' });
     for (const e of around(w, t.team, t.x, t.y + 20, VESPER.reach))
       applyHit(w, e, { ...toll, dir: Math.sign(e.x - t.x) || 1 }, e.x, midY(e));
     const f = t.owner;
@@ -232,7 +233,7 @@ const vesper: ThingRule = {
 
 /* ---- Held Note ---- */
 
-const NOTE = { life: 15 * 60, arm: 22, near: 64, reach: 122, hold: 80 };
+const NOTE = { life: 15 * 60, arm: 14, near: 88, reach: 136, hold: 84 };
 
 const note: ThingRule = {
   step(w, t) {
@@ -245,14 +246,14 @@ const note: ThingRule = {
     t.life = t.t + NOTE.hold + 9;
     const f = t.owner;
     w.emit('ring', t.x, midY(t), { n: NOTE.reach, tag: 'heldnote', id: t.id });
-    const lift = hit(f, 11, 88, 0, 0, { source: 'zone', binds: { kind: 'light', t: NOTE.hold } });
+    const lift = hit(f, 25, 88, 0, 0, { source: 'zone', binds: { kind: 'light', t: NOTE.hold } });
     const held: Entity[] = [];
     for (const e of around(w, t.team, t.x, midY(t), NOTE.reach))
       if (applyHit(w, e, lift, e.x, midY(e)) && e.bind) held.push(e);
     if (t.rank < 2) return;
     w.after(NOTE.hold - 2, () => {
       f.hauled = held.filter((e) => e.bind);
-      dash(w, f, 16, 4.6, 0);
+      dash(w, f, 20, 5, 0);
     });
   },
 };
@@ -288,12 +289,12 @@ const zodiac: ThingRule = {
     if (t.t < ZODIAC.from || (t.t - ZODIAC.from) % ZODIAC.every !== 0) return;
     const [i, k] = zodiacRay(t)!;
     const stars = zodiacStars(t);
-    const cut = hit(t.owner, 7.4, 70, 1.4, 0.008, { source: 'zone' });
+    const cut = hit(t.owner, 4.6, 70, 1.2, 0.008, { source: 'zone' });
     strikeLine(w, t.team, [stars[i], stars[k]], cut, new Set(), 7);
     w.emit('shoot', stars[k].x, stars[k].y, { tag: 'holy' });
   },
   ended(w, t) {
-    const blow = hit(t.owner, 19, 62, 4.4, 0.044, { source: 'zone', heavy: true });
+    const blow = hit(t.owner, 13, 62, 4.2, 0.04, { source: 'zone', heavy: true });
     w.blast(t.x, midY(t), ZODIAC.r, t.team, blow);
   },
 };
@@ -333,7 +334,7 @@ const orrery: ThingRule = {
 
 /* ---- Mirror Moon ---- */
 
-const MOON = { life: 360, r: 36, spin: 0.1, every: 28 };
+const MOON = { life: 320, r: 36, spin: 0.1, every: 36 };
 
 const moon: ThingRule = {
   step(w, t) {
@@ -343,7 +344,7 @@ const moon: ThingRule = {
     t.y = midY(f) + Math.sin(t.a) * MOON.r * 0.62 + t.h / 2;
     if (t.t % MOON.every === 0) t.struck.clear();
     const b = boxOf(t);
-    const cut = hit(f, 7.4, 46, 2, 0.014, { source: 'zone', dir: Math.sign(t.x - f.x) || 1 });
+    const cut = hit(f, 3.6, 46, 1, 0.008, { source: 'zone', dir: Math.sign(t.x - f.x) || 1 });
     w.strike(b, t.team, cut, t.struck);
     for (const s of w.shots) {
       if (s.dead || s.team === t.team) continue;
@@ -372,7 +373,7 @@ const second: ThingRule = {
     t.facing = foe ? Math.sign(foe.x - t.x) || t.facing : f.facing;
     if (t.cd !== 1) return;
     const heavy = t.n > 0;
-    const cut = hit(f, heavy ? 11 : 6, heavy ? 44 : 32, heavy ? 3.2 : 1.8, heavy ? 0.036 : 0.012, {
+    const cut = hit(f, heavy ? 15 : 8, heavy ? 44 : 32, heavy ? 3.2 : 1.8, heavy ? 0.036 : 0.012, {
       dir: t.facing,
       source: 'zone',
       heavy,
@@ -394,7 +395,7 @@ const second: ThingRule = {
 
 /* ---- Small Choir ---- */
 
-const CHOIR = { life: 480, rest: 38, dmg: 7.6 };
+const CHOIR = { life: 480, rest: 38, dmg: 10.5 };
 
 const choir: ThingRule = {
   step(_w, t) {
@@ -471,7 +472,7 @@ export function noonSpot(w: World, f: Fighter): { x: number; y: number } {
   return { x: f.from.x, y };
 }
 
-export const NOON = { w: 38, high: 230, speed: 2.7, far: 250, every: 8 };
+export const NOON = { w: 48, high: 230, speed: 2.7, far: 250, every: 8 };
 
 const bareFor = 34;
 
@@ -505,7 +506,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
           f.y - 15,
           vx * 10.5,
           vy * 10.5,
-          hit(f, 15, 24, 3, 0, { source: 'shot', pull: true, burns: true, dooms: true }),
+          hit(f, 22, 24, 3, 0, { source: 'shot', pull: true, burns: true, dooms: true }),
           {
             r: 8,
             life: 23,
@@ -568,7 +569,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
       charge(w, f);
     },
     during(w, f, rank) {
-      const blow = hit(f, 15, 48, 3.2, 0.028, { heavy: true, burns: true });
+      const blow = hit(f, 19, 48, 3.4, 0.032, { heavy: true, burns: true });
       const contact = rushStep(w, f, 5, RUSH.len + 2, blow);
       if (contact !== null) return true;
       if (f.t !== 5 + RUSH.len + 2) return false;
@@ -585,9 +586,9 @@ export const fusedCasts: Record<FusionId, Cast> = {
       turn(f, 2.6, 62);
       if (n % 6 !== 1) return;
       const [dx, dy] = heading(f);
-      const blob = hit(f, 4.6, 40, 0.9, 0, {
+      const blob = hit(f, 7.6, 40, 0.9, 0, {
         source: 'shot',
-        soft: n % 18 !== 1,
+        soft: n % 12 !== 1,
         burns: true,
         ...(rank >= 2 && { dooms: true, slows: 70 }),
       });
@@ -604,7 +605,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
           r: 6,
           life: 70,
           gravity: 0.15,
-          end: (s) => ablaze(w, f, s, 38, 170, 2.6),
+          end: (s) => ablaze(w, f, s, 38, 170, 3.6),
         },
       );
       if (n % 18 === 1) w.emit('shoot', f.x, f.y - 16, { tag: 'fire' });
@@ -629,10 +630,10 @@ export const fusedCasts: Record<FusionId, Cast> = {
           const x = x0 + dir * (24 + i * 25);
           const y = w.map.floorBelow(x, y0 - 20, 8);
           if (y === null) break;
-          const blow = hit(f, 15, 80, 4.4, 0.042, { source: 'zone', dir });
-          w.zone('rib', f.team, x, y, 26, 60, blow, { delay: 3 + i * 5, life: 11 });
+          const blow = hit(f, 22, 80, 4.4, 0.044, { source: 'zone', dir });
+          w.zone('rib', f.team, x, y, 26, 60, blow, { delay: 2 + i * 4, life: 11 });
           if (i < n - 1) continue;
-          w.after(3 + i * 5 + 8, () => {
+          w.after(2 + i * 4 + 8, () => {
             place(
               w,
               f,
@@ -664,7 +665,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
 
   blooddebt: {
     fire(w, f, rank) {
-      f.debt = 150;
+      f.debt = 120;
       f.debtRank = rank;
       f.owed = 0;
       f.paid = false;
@@ -688,7 +689,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
     },
     bared(w, f, _rank, by) {
       // The swing that found it must not bat it away as well.
-      setKeg(w, f, f.x, f.y, { state: 'lit', cd: 9, a: 62, n: 34, hp: 0 });
+      setKeg(w, f, f.x, f.y, { state: 'lit', cd: 9, a: 66, n: 40, hp: 0 });
       if (by) stepBehind(w, f, by);
       f.vx = f.facing * -5;
       f.invuln = Math.max(f.invuln, 22);
@@ -702,7 +703,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
   powderstar: {
     fire(w, f, rank) {
       const [p] = skyTargets(w, f, 1);
-      const blow = hit(f, 23, 74, 4, 0.04, { heavy: true, source: 'zone' });
+      const blow = hit(f, 27, 74, 4.2, 0.042, { heavy: true, source: 'zone' });
       w.zone('meteor', f.team, p.x, p.y, 54, 50, blow, {
         delay: 27,
         life: 6,
@@ -711,8 +712,8 @@ export const fusedCasts: Record<FusionId, Cast> = {
             const t = setKeg(w, f, z.x + vx * 5, z.y - 10, {
               life: 30 + i * 13,
               state: rank >= 2 ? 'rolling' : '',
-              a: 36,
-              n: 12,
+              a: 46,
+              n: 20,
             });
             t.vx = vx;
             t.vy = -4.4;
@@ -816,7 +817,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
     againFrom: 1,
     again(w, f, rank) {
       const some = f.hauled.some((e) => e.bind);
-      if (some) dash(w, f, 17, 6, rank >= 2 ? 46 : 0);
+      if (some) dash(w, f, 20, 6, rank >= 2 ? 46 : 0);
       return dive(w, f, rank) || some;
     },
   },
@@ -824,7 +825,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
   wrathday: {
     fire(w, f) {
       const y = w.map.floorBelow(f.x, f.y - 8, 10) ?? f.y + 10;
-      const light = hit(f, 13, 84, 4, 0.03, { source: 'zone' });
+      const light = hit(f, 11, 84, 3.8, 0.028, { source: 'zone' });
       w.zone('column', f.team, f.x, y, 44, 190, light, { delay: 5, life: 10 });
       f.invuln = Math.max(f.invuln, 9);
       f.vy = -9.8;
@@ -834,7 +835,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
       const n = soar(w, f, 17);
       if (n === 18)
         skyTargets(w, f, 3).forEach((p, i) => {
-          const blow = hit(f, 14, 80, 3.6, 0.034, { source: 'zone', heavy: i === 0 });
+          const blow = hit(f, 12, 80, 3.6, 0.034, { source: 'zone', heavy: i === 0 });
           w.zone('column', f.team, p.x, p.y, 34, 180, blow, { delay: 15 + i * 7, life: 8 });
         });
       return n >= 0;
@@ -854,7 +855,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
       if (n < 8 || n % NOON.every !== 1) return;
       const at = noonSpot(w, f);
       const jolt = n % 24 === 1;
-      const light = hit(f, 5, 70, jolt ? 1.6 : 0, 0.006, { soft: !jolt, source: 'zone' });
+      const light = hit(f, 9, 70, jolt ? 1.6 : 0, 0.006, { soft: !jolt, source: 'zone' });
       const box = { x: at.x - NOON.w / 2, y: at.y - NOON.high, w: NOON.w, h: NOON.high };
       w.strike(box, f.team, light, new Set());
       if (n % 16 === 1) w.emit('shoot', at.x, at.y - 10, { tag: 'holy' });
@@ -909,7 +910,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
       all.forEach((t, i) => {
         t.dead = true;
         const a = ((aim(f) + i * 14 * (aim(f) ? 1 : -1)) * Math.PI) / 180;
-        const cut = hit(f, 17, 50, 3.6, 0.036, { source: 'shot', heavy: true });
+        const cut = hit(f, 12, 50, 3.3, 0.03, { source: 'shot', heavy: true });
         w.shoot(
           'halo',
           f.team,
@@ -939,10 +940,10 @@ export const fusedCasts: Record<FusionId, Cast> = {
       if (by) stepBehind(w, f, by);
       else f.invuln = Math.max(f.invuln, 24);
       addVeil(w, f);
-      const light = hit(f, rank >= 2 ? 19 : 12, 60, 0, 0, {
+      const light = hit(f, rank >= 2 ? 34 : 26, 60, 0, 0, {
         dooms: rank >= 2,
         soft: true,
-        binds: { kind: 'stun', t: 62, blows: 1 },
+        binds: { kind: 'stun', t: 76, blows: 1 },
       });
       if (by) applyHit(w, by, light, by.x, midY(by));
       const burst = rank >= 2 ? hit(f, 10, 60, 0, 0, { source: 'zone', soft: true }) : null;
@@ -997,7 +998,7 @@ export function settle(w: World, f: Fighter): void {
   }
   // In the arena what is owed is counted in percent, which is less than the blows were worth.
   const worth = w.mode === 'arena' ? owed / 0.6 : owed;
-  const each = 5.5 + Math.min(14, worth * 0.42);
+  const each = 3 + Math.min(7, worth * 0.22);
   for (let i = 0; i < 8; i++) sickle(w, f, (i / 8) * 360, each, { life: 26, r: 10 });
   w.emit('explode', f.x, f.y - 12, { n: 40, tag: 'rage' });
 }

@@ -55,7 +55,7 @@ function skull(
 
 /* ---- Hounds ---- */
 
-const HOUND = { life: 360, speed: 3, leap: 58, bite: 6, rest: 42, hp: 24 };
+const HOUND = { life: 360, speed: 3, leap: 58, bite: 4, rest: 48, hp: 24 };
 
 export function loose(
   w: World,
@@ -139,7 +139,7 @@ function houndEnds(w: World, t: Thing): void {
 
 /* ---- Man-Trap ---- */
 
-const JAWS = { life: 20 * 60, arm: 16, hold: 62, dmg: 9, rest: 210 };
+const JAWS = { life: 20 * 60, arm: 16, hold: 80, dmg: 15, rest: 210 };
 
 /** Lays open jaws where something came down. */
 export function layJaws(w: World, f: Fighter, x: number, y: number, rank: number): void {
@@ -228,7 +228,7 @@ export function rushStep(
 
 /* ---- Pitch ---- */
 
-const PITCH = { life: 420, w: 84, burn: 170, tick: 2.8 };
+const PITCH = { life: 420, w: 84, burn: 200, tick: 5 };
 
 /** Whether a foe stands in it. */
 const wades = (t: Thing, e: Entity): boolean =>
@@ -255,7 +255,7 @@ function kindle(w: World, t: Thing): void {
     w.strike(
       { x: t.x - t.w / 2, y: t.y - 40, w: t.w, h: 44 },
       t.team,
-      hit(t.owner, 14, 84, 4.6, 0.034, { source: 'zone', burns: true }),
+      hit(t.owner, 18, 84, 4.6, 0.036, { source: 'zone', burns: true }),
       new Set(),
     );
 }
@@ -422,7 +422,7 @@ export function bleed(w: World, f: Fighter, heavy: boolean): void {
 /** How long the chest is bared, counted from the cast. */
 export const BARE = 30;
 /** What comes back for a blow: so much, and a share of what it would have dealt. */
-const REPAID = { dmg: 15, share: 1.1, most: 30 };
+const REPAID = { dmg: 12, share: 0.9, most: 26 };
 
 /** Steps through the dark to right behind someone. */
 export function stepBehind(w: World, f: Fighter, by: Entity): void {
@@ -446,7 +446,7 @@ export function stepBehind(w: World, f: Fighter, by: Entity): void {
 
 /* ---- Powder Keg ---- */
 
-const KEG = { life: 480, r: 46, dmg: 25 };
+const KEG = { life: 480, r: 54, dmg: 38 };
 
 export function setKeg(
   w: World,
@@ -650,7 +650,7 @@ export const hellCasts: Record<HellSpell, Cast> = {
         const at = { x: x + dx * d, y: y + dy * d };
         if (w.map.solidAt(at.x, at.y)) break;
         const box = { x: at.x - r, y: at.y - r, w: r * 2, h: r * 2 };
-        w.strike(box, f.team, hit(f, 3.4, 30, 0.8, 0, { soft: n % 21 !== 1, burns: true }), struck);
+        w.strike(box, f.team, hit(f, 6.4, 30, 0.8, 0, { soft: n % 14 !== 1, burns: true }), struck);
         if (rank >= 2 && n % 21 === 1 && d > 30) ablaze(w, f, at, 34, 90, 1.8);
       }
       if (n % 14 === 1) w.emit('shoot', x, y, { tag: 'fire' });
