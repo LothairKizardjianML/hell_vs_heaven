@@ -1,10 +1,11 @@
 import { text } from '../art/font';
+import { huntPlace } from '../art/place';
 import { ANIM_FRAMES, type AnimId } from '../art/poses';
 import { heroFor, prepare, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { prepareFoes } from '../render/anim';
 import { drawBag } from '../render/bag';
-import { drawRunHud } from '../render/hud';
+import { drawRunHud, stallsOf } from '../render/hud';
 import { clock, drawChoices, drawPips, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { rumbleFor } from '../input/rumble';
@@ -81,6 +82,7 @@ export class RunScene implements Scene {
       this.config.seed + s.room * 101,
       alt,
       this.sessions.length > 1 ? 0.75 : 1,
+      huntPlace(s.faction, s.type, s.room),
     );
     v.snap(this.views[i]);
     v.ears.enter(s.type);
@@ -155,6 +157,7 @@ export class RunScene implements Scene {
         chest: s.chest,
         portals: s.portals,
         shop: s.shop,
+        stalls: stallsOf(s),
         grave: s.grave,
         prompt: s.prompt,
         key: input.label(player, 'Up'),

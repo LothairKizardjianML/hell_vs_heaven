@@ -1,3 +1,4 @@
+import { placeOf } from '../art/place';
 import { text } from '../art/font';
 import { heroFor, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
@@ -42,7 +43,14 @@ export class ArenaScene implements Scene {
     const { decree, decider } = config.series;
     this.match = new ArenaMatch(stage, builds, seed, decree, decider ? LAST_STOCKS : STOCKS);
     this.alts = [false, builds[0].faction === builds[1].faction];
-    this.view = new WorldView(this.match.world, stage.theme, config.seed, this.alts);
+    this.view = new WorldView(
+      this.match.world,
+      stage.theme,
+      config.seed,
+      this.alts,
+      1,
+      placeOf(stage),
+    );
     this.view.snap(VIEW);
     this.view.ears.enter(stage.id);
     this.cpu = config.solo

@@ -4,25 +4,35 @@ import { DIG, ENEMY_TEAM, PRAYER } from '../sim/enemies';
 import { SMALL, plateOf, shelteredBy } from '../sim/traits';
 import { TRAITS } from '../content/traits';
 import { Ears } from '../audio/ears';
-import { BACKDROP_W, drawBackdrop } from '../art/backdrop';
 import {
-  chestArt,
   drawPool,
   flame,
-  pickupArt,
-  portal,
   roomColor,
   shotArt,
   slash,
   stab,
   type ShotArt,
   type SlashTint,
-  soulArt,
 } from '../art/fx';
+import { pickupArt, soulArt } from '../art/pickups';
+import { chestArt, graveArt, merchantArt, portal, stallArt, standard } from '../art/rooms';
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
-import { DENSITY, Pix, css, mix, outline, paste, silhouette, type Sprite } from '../art/pixels';
-import { drawTerrain, glow, plankArt, type Terrain, type Theme } from '../art/terrain';
+import {
+  DENSITY,
+  Pix,
+  css,
+  makeCanvas,
+  mix,
+  outline,
+  paste,
+  silhouette,
+  type Sprite,
+} from '../art/pixels';
+import { drawTerrain, glow, plankArt, type Light, type Terrain, type Theme } from '../art/terrain';
+import { fire, type FlameId } from '../art/light';
+import { dice } from '../art/paint';
+import { drawPlace, type PlaceId } from '../art/place';
 import { FACTIONS, type Faction } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
 import { MOVES } from '../content/weapons';
@@ -36,11 +46,13 @@ import { clamp, lerp } from '../core/math';
 import type { Enemy, Entity, Fighter, GameEvent, Zone } from '../sim/entities';
 import type { Chest, Grave, Portal, ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
-import { enemySprite, fighterSprite, poseSprite } from './anim';
+import { ELITE, enemySprite, fighterSprite, poseSprite } from './anim';
 import { SPELL_EVENTS, SpellFx } from './spell-fx';
 import { moundSprite } from '../art/sprites';
-import { FxLayer, drawLoop, type RampId } from './fx-layer';
+import { FxLayer, type RampId } from './fx-layer';
 import { Particles } from './particles';
+import { drawWarning } from './kit';
+import { arc, beam, column, ring, snap, threat } from './strokes';
 
 export const FIRE = [0xffd078, 0xf08a2c, 0xc8481a, 0x7c2010];
 const SOUL_DUST = [0xffffff, 0xc8e4ff, 0x70a8ff];
@@ -87,6 +99,8 @@ export interface Props {
   chest: Chest | null;
   portals: Portal[];
   shop: ShopItem[];
+  /** Where goods lie for sale, each with the colour of what it holds. */
+  stalls: { x: number; y: number; color: number }[];
   grave: Grave | null;
   prompt: { x: number; y: number; text: string } | null;
   key: string;
@@ -107,13 +121,15 @@ function risen(e: Enemy): number {
   return 1;
 }
 
-/** One of Heaven's marks, in light. */
+/** One of Heaven's marks: a nail of light. */
 function star(g: CanvasRenderingContext2D, x: number, y: number): void {
   g.drawImage(glow(0xffe9a0), x - 8, y - 8, 16, 16);
-  g.fillStyle = '#fff6d0';
-  g.fillRect(x - 0.5, y - 4.5, 1, 9);
-  g.fillRect(x - 2.5, y - 1, 5, 1);
-  g.fillRect(x - 1, y - 2, 2, 3);
+  g.fillStyle = '#f0cc70';
+  g.fillRect(x - 2.5, y - 2, 5, 1.5);
+  g.fillRect(x - 1, y - 4.5, 2, 9);
+  g.fillStyle = '#fffdf0';
+  g.fillRect(x - 2, y - 1.5, 4, 0.5);
+  g.fillRect(x - 0.5, y - 4, 1, 9.5);
 }
 
 /** Marks on their way from the slain to the next foe. */
@@ -143,6 +159,8 @@ export class WorldView {
   private shake = 0;
   private time = 0;
   private flashes: { color: string; k: number }[] = [];
+  /** Everything is drawn here first, at one size of pixel, and then shown as large as the camera wants. */
+  private readonly film = makeCanvas(1, 1);
   /** Darkness over a room of the hunt until the part in sight is painted, then lifting. */
   private curtain: number;
   /** A cone of light where someone was knocked out. */
@@ -158,8 +176,9 @@ export class WorldView {
     private readonly alt: readonly boolean[],
     /** Share of the sound this view may make. Less in split screen. */
     loud = 1,
+    private readonly place: PlaceId = theme === 'heaven' ? 'terraces' : 'march',
   ) {
-    this.terrain = drawTerrain(world.map, theme, seed);
+    this.terrain = drawTerrain(world.map, place, seed);
     this.side = theme === 'heaven' ? 'heaven' : 'hell';
     this.ears = new Ears(world, this.side, loud);
     // Light adds up quickly on Heaven's bright sky.
@@ -453,7 +472,7 @@ export class WorldView {
         fx.hold(`aegis${f.id}`, 'divineShield', f.x, f.y + 7, { ramp: 'moon', radius: 24 });
       if (f.state === 'dizzy') fx.hold(`dizzy${f.id}`, 'stunned', f.x, f.y + 4);
       if (f.state === 'attack' && f.charge > 6)
-        fx.hold(`charge${f.id}`, 'spellCharge', f.x - 15 * f.facing, f.y + 6, {
+        fx.hold(`charge${f.id}`, 'spellCharge', f.x - 9 * f.facing, f.y - 19, {
           ramp: f.faction === 'hell' ? 'ember' : 'grace',
           flip: f.facing < 0,
           light: 0.7,
@@ -1030,41 +1049,54 @@ export class WorldView {
     }
   }
 
-  draw(g: CanvasRenderingContext2D, view: View, props?: Props): void {
+  /** Readies the film for a view, with one unit of the world at two of its pixels. */
+  private expose(w: number, h: number, camX: number, camY: number): CanvasRenderingContext2D {
+    const { film } = this;
+    const [pw, ph] = [Math.ceil(w * DENSITY) + 4, Math.ceil(h * DENSITY) + 4];
+    if (film.width < pw || film.height < ph) {
+      film.width = Math.max(film.width, pw);
+      film.height = Math.max(film.height, ph);
+    }
+    const g = film.getContext('2d')!;
+    g.setTransform(DENSITY, 0, 0, DENSITY, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    const { world } = this;
+    const dx = camX + w / 2 - world.map.pxW / 2;
+    const dy = camY + h / 2 - (world.mode === 'arena' ? REST : world.map.pxH - h / 2);
+    drawPlace(g, this.place, dx, dy, w + 1, h + 1, this.time);
+    g.translate(-camX, -camY);
+    return g;
+  }
+
+  draw(screen: CanvasRenderingContext2D, view: View, props?: Props): void {
     const { cam, world, terrain } = this;
     // Painting it at once would stop the game, which the other player would notice.
     const ms = this.curtain === 1 ? ROOM_MS : Infinity;
     if (!terrain.reach(cam.x - 4, cam.x + view.w / cam.zoom + 4, ms)) {
-      g.fillStyle = '#000';
-      g.fillRect(view.x, view.y, view.w, view.h);
+      screen.fillStyle = '#000';
+      screen.fillRect(view.x, view.y, view.w, view.h);
       return;
     }
     const { rng } = this.parts;
     const sx = this.shake ? (rng.next() - 0.5) * this.shake : 0;
     const sy = this.shake ? (rng.next() - 0.5) * this.shake : 0;
-    g.save();
-    g.beginPath();
-    g.rect(view.x, view.y, view.w, view.h);
-    g.clip();
-    g.translate(view.x, view.y);
-    if (world.mode === 'arena') {
-      // Arena skies are centred on the stage, so that both halves of Purgatory show.
-      const dx = cam.x + view.w / 2 / cam.zoom - world.map.pxW / 2;
-      drawBackdrop(g, this.theme, (BACKDROP_W - view.w) / 2, dx, cam.y, view.w, view.h, this.time);
-    } else drawBackdrop(g, this.theme, 0, cam.x, cam.y, view.w, view.h, this.time);
-    g.scale(cam.zoom, cam.zoom);
-    g.translate(-cam.x + sx, -cam.y + sy);
+    const [vw, vh] = [view.w / cam.zoom, view.h / cam.zoom];
+    // The camera stops between pixels only when the film is shown.
+    const camX = Math.floor((cam.x - sx) * DENSITY) / DENSITY;
+    const camY = Math.floor((cam.y - sy) * DENSITY) / DENSITY;
+    const g = this.expose(vw, vh, camX, camY);
 
     this.lights(g, 0.55);
     drawBehind(g, world);
     g.drawImage(terrain.img, 0, 0, world.map.pxW, world.map.pxH);
     for (const l of terrain.lights)
-      if (l.flame) drawLoop(g, 'brazier', this.time + l.x * 0.13, l.x, l.y + 30, 0.7);
+      if (l.flame) this.put(g, fire(this.fireOf(l), l.flame, this.time + l.x * 0.13), l.x, l.y);
     for (const p of world.planks) this.plank(g, p);
     drawFixtures(g, world, this.time);
     if (props) this.props(g, props);
-    const seen = [cam.x - 8, cam.y - 8, view.w / cam.zoom + 16, view.h / cam.zoom + 16] as const;
-    this.fx.prepare(...seen);
+    this.fx.prepare(cam.x - 8, cam.y - 8, vw + 16, vh + 16);
     this.fx.draw(g, 'back');
     for (const z of world.zones)
       if (z.kind === 'sanctuary' || z.kind === 'fire' || z.age <= z.delay) this.zone(g, z);
@@ -1091,7 +1123,7 @@ export class WorldView {
     this.spells.front(g);
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
-    for (const p of terrain.pools) drawPool(g, p.x, p.y, p.w, p.side, this.time);
+    for (const p of terrain.pools) drawPool(g, p.x, p.y, p.w, this.side, this.time);
     this.fx.draw(g, 'front');
     this.parts.draw(g);
     this.lights(g, 0.5);
@@ -1111,9 +1143,21 @@ export class WorldView {
       const bob = Math.sin(this.time * 6) * 1.5;
       text(g, `${props.key}  ${t}`, x, y - 8 + bob, { align: 'center', color: 0xffe9a0 });
     }
-    g.restore();
-    g.drawImage(vignette(), view.x, view.y, view.w, view.h);
+    this.show(screen, view, cam.x - sx - camX, cam.y - sy - camY, vw, vh);
+  }
 
+  /** Shows the film on the screen, and what lies over everything. */
+  private show(
+    g: CanvasRenderingContext2D,
+    view: View,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): void {
+    const k = DENSITY;
+    g.drawImage(this.film, x * k, y * k, w * k, h * k, view.x, view.y, view.w, view.h);
+    g.drawImage(vignette(), view.x, view.y, view.w, view.h);
     for (const f of this.flashes) {
       g.globalAlpha = f.k;
       g.fillStyle = f.color;
@@ -1127,6 +1171,10 @@ export class WorldView {
       g.fillRect(view.x, view.y, view.w, view.h);
       g.globalAlpha = 1;
     }
+  }
+
+  private fireOf(l: Light): FlameId {
+    return l.color === 0xff7a28 ? 'hell' : 'heaven';
   }
 
   /** A length of the bridge: whole, shaking, falling away, or about to return. */
@@ -1165,7 +1213,7 @@ export class WorldView {
       at(s.x, s.y, s.r * 4.2, s.hit.element === 'holy' ? 0xffe9a0 : 0xff7a28, 1);
     for (const f of this.world.fighters)
       if (f.state !== 'dead') {
-        at(f.x, f.y - 14, 44, FACTIONS[f.faction].color, 0.34);
+        at(f.x, f.y - 14, 40, FACTIONS[f.faction].color, 0.12);
         if (f.surge > 0) at(f.x, f.y - 14, 40, 0x70a8ff, 0.9);
       }
     g.globalAlpha = 1;
@@ -1282,20 +1330,12 @@ export class WorldView {
   /** Heaven's veil: two thin arcs of light that turn around whoever wears it. */
   private veil(g: CanvasRenderingContext2D, f: Fighter): void {
     if (f.wardT < 60 && this.world.frame % 8 < 4) return;
-    g.save();
-    g.translate(f.x, f.y - 14);
-    g.strokeStyle = '#ffe9a0';
-    g.lineWidth = 1;
     for (const [i, r] of [17, 20].entries()) {
       const a = this.time * (i ? -1.7 : 2.3);
-      g.globalAlpha = i ? 0.5 : 0.85;
-      for (const o of [0, Math.PI]) {
-        g.beginPath();
-        g.arc(0, 0, r, a + o, a + o + 1.9);
-        g.stroke();
-      }
+      g.globalAlpha = i ? 0.55 : 0.95;
+      for (const o of [0, Math.PI]) arc(g, f.x, f.y - 14, r, a + o, a + o + 1.9, 2, 0xffe9a0);
     }
-    g.restore();
+    g.globalAlpha = 1;
   }
 
   /** A lost soul, with a ring that empties as it gives in. */
@@ -1314,16 +1354,9 @@ export class WorldView {
     this.put(g, s.flash > 3 ? { ...art, img: silhouette(art.img) } : art, s.x + jolt, s.y);
     if (ready) {
       const k = clamp(s.hp / SOUL.hp, 0, 1);
-      g.lineWidth = 4;
-      g.strokeStyle = '#141a3c';
-      g.beginPath();
-      g.arc(s.x, s.y, 18, 0, Math.PI * 2);
-      g.stroke();
-      g.lineWidth = 2;
-      g.strokeStyle = '#c8e4ff';
-      g.beginPath();
-      g.arc(s.x, s.y, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k);
-      g.stroke();
+      ring(g, s.x, s.y, 20.5, 4, 0x101c34);
+      const top = -Math.PI / 2;
+      if (k > 0) arc(g, s.x, s.y, 19.5, top, top + Math.PI * 2 * k, 2, 0xc4e8f4, { blunt: true });
     }
     g.globalAlpha = 1;
     if (this.world.frame % 4 === 0)
@@ -1340,18 +1373,12 @@ export class WorldView {
   private wall(g: CanvasRenderingContext2D, e: Enemy): void {
     const x = e.x + e.facing * 3;
     const mid = e.facing > 0 ? 0 : Math.PI;
-    g.strokeStyle = css(e.hitstop > 0 ? 0xffffff : 0xff6050);
-    for (const [r, width, alpha] of [
-      [17, 5, 0.35],
-      [18, 2, 0.95],
-    ]) {
-      g.globalAlpha = alpha;
-      g.lineWidth = width;
-      g.beginPath();
-      g.arc(x, e.y - 14, r, mid - 1.15, mid + 1.15);
-      g.stroke();
-    }
+    const color = e.hitstop > 0 ? 0xffffff : 0xff6050;
+    g.globalAlpha = 0.4;
+    arc(g, x, e.y - 14, 19, mid - 1.2, mid + 1.2, 6, color);
     g.globalAlpha = 1;
+    arc(g, x, e.y - 14, 19, mid - 1.1, mid + 1.1, 2, color);
+    arc(g, x, e.y - 14, 15, mid - 0.7, mid + 0.4, 1, 0xffc8b8);
   }
 
   /** The sweep of an invader's blade, over the space where it cuts. */
@@ -1377,23 +1404,26 @@ export class WorldView {
     const x = f.x + jolt;
     const y = f.y - 13;
     const color = isPerfect(f) ? 0xffffff : mix(0xff3020, FACTIONS[f.faction].color, k);
-    g.fillStyle = css(color);
-    g.globalAlpha = f.hitstop > 0 ? 0.62 : 0.36;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-    g.globalAlpha = 0.95;
-    g.strokeStyle = css(color);
-    g.lineWidth = 2;
-    g.stroke();
-    // A highlight up and to the left makes it read as a ball.
-    g.strokeStyle = '#ffffff';
-    g.globalAlpha = 0.8;
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.arc(x, y, r - 4, Math.PI * 1.08, Math.PI * 1.42);
-    g.stroke();
+    g.globalAlpha = f.hitstop > 0 ? 0.5 : 0.22;
+    ring(g, x, y, r, r, color);
+    // Thicker toward its edge, like glass.
+    g.globalAlpha = 0.3;
+    ring(g, x, y, r, r * 0.26, color);
     g.globalAlpha = 1;
+    ring(g, x, y, r, 1.5, mix(color, 0xffffff, 0.2));
+    arc(g, x, y, r - 3.5, Math.PI * 1.06, Math.PI * 1.44, 2.5, 0xffffff);
+    arc(g, x, y, r - 3, Math.PI * 0.14, Math.PI * 0.36, 1, mix(color, 0xffffff, 0.6));
+    // Cracks run in from the rim once it is about to give.
+    if (k < 0.5) {
+      g.fillStyle = '#ffffff';
+      for (let i = 0; i < 3 + (1 - k * 2) * 5; i++) {
+        const a = i * 2.4 + 0.5;
+        for (let q = 0; q < r * (0.7 - k * 0.6); q += 1) {
+          const b = a + Math.sin(q * 0.9 + i) * 0.13;
+          g.fillRect(snap(x + Math.cos(b) * (r - q)), snap(y + Math.sin(b) * (r - q)), 0.5, 0.5);
+        }
+      }
+    }
   }
 
   /** The bright sweep that follows a weapon. */
@@ -1454,7 +1484,7 @@ export class WorldView {
     if (e.state === 'under') return this.furrow(g, e);
     const b = this.body(e.id);
     const s = enemySprite(e, b.stride, this.time);
-    const scale = e.elite ? 1.25 : e.small ? SMALL : 1;
+    const scale = e.elite ? ELITE : e.small ? SMALL : 1;
     const traits = e.traits.map((t) => TRAITS[t]);
     const guarded = shelteredBy(this.world, e) !== undefined;
     if (e.state === 'spawn') {
@@ -1509,7 +1539,7 @@ export class WorldView {
     if (e.raised) {
       // Not quite here, and worth nothing.
       g.globalAlpha *= 0.8;
-      this.put(g, outline(s, 0xfbeab0), e.x + jig, e.y, e.facing, scale, scale);
+      this.put(g, outline(s, 0xfbeab0), e.x + jig, e.y, e.facing);
     }
     const rise = e.kind === 'digger' ? risen(e) : 1;
     if (rise < 1) {
@@ -1519,21 +1549,22 @@ export class WorldView {
       g.clip();
       g.translate(0, (1 - rise) * 46 * scale);
     }
+    // An elite carries the colours it fights under.
+    if (e.elite && traits[0])
+      this.put(
+        g,
+        standard(traits[0].color, Math.round(e.h * 0.9), this.time * 9 + e.id),
+        e.x + jig - e.facing * 3,
+        e.y - e.h * 0.5,
+        e.facing,
+      );
     // The rim names the trait at a glance. Allies of a herald wear its colour.
     const rims = guarded ? [TRAITS.herald] : traits;
     if (rims.length > 0) {
       const rim = rims[Math.floor(this.time * 1.5) % rims.length].color;
-      this.put(g, outline(s, rim), e.x + jig, e.y, e.facing, scale, scale);
+      this.put(g, outline(s, rim), e.x + jig, e.y, e.facing);
     }
-    this.put(
-      g,
-      e.flash > 2 ? { ...s, img: silhouette(s.img) } : s,
-      e.x + jig,
-      e.y,
-      e.facing,
-      scale,
-      scale,
-    );
+    this.put(g, e.flash > 2 ? { ...s, img: silhouette(s.img) } : s, e.x + jig, e.y, e.facing);
     if (rise < 1) g.restore();
     g.globalAlpha = 1;
     if (e.kind === 'digger' && e.grounded && (rise < 1 || e.pattern === 'open'))
@@ -1594,16 +1625,10 @@ export class WorldView {
     this.put(g, moundSprite(7), e.x, e.y + 1.5 + Math.sin(this.time * 22) * 0.8);
   }
 
-  /** Where a digger is about to break out: danger from foes is always this red. */
+  /** Where a digger is about to break out. */
   private grave(g: CanvasRenderingContext2D, e: Enemy): void {
     const k = Math.min(1, e.t / DIG.warn);
-    const left = e.x - DIG.wide / 2;
-    g.fillStyle = '#ff2030';
-    g.globalAlpha = 0.12 + 0.24 * k;
-    g.fillRect(left, e.y - DIG.tall, DIG.wide, DIG.tall);
-    g.globalAlpha = this.world.frame % 6 < 3 ? 1 : 0.6;
-    g.fillRect(left, e.y - 2, DIG.wide, 2);
-    g.globalAlpha = 1;
+    threat(g, e.x - DIG.wide / 2, e.y, DIG.wide, DIG.tall, k, this.world.frame % 6 < 3);
   }
 
   /** Beads of light run to a corpse, and its shape comes back as the ring around it closes. */
@@ -1634,11 +1659,7 @@ export class WorldView {
     g.globalCompositeOperation = 'lighter';
     g.globalAlpha = 0.5 + 0.4 * k;
     g.drawImage(glow(0xffe9a0), dead.x - 24, dead.y - 30, 48, 48);
-    g.strokeStyle = '#ffe9a0';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.ellipse(dead.x, dead.y - 1, 17, 4, 0, 0, Math.PI * 2 * k);
-    g.stroke();
+    arc(g, dead.x, dead.y - 1, 18, 0, Math.PI * 2 * k, 1, 0xffe9a0, { flat: 0.24, blunt: true });
     g.fillStyle = '#fffdf0';
     for (let i = 0; i < 7; i++) {
       const q = (this.time * 0.9 + i / 7) % 1;
@@ -1724,38 +1745,26 @@ export class WorldView {
   private zone(g: CanvasRenderingContext2D, z: Zone): void {
     if (this.spells.zone(g, z)) return;
     const holy = z.hit.element === 'holy';
-    const [hot, mid, low] = holy
-      ? ['#ffffff', '#fff0a0', '#e8b040']
-      : ['#fff0b0', '#ff9a30', '#d0381c'];
+    const [hot, mid, low] = holy ? [0xffffff, 0xfbeab0, 0xc8983c] : [0xfff0c8, 0xf07a24, 0xb83a14];
     const left = Math.round(z.x - z.w / 2);
     if (z.age <= z.delay) {
       // A mark on the ground shows where it will strike.
+      const side = holy ? 'heaven' : 'hell';
       const k = z.age / z.delay;
-      g.globalAlpha = 0.35 + 0.5 * k;
-      g.fillStyle = this.world.frame % 6 < 3 ? mid : low;
-      const w = z.w * (1.4 - 0.4 * k);
-      g.fillRect(Math.round(z.x - w / 2), z.y - 2, w, 2);
-      if (z.team === ENEMY_TEAM) {
-        // Danger from foes is always the same red, readable on any sky.
-        g.fillStyle = '#ff2030';
-        g.globalAlpha = 0.14 + 0.24 * k;
-        g.fillRect(left, z.y - z.h, z.w, z.h);
-        g.globalAlpha = this.world.frame % 6 < 3 ? 1 : 0.6;
-        g.fillRect(left, z.y - 3, z.w, 3);
-      } else if (z.hit.element === 'holy') {
-        g.globalAlpha = 0.12 + 0.2 * k;
-        g.fillRect(z.x - 2 - 4 * k, z.y - z.h, 4 + 8 * k, z.h);
-      }
-      g.globalAlpha = 1;
+      drawWarning(g, side, z.x, z.y, z.w, z.h, k, this.time, z.team === ENEMY_TEAM);
       return;
     }
     const k = clamp((z.age - z.delay) / z.life, 0, 1);
     switch (z.kind) {
       case 'fire':
-        g.globalAlpha = Math.min(1, (1 - k) * 3);
         for (let x = left + 9, i = 0; x <= left + z.w - 8; x += 13, i++)
-          this.put(g, flame('hell', this.time * 12 + x, i % 2 ? 0.6 : 0.8), x, z.y + 1);
-        g.globalAlpha = 1;
+          // It burns down instead of fading.
+          this.put(
+            g,
+            flame('hell', this.time * 12 + x, (i % 2 ? 0.6 : 0.8) * Math.min(1, (1 - k) * 3 + 0.2)),
+            x,
+            z.y + 1,
+          );
         return;
       case 'incense':
         // Smoke lit from within. It clings to where the bowl passed.
@@ -1780,19 +1789,9 @@ export class WorldView {
         // A steady beam. It flickers on each tick and gathers width before its burst.
         const beat = 1 - ((z.age - z.delay) % z.every) / z.every;
         const w = z.w * (0.42 + 0.16 * beat + 0.25 * k * k) * Math.min(1, (z.age - z.delay) / 6);
-        g.globalCompositeOperation = 'lighter';
-        for (const [m, c, a] of [
-          [1.9, low, 0.22],
-          [1, mid, 0.5],
-          [0.36, hot, 0.85],
-        ] as const) {
-          g.fillStyle = c;
-          g.globalAlpha = a;
-          g.fillRect(Math.round(z.x - (w * m) / 2), z.y - z.h - 90, Math.round(w * m), z.h + 90);
-        }
-        g.globalAlpha = 0.7;
-        g.drawImage(glow(0xffe9a0), z.x - 34, z.y - 22, 68, 34);
-        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'screen';
+        g.drawImage(glow(0xffe9a0), z.x - 40, z.y - 30, 80, 44);
+        column(g, z.x, z.y, w * 1.7, z.h + 90, [low, low, mid, hot], 0.8, this.time);
         g.globalCompositeOperation = 'source-over';
         if (this.world.frame % 3 === 0)
           this.parts.burst(z.x, z.y - 3, {
@@ -1806,40 +1805,38 @@ export class WorldView {
         return;
       }
       case 'column': {
-        const w = z.w * (1 - k * 0.75);
-        g.globalCompositeOperation = 'lighter';
-        g.globalAlpha = 1 - k * 0.5;
-        for (const [m, c] of [
-          [1.5, low],
-          [1, mid],
-          [0.5, hot],
-        ] as const) {
-          g.fillStyle = c;
-          g.globalAlpha = (1 - k) * (m > 1 ? 0.35 : 0.9);
-          g.fillRect(z.x - (w * m) / 2, z.y - z.h - 60, w * m, z.h + 60);
-        }
-        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'screen';
+        const w = z.w * 1.4 * (1 - k * 0.85);
+        column(g, z.x, z.y, w, z.h + 60, [low, mid, mid, hot], 1 - k * 0.6, this.time);
         g.globalCompositeOperation = 'source-over';
         return;
       }
       case 'sanctuary': {
-        const pulse = 0.55 + 0.2 * Math.sin(this.time * 5);
-        g.globalCompositeOperation = 'lighter';
-        g.globalAlpha = pulse * Math.min(1, (1 - k) * 6);
-        g.drawImage(glow(0xffe9a0), left - 10, z.y - 34, z.w + 20, 50);
-        g.fillStyle = '#fff0a0';
-        g.fillRect(left, z.y - 2, z.w, 2);
-        for (let i = 0; i <= 6; i++) {
-          const x = left + (i / 6) * z.w;
-          g.fillRect(Math.round(x) - 1, z.y - 8 - Math.abs(Math.sin(this.time * 3 + i)) * 12, 2, 8);
-        }
+        const on = Math.min(1, (1 - k) * 6, (z.age - z.delay) / 10);
+        g.globalCompositeOperation = 'screen';
+        g.globalAlpha = (0.55 + 0.1 * Math.sin(this.time * 3)) * on;
+        g.drawImage(glow(0xffe9a0), left - 14, z.y - 36, z.w + 28, 52);
         g.globalAlpha = 1;
         g.globalCompositeOperation = 'source-over';
+        // A row of candles that nobody lit.
+        g.fillStyle = '#f0cc70';
+        g.fillRect(left, z.y - 1, z.w, 1);
+        const n = Math.max(3, Math.round(z.w / 15));
+        for (let i = 0; i <= n; i++) {
+          const x = snap(left + (i / n) * z.w);
+          const tall = 4 + dice(i, z.id) * 6;
+          g.fillStyle = '#c8983c';
+          g.fillRect(x - 1, z.y - tall, 2, tall);
+          g.fillStyle = '#fbeab0';
+          g.fillRect(x - 1, z.y - tall, 1, tall);
+          this.put(g, fire('heaven', 0.25 * on, this.time + i * 0.37), x, z.y - tall);
+        }
         return;
       }
     }
   }
 
+  /** Light from the edge of the stage, where someone went over it. */
   private koBeam(
     g: CanvasRenderingContext2D,
     k: { x: number; y: number; dx: number; dy: number; age: number; color: number },
@@ -1847,62 +1844,79 @@ export class WorldView {
     const t = k.age / 50;
     const w = 46 * Math.sin(Math.min(1, t * 1.5 + 0.15) * Math.PI);
     if (w <= 0) return;
-    g.save();
-    g.translate(k.x - k.dx * 40, k.y - k.dy * 40);
-    g.rotate(Math.atan2(k.dy, k.dx));
-    g.globalCompositeOperation = 'lighter';
-    for (const [m, c] of [
-      [1, css(k.color)],
-      [0.6, css(mix(k.color, 0xffffff, 0.5))],
-      [0.25, '#ffffff'],
-    ] as const) {
-      g.globalAlpha = 0.7 * (1 - t);
-      g.fillStyle = c;
-      g.beginPath();
-      g.moveTo(0, -w * m);
-      g.lineTo(620, -w * m * 0.15);
-      g.lineTo(620, w * m * 0.15);
-      g.lineTo(0, w * m);
-      g.fill();
+    const [x, y] = [k.x - k.dx * 40, k.y - k.dy * 40];
+    const beat = k.age >> 2;
+    g.globalCompositeOperation = 'screen';
+    for (const [m, color, a] of [
+      [1.25, mix(k.color, 0x200810, 0.4), 0.55],
+      [0.9, k.color, 0.7],
+      [0.55, mix(k.color, 0xffffff, 0.5), 0.8],
+      [0.24, 0xffffff, 0.95],
+    ])
+      beam(g, x, y, k.dx, k.dy, 620, w * m, color, a * (1 - t), beat);
+    g.globalCompositeOperation = 'source-over';
+    // Splinters fly along it.
+    for (let i = 0; i < 16; i++) {
+      const q = (t * 1.6 + dice(i, 720)) % 1;
+      const side = (dice(i, 721) - 0.5) * w * 2.2;
+      const d = 20 + q * 460;
+      beam(
+        g,
+        x + k.dx * d - k.dy * side,
+        y + k.dy * d + k.dx * side,
+        k.dx,
+        k.dy,
+        26 * (1 - q),
+        1,
+        0xffffff,
+        1 - t,
+        i,
+      );
     }
-    g.restore();
   }
 
   private props(g: CanvasRenderingContext2D, p: Props): void {
-    if (p.grave) {
-      // A small flame over what was lost, bright enough to find from across the room.
-      const { x, y } = p.grave;
-      const own = this.side === 'hell' ? 0xff8a30 : 0xffe08a;
-      g.globalCompositeOperation = 'lighter';
-      g.globalAlpha = 0.6 + 0.2 * Math.sin(this.time * 4);
-      g.drawImage(glow(own), x - 36, y - 48, 72, 72);
+    const shine = (color: number, x: number, y: number, r: number, a: number): void => {
+      g.globalCompositeOperation = 'screen';
+      g.globalAlpha = a;
+      g.drawImage(glow(color), x - r, y - r, r * 2, r * 2);
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
-      this.put(g, flame(this.side, this.time * 10, 1), x, y);
+    };
+    if (p.grave) {
+      // A fire before what was lost, bright enough to find from across the room.
+      const { x, y } = p.grave;
+      shine(
+        this.side === 'hell' ? 0xff8a30 : 0xffe08a,
+        x,
+        y - 12,
+        36,
+        0.6 + 0.1 * Math.sin(this.time * 4),
+      );
+      this.put(g, graveArt(this.side), x, y);
+      this.put(g, flame(this.side, this.time * 10, 0.9), x - 9, y);
     }
     for (const d of p.portals) {
       this.put(g, portal(this.side, this.time * 9), d.x, d.y);
-      const bob = Math.sin(this.time * 3 + d.x) * 1.5;
-      const img = icon(d.type as IconId);
-      g.drawImage(img, Math.round(d.x - 9), Math.round(d.y - 36 + bob));
-      g.globalCompositeOperation = 'lighter';
-      g.globalAlpha = 0.5;
-      g.drawImage(glow(roomColor[d.type]), d.x - 34, d.y - 62, 68, 68);
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = 'source-over';
+      shine(roomColor[d.type], d.x, d.y - 28, 34, 0.5);
+      const bob = Math.round(Math.sin(this.time * 2.4 + d.x) * 3) / 2;
+      g.drawImage(icon(d.type as IconId), Math.round(d.x - 9), Math.round(d.y - 36) + bob, 18, 18);
     }
     if (p.chest) {
-      if (!p.chest.open) {
-        g.globalCompositeOperation = 'lighter';
-        g.drawImage(glow(0xffe070), p.chest.x - 40, p.chest.y - 52, 80, 80);
-        g.globalCompositeOperation = 'source-over';
-      }
-      this.put(g, chestArt(this.side, p.chest.open), p.chest.x, p.chest.y);
+      const { x, y, open } = p.chest;
+      shine(0xffd070, x, y - 14, open ? 44 : 34, open ? 0.9 : 0.55 + 0.1 * Math.sin(this.time * 3));
+      this.put(g, chestArt(this.side, open), x, y);
     }
+    if (p.stalls.length) {
+      const { x, y } = p.stalls[0];
+      this.put(g, merchantArt(this.side, this.time), x - 46, y, -1);
+      shine(0xffa848, x - 26, y - 16, 26, 0.6 + 0.08 * Math.sin(this.time * 7));
+    }
+    for (const s of p.stalls) this.put(g, stallArt(this.side, s.color), s.x, s.y);
   }
 }
 
-/** Darkens the corners, so the eye stays on the fight. */
+/** Darkens the corners a little, so the eye stays on the fight. */
 let shadeMap: HTMLCanvasElement | null = null;
 export function vignette(): HTMLCanvasElement {
   if (shadeMap) return shadeMap;
@@ -1910,10 +1924,13 @@ export function vignette(): HTMLCanvasElement {
   for (let y = 0; y < p.h; y++)
     for (let x = 0; x < p.w; x++) {
       const d = Math.hypot((x / p.w - 0.5) * 1.05, (y / p.h - 0.48) * 1.05);
-      p.set(x, y, 0x0a0608, Math.round(clamp((d - 0.34) * 1.5, 0, 0.62) * 255));
+      p.set(x, y, 0x0a0608, Math.round(clamp((d - 0.42) * 1.1, 0, 0.42) * 255));
     }
   return (shadeMap = p.canvas());
 }
+
+/** Height of the camera's middle when nobody is in the air. Skies are composed for it. */
+const REST = 259;
 
 /** Where a meteor starts, seen from where it lands. */
 const METEOR = { x: 110, y: 260 };

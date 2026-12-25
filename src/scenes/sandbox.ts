@@ -1,3 +1,4 @@
+import { placeOf } from '../art/place';
 import { paragraph, text } from '../art/font';
 import { heroFor, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
@@ -43,7 +44,14 @@ export class SandboxScene implements Scene {
     // The fight keeps its own copy, as the board may be changed again behind it.
     this.sandbox = new Sandbox(structuredClone(this.setup), Math.floor(this.game.time * 60) + 1);
     const { match } = this.sandbox;
-    this.view = new WorldView(match.world, match.stage.theme, 1, [false, false]);
+    this.view = new WorldView(
+      match.world,
+      match.stage.theme,
+      1,
+      [false, false],
+      1,
+      placeOf(match.stage),
+    );
     this.view.snap(VIEW);
     for (const f of match.world.fighters) {
       preloadHero(heroFor(f.faction, false, f.build.weapon));

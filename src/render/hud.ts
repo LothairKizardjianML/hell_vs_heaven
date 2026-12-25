@@ -268,13 +268,21 @@ function drawShop(g: G, s: RunSession, v: View, wv: WorldView, time: number): vo
   g.restore();
 }
 
+/** Where goods lie for sale, and the colour of the cloth under each. */
+export function stallsOf(s: RunSession): { x: number; y: number; color: number }[] {
+  const list = s.shop.map(({ x, y, sold, choice }) => ({
+    x,
+    y,
+    color: sold ? 0x7c7068 : cardColor(describeChoice(choice, s.build).rarity, s.build.faction),
+  }));
+  if (s.refill) list.push({ x: s.refill.x, y: s.refill.y, color: 0xa89878 });
+  return list;
+}
+
 function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, time: number): void {
-  rect(g, x - 13, y - 14, 26, 14, 0x4a3040);
-  rect(g, x - 14, y - 16, 28, 3, 0xd89a50);
   if (item.sold) return;
   const d = describeChoice(item.choice, s.build);
   const color = cardColor(d.rarity, s.build.faction);
-  if (d.rarity !== null) rect(g, x - 14, y - 16, 28, 3, color);
   choiceArt(g, item.choice, s.build.faction, x, y - 28 + Math.sin(time * 3 + item.x) * 2, 1);
   const can = s.build.coins >= item.price;
   text(g, `${item.price}`, x, y - 9, { align: 'center', color: can ? 0xffe9a0 : 0xff7070 });
@@ -300,8 +308,6 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
 
 /** The stall where coins turn into other goods. */
 function drawRefill(g: G, s: RunSession, r: Refill, x: number, y: number, time: number): void {
-  rect(g, x - 13, y - 14, 26, 14, 0x3a3430);
-  rect(g, x - 14, y - 16, 28, 3, 0x9a8a70);
   drawIcon(g, 'refill', x - 9, y - 37 + Math.sin(time * 3 + r.x) * 2);
   const can = s.build.coins >= r.price;
   text(g, `${r.price}`, x, y - 9, { align: 'center', color: can ? 0xffe9a0 : 0xff7070 });

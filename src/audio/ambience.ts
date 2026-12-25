@@ -141,7 +141,8 @@ export type PlaceId = keyof typeof PLACES_BY_NAME;
  */
 export function placeOf(name: string, side: string): PlaceId {
   if (name in PLACES_BY_NAME) return name as PlaceId;
-  const room = `${side}.${name}`;
+  // Whoever bears a weapon or a relic waits where the elites do.
+  const room = `${side}.${name === 'arms' || name === 'relic' ? 'elite' : name}`;
   if (room in PLACES_BY_NAME) return room as PlaceId;
   return side === 'heaven' ? 'heaven.fight' : side === 'hell' ? 'hell.fight' : 'purgatory';
 }
