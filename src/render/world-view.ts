@@ -35,7 +35,7 @@ import { dice } from '../art/paint';
 import { drawPlace, type PlaceId } from '../art/place';
 import { FACTIONS, type Faction } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
-import { MOVES } from '../content/weapons';
+import { MOVES, strokeOf } from '../content/weapons';
 import { HURL, SHIELD, isPerfect } from '../sim/combat';
 import { PLANK, type Plank } from '../sim/planks';
 import { STREAK_NAMES } from '../sim/streak';
@@ -926,6 +926,10 @@ export class WorldView {
       case 'charge':
         this.strike('parry', e.x, e.y);
         return;
+      case 'ripe':
+        // The weapon glints: its last blow is ready.
+        this.fx.play('collectBurst', e.x, e.y + 26, { ramp, last: 0.45 });
+        return;
       case 'soul':
         this.fx.play('collectBurst', e.x, e.y + 30, { ramp: 'soul' });
         return;
@@ -1437,8 +1441,11 @@ export class WorldView {
   /** The bright sweep that follows a weapon. */
   private trail(g: CanvasRenderingContext2D, f: Fighter, front: boolean): void {
     const m = MOVES[f.moveCls][f.move];
-    if (front !== (m.trail.kind === 'stab' || f.move !== 'up')) return;
-    const t = f.moveT - m.startup + 1;
+    // The stroke under way, or the last one, whose trail still hangs in the air.
+    const w = strokeOf(m, f.moveT);
+    const { kind, from, to, r } = w.trail;
+    if (front !== (kind === 'stab' || f.move !== 'up')) return;
+    const t = f.moveT - w.from + 1;
     const tint: SlashTint =
       f.stats.burn > 0 || f.build.weapon.rarity >= 2 || m.heavy
         ? f.faction === 'hell'
@@ -1457,35 +1464,20 @@ export class WorldView {
       return;
     }
     // Fades soon after the last frame that can hit, so it never promises a hit it cannot give.
-    const life = m.active + 4;
+    const life = w.to - w.from + 4;
     if (t < 1 || t > life) return;
     const k = (t - 1) / life;
     const y = f.y + PIVOT.y;
-    if (m.trail.kind === 'stab') {
-      const mid = (m.trail.from + m.trail.to) / 2;
-      const deg =
-        f.move === 'up' || f.move === 'airUp' || f.move === 'heavyUp'
-          ? 86
-          : f.move === 'spike'
-            ? -88
-            : f.move === 'low'
-              ? -14
-              : mid * 0.05;
+    if (kind === 'stab') {
       g.save();
       g.translate(f.x, y);
       g.scale(f.facing, 1);
-      g.rotate((-deg * Math.PI) / 180);
-      this.put(g, stab(m.trail.r, k, tint), 0, 0);
+      g.rotate((-from * Math.PI) / 180);
+      this.put(g, stab(Math.round(r), k, tint), 0, 0);
       g.restore();
       return;
     }
-    this.put(
-      g,
-      slash(m.trail.from, m.trail.to, Math.round(m.trail.r), k, tint),
-      f.x + f.facing * PIVOT.x,
-      y,
-      f.facing,
-    );
+    this.put(g, slash(from, to, Math.round(r), k, tint), f.x + f.facing * PIVOT.x, y, f.facing);
   }
 
   private enemy(g: CanvasRenderingContext2D, e: Enemy): void {

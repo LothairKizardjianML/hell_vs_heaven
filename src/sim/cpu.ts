@@ -7,12 +7,13 @@ import { PLANK, pitOf } from './planks';
 import type { Difficulty } from './run';
 import { panBelow, standsOn } from './scales';
 import { castable, hasRite } from './rites';
+import { keysOf, openings, reaches } from './routes';
 import { soulReady } from './soul';
 import { CLIMBS, CRAFT, fits, holdOf, isHeld, ownBait, pressOf, steerSpell } from './spellcraft';
 import { STAGE_FLOOR } from '../content/stages';
 import { T, TILE } from './tilemap';
 import type { World } from './world';
-import { MOVES } from '../content/weapons';
+import { MOVES, type MoveId } from '../content/weapons';
 import { B } from '../core/buttons';
 import type { Rng } from '../core/rng';
 
@@ -32,6 +33,8 @@ interface Skill {
   greed: number;
   /** How far it goes by what its foe usually does. */
   read: number;
+  /** Chance to go on after a blow that landed, each time. */
+  string: number;
 }
 
 const LEVELS: Record<Difficulty, Skill> = {
@@ -44,6 +47,7 @@ const LEVELS: Record<Difficulty, Skill> = {
     heavy: 0.2,
     greed: 0.5,
     read: 0,
+    string: 0.2,
   },
   normal: {
     react: 12,
@@ -54,6 +58,7 @@ const LEVELS: Record<Difficulty, Skill> = {
     heavy: 0.3,
     greed: 0.75,
     read: 0.8,
+    string: 0.55,
   },
   hard: {
     react: 6,
@@ -64,6 +69,7 @@ const LEVELS: Record<Difficulty, Skill> = {
     heavy: 0.36,
     greed: 0.95,
     read: 1,
+    string: 0.88,
   },
 };
 
@@ -109,6 +115,11 @@ export class CpuBrain {
   /** Frames left to keep the shield up. */
   private guard = 0;
   private beat = 0;
+  /** The blow it means to go over into, and which one it comes out of. */
+  private next: MoveId | null = null;
+  private after: Set<number> | null = null;
+  /** Frames left to strike again at a foe it has jumped after. */
+  private juggle = 0;
   private chasing = false;
   /** The last soul seen, and whether it is worth going for. */
   private soul = { id: 0, wanted: false };
@@ -144,6 +155,8 @@ export class CpuBrain {
     if (me.bind) return this.rng.chance(this.skill.dodge) ? this.pulse(B.Attack) : 0;
     if (me.state === 'skill' && hasRite(me, me.casting, 'wayout') && this.menaced(w, me, foe))
       return this.pulse(B.Dash) | (me.x < foe.x ? B.Left : B.Right);
+    const string = this.goOn(w, me, foe);
+    if (string !== null) return string;
     if (isHeld(me) && this.pour-- > 0) return steerSpell(me, foe);
     if (this.guard > 0) {
       this.guard--;
@@ -237,6 +250,50 @@ export class CpuBrain {
       }
     }
     return out;
+  }
+
+  /** Strings blows together. Returns the buttons for it, or null if there is nothing to go on with. */
+  private goOn(w: World, me: Fighter, foe: Fighter): number | null {
+    const floor = w.map.floorBelow(foe.x, Math.min(foe.y, me.y) - 2, 12) ?? me.y;
+    const dir = Math.sign(foe.x - me.x) || me.facing;
+    const lands = (id: MoveId): boolean => reaches(me, foe, id, floor) !== null;
+    if (me.state === 'attack' && me.connected) {
+      if (me.hitstop > 0) return 0;
+      if (this.after !== me.struck) {
+        this.after = me.struck;
+        this.next = null;
+        if (foe.state !== 'stun' || !this.rng.chance(this.skill.string)) return null;
+        const ways = openings(me).filter(lands);
+        // Blows that lead on come before those that end it, and the last one before all others.
+        const on = ways.filter((id) => MOVES[me.moveCls][id].links.length > 0);
+        if (ways.includes('finish')) this.next = 'finish';
+        else if (ways.length) this.next = this.rng.pick(on.length ? on : ways);
+        else if (me.y - foe.y > 24 && me.jumpsLeft + (me.grounded ? 1 : 0) > 0) this.juggle = 26;
+      }
+      if (this.juggle > 0) return this.pulse(B.Jump) | (dir > 0 ? B.Right : B.Left);
+      if (!this.next) return null;
+      const keys = keysOf(this.next, dir);
+      return (keys & ~(B.Attack | B.Heavy)) | this.pulse(keys & (B.Attack | B.Heavy));
+    }
+    if (this.juggle <= 0) return null;
+    this.juggle--;
+    if (foe.state !== 'stun' || me.state !== 'free' || me.grounded) return null;
+    const ways = (['airUp', 'air', 'airSide', 'spike'] as const).filter(lands);
+    if (ways.length) {
+      this.juggle = 0;
+      return keysOf(this.rng.pick(ways), dir);
+    }
+    return (dir > 0 ? B.Right : B.Left) | (me.vy < 0 ? B.Jump : 0);
+  }
+
+  /** A blow to start with that would land from here, if there is one. */
+  private opener(w: World, me: Fighter, foe: Fighter): MoveId | null {
+    const floor = w.map.floorBelow(foe.x, Math.min(foe.y, me.y) - 2, 12) ?? me.y;
+    const all: readonly MoveId[] = me.grounded
+      ? ['light1', 'light1', 'low', 'side', 'up']
+      : ['air', 'airSide', 'airUp', 'spike'];
+    const ways = all.filter((id) => reaches(me, foe, id, floor) !== null);
+    return ways.length ? this.rng.pick(ways) : null;
   }
 
   private recover(w: World, me: Fighter, left: number, right: number, floor: number): number {
@@ -408,11 +465,14 @@ export class CpuBrain {
       const ripe = me.faction === 'hell' && (foe.burn?.stacks ?? 0) >= 2;
       const kill = foe.percent > 70 || foe.state === 'shield' || me.grudge > 0 || ripe;
       if (rng.chance(kill ? skill.heavy * 2 : skill.heavy * 0.6)) {
-        this.tap = B.Heavy | toward;
-        this.hold = toward;
-        this.charge = kill ? 0 : rng.int(0, 14);
+        // Low sweeps catch those who are close, on whatever side they get to.
+        const low = me.grounded && dist < 30 && rng.chance(0.3);
+        this.tap = B.Heavy | (low ? B.Down : toward);
+        this.hold = low ? 0 : toward;
+        this.charge = kill || low ? 0 : rng.int(0, 14);
       } else {
-        this.tap = B.Attack | (rng.chance(0.25) ? B.Up : rng.chance(0.2) ? B.Down : toward);
+        const start = this.opener(w, me, foe);
+        this.tap = start ? keysOf(start, dx > 0 ? 1 : -1) : B.Attack | toward;
         this.wait = Math.min(this.wait, 7);
       }
       return;

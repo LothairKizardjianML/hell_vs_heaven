@@ -284,8 +284,14 @@ export class Ears {
       return;
     }
     if (f.moveT <= 1 && f.charge === 0) m.swung = false;
-    if (m.swung) return;
     const move = MOVES[f.moveCls]?.[f.move];
+    if (m.swung) {
+      // Every further stroke cuts the air as well, a little higher each time.
+      const n = f.hitstop ? 0 : (move?.windows.findIndex((w) => w.from - 3 === f.moveT) ?? 0);
+      if (n > 0)
+        this.say({ id: armSound('swing', f.moveCls, false), vol: 0.75, rate: 1 + n * 0.05 }, x, y);
+      return;
+    }
     // The swing of a sound peaks some 80 ms in, which is five frames.
     if (!move || f.moveT < Math.max(1, move.startup - 5)) return;
     m.swung = true;

@@ -10,7 +10,7 @@ import { DECREE, avenging } from './decrees';
 import { HERALD, drink, lastWords, shelteredBy, soak } from './traits';
 import { counts } from './entities';
 import { B } from '../core/buttons';
-import { marksAnyway } from '../content/weapons';
+import { MOVES, marksAnyway } from '../content/weapons';
 import { DEG, clamp } from '../core/math';
 
 /** Scale from weapon damage to arena percent. */
@@ -225,6 +225,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   if (t.type === 'enemy' ? t.dead || t.state === 'spawn' : t.state === 'dead') return Contact.Miss;
 
   const a = hit.attacker;
+  if (hit.out && a) hit = { ...hit, dir: Math.sign(t.x - a.x) || hit.dir };
   const attacker = a?.type === 'fighter' ? a : null;
   const direct = hit.source !== 'burn' && hit.source !== 'proc';
   let dmg = hit.dmg;
@@ -371,6 +372,25 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   return Contact.Hit;
 }
 
+/** Different blows in a row that open the way for a weapon's last one. */
+export const RIPE_ROUTE = 3;
+/** Frames a string waits for its next blow. */
+const ROUTE_TIME = 40;
+
+export const isRipe = (f: Fighter): boolean => f.routeT > 0 && f.route.length >= RIPE_ROUTE;
+
+/** Notes that a blow landed, so that it can go over into another. */
+export function landBlow(w: World, f: Fighter): void {
+  if (f.connected) return;
+  f.connected = true;
+  f.routeT = ROUTE_TIME;
+  if (f.move === 'finish') f.route = [];
+  else if (!f.route.includes(f.move)) {
+    f.route.push(f.move);
+    if (f.route.length === RIPE_ROUTE) w.emit('ripe', f.x, f.y - f.h / 2, { id: f.id });
+  }
+}
+
 /** Share of a blow that the Crown of Thorns hands back. */
 const THORNS = 1 / 3;
 
@@ -410,6 +430,7 @@ function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
   t.stun = Math.max(5, Math.floor(stunFrames(speed) * Math.pow(0.9, t.stunHits)));
   // Dragging a foe in is only worth it if there is time to hit them on arrival.
   if (hit.pull) t.stun += HOOK_STUN;
+  t.stun += hit.holds ?? 0;
   if (w.mode === 'run') {
     t.stun = Math.min(t.stun, 16);
     t.invuln = 48;
@@ -497,6 +518,7 @@ function onHitEffects(
   if (a.faction === 'hell') sear(w, a, t, hit);
   else if (a.stats.burn > 0 || hit.dooms || hit.source !== 'melee') addMark(w, a, t, hit.dooms);
   if (hit.source === 'melee') ARMS[a.moveCls].land?.(w, a, t, hit);
+  if (hit.arm && a.state === 'attack' && MOVES[a.moveCls][a.move].arrows.length) landBlow(w, a);
 
   const element = a.faction === 'hell' ? 'fire' : 'holy';
   const proc = (d: number, base: number): Hit => ({

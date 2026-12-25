@@ -18,7 +18,7 @@ const foe = (stance: Stance, parts: Parts): Body => ({
   ink: 0x0b080c,
   back: [0xd87a40, 0.4],
   ...parts,
-  actor: { stance, trail: () => null },
+  actor: { stance, blow: () => null },
 });
 const none = (): void => {};
 

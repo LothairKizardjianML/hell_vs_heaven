@@ -1,8 +1,11 @@
 import type { Box } from '../core/math';
-import { sweepBounds } from '../sim/swing';
+import { STAB_HALF, stabBounds, sweepBounds } from '../sim/swing';
 import type { Faction } from './factions';
 import type { Rng } from '../core/rng';
 import { FORGED_ARMS } from './forge';
+import { MOVESETS, type BodyId, type MoveId, type Sketch } from './movesets';
+
+export type { MoveId } from './movesets';
 
 /** The first four belong to Hell, the others to Heaven. No side can wield the other's. */
 export type WeaponClass =
@@ -59,7 +62,7 @@ export function rollRarity(rng: Rng, depth: number, least = 0): number {
   );
 }
 
-/** What one stretch of active frames deals. */
+/** What one stroke of a move deals, where, and when. */
 export interface HitWindow {
   from: number;
   to: number;
@@ -69,22 +72,14 @@ export interface HitWindow {
   /** Launch speed at 0%, and how much each percent adds. */
   base: number;
   growth: number;
+  /** Throws foes away from the striker, whichever side they are on. */
+  out: boolean;
+  trail: Trail;
+  /** Bounds of the hit area, relative to the feet, facing right. */
+  box: Box;
 }
 
-export type MoveId =
-  | 'light1'
-  | 'light2'
-  | 'light3'
-  | 'up'
-  | 'low'
-  | 'air'
-  | 'airUp'
-  | 'spike'
-  | 'heavy'
-  | 'heavyUp'
-  | 'slam';
-
-/** Swing trail: an arc around the shoulder from one angle to another, or a stab line. */
+/** Swing trail: an arc around the shoulder from one angle to another, or a stab along one. */
 export interface Trail {
   kind: 'arc' | 'stab';
   from: number;
@@ -95,38 +90,31 @@ export interface Trail {
 export interface Move {
   id: MoveId;
   startup: number;
+  /** From the first frame that hurts to the last, with the pauses in between. */
   active: number;
   total: number;
+  /** One for each stroke, in order. */
   windows: HitWindow[];
-  /** Bounds of the hit area, relative to the feet, facing right. */
-  box: Box;
   heavy: boolean;
   /** Frame at which holding the button starts a charge. */
   chargeAt?: number;
   /** Speed given on one frame. */
   lunge?: { at: number; vx: number; vy?: number };
+  /** Leaps after whoever it hits, this fast. */
+  hop?: number;
   /** Stays active until landing, then makes a shockwave. */
   untilLand?: boolean;
-  trail: Trail;
+  /** What a hit can be cancelled into. */
+  links: readonly MoveId[];
+  arrows: readonly number[];
+  body: BodyId;
 }
 
 interface ClassSpec {
   label: string;
   reach: number;
-  /** Multiplies every frame count. Lower is faster. */
-  pace: number;
   dmg: number;
   kb: number;
-  thick: number;
-  /**
-   * Extra damage of the first and the last blow of a string. A high opener suits players who land
-   * one hit at a time, a high finisher those who land all three.
-   */
-  open: number;
-  finish: number;
-  stab: boolean;
-  /** Angles of sweeps that differ from the usual ones. */
-  sweeps?: Partial<Record<MoveId, readonly [number, number]>>;
   name: string;
   /** What it does that no other weapon does. */
   power: string;
@@ -136,106 +124,64 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   hellfang: {
     label: 'Greatsword',
     reach: 31,
-    pace: 1.02,
     dmg: 1.02,
     kb: 1,
-    thick: 24,
-    open: 1.05,
-    finish: 0.9,
-    stab: false,
     name: 'Hellfang',
     power: 'Third combo hits and heavy hits set foes on fire',
   },
   scythe: {
     label: 'Scythe',
     reach: 40,
-    pace: 1.14,
     dmg: 0.91,
     kb: 1,
-    thick: 26,
-    open: 0.9,
-    finish: 1.2,
-    stab: false,
-    sweeps: { light1: [130, -45], light3: [140, -75], heavy: [155, -80], low: [-85, 5] },
     name: 'Harvester',
     power: 'Cuts deeper the more a foe is hurt, up to +30%',
   },
   maul: {
     label: 'Maul',
     reach: 34,
-    pace: 1.14,
     dmg: 1.05,
     kb: 1.05,
-    thick: 30,
-    open: 0.75,
-    finish: 1.4,
-    stab: false,
     name: 'Skullmaul',
     power: 'Third combo hits and heavy hits send fire along the ground',
   },
   claws: {
     label: 'Claws',
     reach: 25,
-    pace: 0.89,
     dmg: 1.03,
     kb: 1,
-    thick: 24,
-    open: 1.4,
-    finish: 0.75,
-    stab: false,
     name: 'Ripper Claws',
     power: 'Each hit in a row deals 4% more, up to +24%',
   },
   blade: {
     label: 'Sword',
     reach: 30,
-    pace: 0.98,
     dmg: 1.03,
     kb: 1,
-    thick: 24,
-    open: 1.05,
-    finish: 0.85,
-    stab: false,
     name: 'Dawnblade',
     power: 'Third combo hits and heavy hits that land veil you',
   },
   lance: {
     label: 'Lance',
     reach: 42,
-    pace: 1.03,
     dmg: 1,
     kb: 1.12,
-    thick: 20,
-    open: 0.95,
-    finish: 1.2,
-    stab: true,
     name: 'Seraph Lance',
     power: 'Hits with the tip deal 25% more and mark',
   },
   censer: {
     label: 'Censer',
     reach: 34,
-    pace: 1.12,
     dmg: 0.79,
     kb: 0.9,
-    thick: 26,
-    open: 0.9,
-    finish: 1.15,
-    stab: false,
-    sweeps: { light3: [180, -180], air: [180, -180], heavy: [200, -160], low: [-110, 20] },
     name: 'Vigil Censer',
     power: 'Swings all around. Heavy swings leave searing smoke that marks',
   },
   bow: {
     label: 'Bow',
     reach: 13,
-    pace: 1.1,
     dmg: 0.69,
     kb: 0.84,
-    thick: 20,
-    open: 1,
-    finish: 0.8,
-    stab: true,
     name: 'Choir Bow',
     power: 'Looses arrows that mark. Heavy arrows go through foes',
   },
@@ -266,189 +212,69 @@ export const affixText = (w: Weapon, a: Affix): string =>
 /** Whether every hit of a weapon marks by itself. */
 export const marksAnyway = (cls: WeaponClass): boolean => cls === 'bow';
 
-function buildMoves(c: ClassSpec): Record<MoveId, Move> {
-  const f = (n: number): number => Math.max(2, Math.round(n * c.pace));
-  const move = (
-    id: MoveId,
-    startup: number,
-    active: number,
-    recovery: number,
-    /** Centre and size of the hit area. Sweeps ignore it and hit where their arc is drawn. */
-    area: Box,
-    hit: { dmg: number; angle: number; base: number; growth: number },
-    usual: Trail,
-    extra: Partial<Move> = {},
-  ): Move => {
-    const [from, to] = c.sweeps?.[id] ?? [usual.from, usual.to];
-    const trail = { ...usual, from, to };
-    const s = f(startup);
-    const a = Math.max(3, f(active));
-    return {
-      id,
-      startup: s,
-      active: a,
-      total: s + a + f(recovery),
-      heavy: false,
+const HEAVY: readonly MoveId[] = ['heavy', 'heavyUp', 'heavyLow', 'slam', 'finish'];
+const CHARGED: readonly MoveId[] = ['heavy', 'heavyUp', 'heavyLow'];
+
+function buildMove(c: ClassSpec, id: MoveId, s: Sketch): Move {
+  const falls = id === 'slam';
+  let at = s.wind;
+  const windows = s.strokes.map(({ shape: [kind, from, to, k], hit, on, gap = 0, out = false }) => {
+    const [dmg, angle, base, growth] = hit;
+    const trail: Trail = { kind, from, to, r: (c.reach + 6) * k };
+    const w: HitWindow = {
+      from: at,
+      to: at + on,
+      dmg: dmg * c.dmg,
+      angle,
+      base: base * c.kb,
+      growth: growth * c.kb,
+      out,
       trail,
-      box:
-        trail.kind === 'arc' && !extra.untilLand
-          ? sweepBounds(trail.from, trail.to, trail.r)
-          : { ...area, x: area.x - area.w / 2, y: area.y - area.h / 2 },
-      windows: [
-        {
-          from: s,
-          to: s + a,
-          dmg: hit.dmg * c.dmg,
-          angle: hit.angle,
-          base: hit.base * c.kb,
-          growth: hit.growth * c.kb,
-        },
-      ],
-      ...extra,
+      box: falls
+        ? { x: -12, y: -19, w: 28, h: c.reach / 2 + 14 }
+        : kind === 'arc'
+          ? sweepBounds(from, to, trail.r)
+          : stabBounds(from, trail.r, STAB_HALF),
     };
-  };
-
-  const r = c.reach;
-  // Boxes for stabs, out to the tip of the drawn spear.
-  const line = (k: number, h: number): Box => ({ x: ((r + 6) * k) / 2, y: -15, w: (r + 6) * k, h });
-  const up = (k: number, w: number): Box => ({
-    x: 2,
-    y: -15 - ((r + 6) * k) / 2,
-    w,
-    h: (r + 6) * k,
+    at += on + gap;
+    return w;
   });
-  const arc = (from: number, to: number, k = 1): Trail => ({
-    kind: c.stab ? 'stab' : 'arc',
-    from,
-    to,
-    r: (r + 6) * k,
-  });
-
+  const active = windows[windows.length - 1].to - s.wind;
   return {
-    light1: move(
-      'light1',
-      4,
-      3,
-      9,
-      line(1, c.thick),
-      { dmg: 8 * c.open, angle: 25, base: 1.9, growth: 0.008 },
-      arc(80, -40),
-      {
-        lunge: { at: f(3), vx: 1.8 },
-      },
-    ),
-    light2: move(
-      'light2',
-      4,
-      3,
-      10,
-      line(1, c.thick),
-      { dmg: 8, angle: 25, base: 1.9, growth: 0.008 },
-      arc(-55, 65),
-      {
-        lunge: { at: f(3), vx: 1.8 },
-      },
-    ),
-    light3: move(
-      'light3',
-      6,
-      4,
-      16,
-      line(1.1, c.thick + 6),
-      { dmg: 13 * c.finish, angle: 38, base: 3.6, growth: 0.055 },
-      arc(120, -50, 1.1),
-      {
-        lunge: { at: f(5), vx: 2.8 },
-      },
-    ),
-    up: move(
-      'up',
-      5,
-      4,
-      14,
-      up(1, 22),
-      { dmg: 10, angle: 86, base: 4.8, growth: 0.045 },
-      arc(10, 150),
-    ),
-    low: move(
-      'low',
-      5,
-      4,
-      12,
-      { x: r / 2 + 3, y: -6, w: r + 6, h: 14 },
-      { dmg: 9, angle: 72, base: 3.6, growth: 0.022 },
-      arc(-70, 0),
-    ),
-    air: move(
-      'air',
-      5,
-      5,
-      12,
-      line(1, c.thick + 6),
-      { dmg: 9, angle: 36, base: 2.7, growth: 0.055 },
-      arc(110, -70),
-    ),
-    airUp: move(
-      'airUp',
-      5,
-      4,
-      13,
-      up(1, 22),
-      { dmg: 9, angle: 84, base: 3.4, growth: 0.055 },
-      arc(10, 160),
-    ),
-    spike: move(
-      'spike',
-      7,
-      5,
-      15,
-      { x: 2, y: r / 2 - 12, w: 22, h: r + 6 },
-      { dmg: 11, angle: -80, base: 2.8, growth: 0.055 },
-      arc(-20, -150),
-    ),
-    heavy: move(
-      'heavy',
-      13,
-      4,
-      21,
-      line(1.25, c.thick + 6),
-      { dmg: 19, angle: 38, base: 4.2, growth: 0.1 },
-      arc(150, -50, 1.25),
-      {
-        heavy: true,
-        chargeAt: f(9),
-        lunge: { at: f(12), vx: 3.6 },
-      },
-    ),
-    heavyUp: move(
-      'heavyUp',
-      11,
-      5,
-      21,
-      up(1.2, 28),
-      { dmg: 17, angle: 88, base: 4.4, growth: 0.1 },
-      arc(-20, 190, 1.2),
-      {
-        heavy: true,
-        chargeAt: f(8),
-      },
-    ),
-    slam: move(
-      'slam',
-      10,
-      60,
-      16,
-      { x: 2, y: r / 4 - 12, w: 28, h: r / 2 + 14 },
-      { dmg: 15, angle: -70, base: 3, growth: 0.06 },
-      arc(-90, -90),
-      { heavy: true, untilLand: true, lunge: { at: f(10), vx: 0, vy: 9 } },
-    ),
+    id,
+    startup: s.wind,
+    active,
+    total: s.wind + active + s.rest,
+    windows,
+    heavy: HEAVY.includes(id),
+    chargeAt: CHARGED.includes(id) ? Math.round(s.wind * 0.7) : undefined,
+    lunge: s.go && { at: s.go[0], vx: s.go[1], vy: s.go[2] },
+    hop: s.hop,
+    untilLand: falls || undefined,
+    links: s.links ?? [],
+    arrows: s.arrows ?? [],
+    body: s.body,
   };
 }
 
 export const MOVES = Object.fromEntries(
-  WEAPON_CLASSES.map((k) => [k, buildMoves(WEAPON_SPECS[k])]),
+  WEAPON_CLASSES.map((k) => [
+    k,
+    Object.fromEntries(
+      Object.entries(MOVESETS[k]).map(([id, s]) => [
+        id,
+        buildMove(WEAPON_SPECS[k], id as MoveId, s),
+      ]),
+    ),
+  ]),
 ) as Record<WeaponClass, Record<MoveId, Move>>;
+
+/** The stroke under way, or the last one that was, `t` frames into a move. */
+export function strokeOf({ windows }: Move, t: number): HitWindow {
+  let i = windows.length - 1;
+  while (i > 0 && t < windows[i].from) i--;
+  return windows[i];
+}
 
 export function weaponName(w: Weapon): string {
   if (w.rarity === ULTIMATE) return FORGED_ARMS[w.cls].name;

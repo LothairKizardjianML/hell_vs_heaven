@@ -338,6 +338,8 @@ export const EVENTS: Record<string, (e: GameEvent) => readonly Say[]> = {
   lava: () => [{ id: 'lava.hell' }],
   ledge: () => [{ id: 'ledge' }],
   charge: () => [{ id: 'ready' }],
+  // The last blow of a string is open: the same sign as a full charge, but lighter.
+  ripe: () => [{ id: 'ready', vol: 0.5, rate: 1.3 }],
   soul: () => [{ id: 'soul' }],
   soulhit: () => [{ id: 'soul.hit' }],
   soulgone: () => [{ id: 'soul.gone' }],

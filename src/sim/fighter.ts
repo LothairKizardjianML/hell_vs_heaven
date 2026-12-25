@@ -4,7 +4,7 @@ import { T, TILE } from './tilemap';
 import { ARMS } from './arms';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
-import { Contact, SHIELD, applyHit, breakShield, stepStatus } from './combat';
+import { Contact, SHIELD, applyHit, breakShield, isRipe, landBlow, stepStatus } from './combat';
 import { DECREE } from './decrees';
 import type { Fighter, FighterState, Hit } from './entities';
 import { begin, castable, hasRite, keepSpare, loosed, pay } from './rites';
@@ -105,6 +105,8 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     charge: 0,
     combo: 0,
     comboT: 0,
+    route: [],
+    routeT: 0,
     connected: false,
     struck: new Set(),
     skill: null,
@@ -223,6 +225,7 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
     f.shield = Math.min(SHIELD.max, f.shield + SHIELD.regen);
   f.downHeld = held(f, B.Down) ? f.downHeld + 1 : 0;
   if (f.comboT > 0 && --f.comboT === 0) f.combo = 0;
+  if (f.state !== 'attack' && f.routeT > 0 && --f.routeT === 0) f.route = [];
 
   switch (f.state) {
     case 'free':
@@ -580,17 +583,53 @@ function stepDash(w: World, f: Fighter): void {
   }
 }
 
+/** What links the blows of a string: frames before one can go over into the next, and extra stun. */
+const LINK = { after: 3, holds: 5, pause: 4 } as const;
+
+const STRING: readonly MoveId[] = ['light1', 'light2', 'light3'];
+
+/** Which blow the buttons ask for, going by the direction held and the ground underfoot. */
+function wanted(f: Fighter, heavy: boolean): MoveId {
+  const y = axisY(f);
+  const x = axisX(f);
+  if (heavy) {
+    if (isRipe(f)) return 'finish';
+    return y < 0 ? 'heavyUp' : y > 0 ? (f.grounded ? 'heavyLow' : 'slam') : 'heavy';
+  }
+  if (!f.grounded) return y < 0 ? 'airUp' : y > 0 ? 'spike' : x !== 0 ? 'airSide' : 'air';
+  if (y !== 0) return y < 0 ? 'up' : 'low';
+  // A direction makes a lunge of it, at a run or out of a blow that landed.
+  const links = f.state === 'attack' && f.connected && currentMove(f).links.includes('side');
+  if (x !== 0 && (links || (f.combo === 0 && Math.abs(f.vx) >= RUNNING))) return 'side';
+  return STRING[f.combo];
+}
+
 function tryAttack(w: World, f: Fighter): boolean {
   const heavy = f.buf.heavy > 0;
   if (!heavy && f.buf.attack <= 0) return false;
+  const id = wanted(f, heavy);
   f.buf.heavy = 0;
   f.buf.attack = 0;
-  const y = axisY(f);
-  let id: MoveId;
-  if (heavy) id = y < 0 ? 'heavyUp' : y > 0 && !f.grounded ? 'slam' : 'heavy';
-  else if (f.grounded)
-    id = y < 0 ? 'up' : y > 0 ? 'low' : (['light1', 'light2', 'light3'] as const)[f.combo];
-  else id = y < 0 ? 'airUp' : y > 0 ? 'spike' : 'air';
+  startMove(w, f, id);
+  return true;
+}
+
+/** Goes over from a blow into the next, if the weapon can. */
+function tryLink(w: World, f: Fighter): boolean {
+  const heavy = f.buf.heavy > 0;
+  if (!heavy && f.buf.attack <= 0) return false;
+  const at = STRING.indexOf(f.move);
+  const next = at >= 0 && at < 2 ? at + 1 : 0;
+  if (next) f.combo = next;
+  const id = wanted(f, heavy);
+  // The plain string goes on whether it hits or not. Everything else has to be earned.
+  const plain = next > 0 && f.grounded && id === STRING[next];
+  const linked =
+    f.connected &&
+    (id === 'finish' || (currentMove(f).links.includes(id) && !f.route.includes(id)));
+  if (!plain && !linked) return false;
+  f.buf.heavy = 0;
+  f.buf.attack = 0;
   startMove(w, f, id);
   return true;
 }
@@ -607,7 +646,8 @@ function startMove(w: World, f: Fighter, id: MoveId): void {
   f.charge = 0;
   f.connected = false;
   f.running = Math.abs(f.vx) >= RUNNING;
-  f.struck.clear();
+  // A new set, since arrows of the last blow may still be using the old one.
+  f.struck = new Set();
   f.fastFall = false;
   setState(f, 'attack');
   if (id === 'slam') {
@@ -643,10 +683,16 @@ function stepAttack(w: World, f: Fighter): void {
   }
   f.moveT++;
   const active = f.moveT >= m.startup && f.moveT < m.startup + m.active;
+  const last = m.windows[m.windows.length - 1];
 
   if (m.lunge && f.moveT === m.lunge.at) {
-    f.vx = Math.abs(f.vx) > Math.abs(m.lunge.vx) ? f.vx : m.lunge.vx * f.facing;
-    if (m.lunge.vy !== undefined) f.vy = m.lunge.vy;
+    const { vx, vy } = m.lunge;
+    // What a run gives beyond the lunge is kept, but a step back is one from any speed.
+    f.vx = vx > 0 && f.vx * f.facing > vx ? f.vx : vx * f.facing;
+    if (vy !== undefined) {
+      f.vy = vy;
+      if (vy < 0) f.grounded = false;
+    }
   }
   if (f.moveT === m.startup && f.move === 'heavyUp' && !f.grounded && canRise(f)) {
     f.rose = true;
@@ -673,30 +719,36 @@ function stepAttack(w: World, f: Fighter): void {
     bleed(w, f, m.heavy);
     onSwing(w, f, m.heavy);
   }
-  if (active) {
-    const power = f.charge / MOVE.chargeFrames;
-    for (const h of m.windows) {
-      const hit: Hit = {
-        ...meleeHit(
-          f,
-          {
-            dmg: h.dmg * (1 + 0.45 * power),
-            angle: h.angle,
-            base: h.base * (1 + 0.15 * power),
-            growth: h.growth * (1 + 0.2 * power),
-          },
-          false,
-        ),
-        heavy: m.heavy,
-      };
-      const n = w.strike(swingBox(m, f.x, f.y, f.facing), f.team, hit, f.struck, (b) =>
-        swingTouches(m, f.x, f.y, f.facing, b),
-      );
-      // A blocked swing cannot be cancelled, so the defender gets a turn.
-      if (n === Contact.Hit) onConnect(w, f, m);
+  const h = active && m.windows.find((o) => f.moveT >= o.from && f.moveT < o.to);
+  if (h) {
+    if (f.moveT === h.from && h !== m.windows[0]) {
+      // Every stroke can hit again, and only the last one has all the weight behind it.
+      f.struck = new Set();
     }
+    const power = f.charge / MOVE.chargeFrames;
+    const heavy = m.heavy && h === last;
+    const hit: Hit = {
+      ...meleeHit(
+        f,
+        {
+          dmg: h.dmg * (1 + 0.45 * power),
+          angle: h.angle,
+          base: h.base * (1 + 0.15 * power),
+          growth: h.growth * (1 + 0.2 * power),
+        },
+        false,
+      ),
+      heavy,
+      out: h.out,
+      holds: m.links.length ? LINK.holds : h === last ? 0 : LINK.pause,
+    };
+    const n = w.strike(swingBox(h, f.x, f.y, f.facing), f.team, hit, f.struck, (b) =>
+      swingTouches(h, f.x, f.y, f.facing, b),
+    );
+    // A blocked swing cannot be cancelled, so the defender gets a turn.
+    if (n === Contact.Hit) onConnect(w, f, m);
   }
-  const wave = f.move === 'light3' || f.move === 'heavy';
+  const wave = f.move === 'light3' || f.move === 'heavy' || f.move === 'finish';
   if (f.moveT === m.startup && wave && f.stats.relics.includes('echo'))
     w.shoot(
       'wave',
@@ -713,13 +765,11 @@ function stepAttack(w: World, f: Fighter): void {
     );
 
   const done = m.startup + m.active;
+  // Blows go over into others: on a hit as soon as it is felt, otherwise once they are through.
+  const felt = f.connected && f.moveT >= last.from + LINK.after;
+  if ((felt || f.moveT > done + 1) && !m.untilLand && tryLink(w, f)) return;
   if (f.moveT > done + 1 && !m.untilLand) {
-    // A light hit chains into the next. Any hit that lands can be cancelled.
-    const chain = f.grounded && (f.move === 'light1' || f.move === 'light2');
-    if (chain && f.buf.attack > 0) {
-      f.combo = f.move === 'light1' ? 1 : 2;
-      if (tryAttack(w, f)) return;
-    }
+    // Any hit that lands can be cancelled.
     if (f.connected || w.mode === 'run') {
       if (tryDash(w, f)) return;
       if (f.connected && (trySkill(w, f) || tryJump(w, f))) return;
@@ -734,7 +784,11 @@ function stepAttack(w: World, f: Fighter): void {
 
 function onConnect(w: World, f: Fighter, m: Move): void {
   if (f.connected) return;
-  f.connected = true;
+  landBlow(w, f);
+  if (m.hop) {
+    f.vy = -m.hop;
+    f.grounded = false;
+  }
   if (m.id === 'air' && !f.grounded) f.vy = Math.min(f.vy, -1.2);
   if (m.id === 'spike') {
     // Bouncing off a foe gives back air movement.
@@ -971,4 +1025,4 @@ const BOW_REACH = 105;
 export const reachOf = (f: Fighter): number =>
   f.build.weapon.cls === 'bow'
     ? BOW_REACH
-    : clamp(MOVES[f.build.weapon.cls].light1.trail.r, 20, 60);
+    : clamp(MOVES[f.build.weapon.cls].light1.windows[0].trail.r, 20, 60);

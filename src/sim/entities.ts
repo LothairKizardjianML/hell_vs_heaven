@@ -109,6 +109,9 @@ export interface Fighter extends Combatant {
   charge: number;
   combo: number;
   comboT: number;
+  /** The blows that landed in the string under way, and frames left to go on with it. */
+  route: MoveId[];
+  routeT: number;
   connected: boolean;
   struck: Set<number>;
 
@@ -271,6 +274,10 @@ export interface Hit {
   attacker: Entity | null;
   /** Drags the target toward the attacker. */
   pull?: boolean;
+  /** Launches away from the attacker, whichever side the target is on. */
+  out?: boolean;
+  /** Extra frames of helplessness, for blows that open the way for others. */
+  holds?: number;
   /** Damage only: no launch, no stun. */
   soft?: boolean;
   burns?: boolean;
@@ -501,6 +508,7 @@ export type GameEventType =
   | 'ward'
   | 'ledge'
   | 'charge'
+  | 'ripe'
   | 'spawn'
   | 'crack'
   | 'collapse'

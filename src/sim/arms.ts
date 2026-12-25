@@ -69,6 +69,9 @@ const FRENZY = { most: 6, each: 0.04, time: 100 } as const;
 
 const isBig = (f: Fighter, m: { heavy: boolean }): boolean => m.heavy || f.move === 'light3';
 
+/** Blows of the maul that shake the ground. */
+const QUAKES: readonly MoveId[] = ['light3', 'heavy', 'heavyLow', 'finish'];
+
 /** How hurt someone is, from 0 to 1. */
 const wounds = (w: World, t: Entity): number =>
   t.type === 'enemy'
@@ -76,20 +79,6 @@ const wounds = (w: World, t: Entity): number =>
     : w.mode === 'arena'
       ? Math.min(1, t.percent / 120)
       : 1 - t.hp / t.stats.maxHp;
-
-/** Which way each move sends an arrow, in degrees. Those left out loose none. */
-const ARROWS: Partial<Record<MoveId, number>> = {
-  light1: 0,
-  light2: 0,
-  light3: 4,
-  up: 82,
-  low: -4,
-  air: 0,
-  airUp: 82,
-  spike: -58,
-  heavy: 0,
-  heavyUp: 86,
-};
 
 /** From this far on, the lance hits with its tip. */
 export const TIP = WEAPON_SPECS.lance.reach * 0.52;
@@ -131,10 +120,11 @@ export const ARMS: Record<WeaponClass, Arm> = {
 
   maul: {
     swing(w, f, m) {
-      if (!f.grounded || !(f.move === 'light3' || f.move === 'heavy')) return;
+      if (!f.grounded || !QUAKES.includes(f.move)) return;
+      const both = awake(f) || f.move === 'heavyLow';
       const far = awake(f) ? 1.5 : 1;
       const hot = awake(f) ? AWAKE.quake : 1;
-      for (const dir of awake(f) ? [f.facing, -f.facing] : [f.facing])
+      for (const dir of both ? [f.facing, -f.facing] : [f.facing])
         w.shoot(
           'shock',
           f.team,
@@ -201,34 +191,36 @@ export const ARMS: Record<WeaponClass, Arm> = {
 
   bow: {
     swing(w, f, m) {
-      const deg = ARROWS[f.move];
-      if (deg === undefined) return;
+      if (!m.arrows.length) return;
       const [win] = m.windows;
       const speed = m.heavy ? 10.5 : 8.5;
       const power = 1 + 0.45 * (f.charge / FULL_CHARGE);
-      // The first arrow is the shot itself; the others only fly along.
-      for (const off of awake(f) && m.heavy ? [0, 9, -9] : [0]) {
-        const a = (deg + off) * DEG;
-        const share = off ? 0.2 : 1;
-        w.shoot(
-          'arrow',
-          f.team,
-          f.x + f.facing * 10,
-          f.y - 16,
-          Math.cos(a) * speed * f.facing,
-          -Math.sin(a) * speed,
-          sent(
-            f,
-            'shot',
-            win.dmg * power * share,
-            f.move === 'spike' ? 30 : win.angle,
-            win.base * (off ? 0.45 : 1),
-            win.growth * share,
-            { heavy: m.heavy && !off, arm: true },
-          ),
-          { r: m.heavy ? 6 : 5, life: m.heavy ? 26 : 17, pierce: m.heavy },
+      // The first arrow is the shot itself, and hits nobody whom the bow has struck. The others only
+      // fly along, but for one that is loosed the other way.
+      const more = awake(f) && m.heavy ? [m.arrows[0] + 9, m.arrows[0] - 9] : [];
+      [...m.arrows, ...more].forEach((deg, i) => {
+        const a = deg * DEG;
+        const whole = i === 0 || deg > 90;
+        const share = whole ? 1 : 0.2;
+        const dir = deg > 90 ? -f.facing : f.facing;
+        const hit = sent(
+          f,
+          'shot',
+          win.dmg * power * share,
+          win.angle,
+          win.base * (whole ? 1 : 0.45),
+          win.growth * share,
+          { heavy: m.heavy && whole, arm: true, dir },
         );
-      }
+        const x = f.x + dir * 10;
+        const [vx, vy] = [Math.cos(a) * speed * f.facing, -Math.sin(a) * speed];
+        w.shoot('arrow', f.team, x, f.y - 16, vx, vy, hit, {
+          r: m.heavy ? 6 : 5,
+          life: m.heavy ? 26 : 17,
+          pierce: m.heavy,
+          ...(whole && { struck: f.struck }),
+        });
+      });
       w.emit('shoot', f.x, f.y - 15, { tag: 'arrow' });
     },
   },

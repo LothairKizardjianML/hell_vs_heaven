@@ -1,4 +1,5 @@
-import type { MoveId, Trail } from '../content/weapons';
+import type { BodyId } from '../content/movesets';
+import type { Move, MoveId, Trail } from '../content/weapons';
 import { lerp } from '../core/math';
 
 /**
@@ -82,8 +83,8 @@ export type Stance = Partial<Pose>;
 /** What an animation needs to know of the one who moves. */
 export interface Actor {
   stance: Stance;
-  /** The sweep of the move being drawn, so that the weapon goes exactly where it hits. */
-  trail(move: MoveId): Trail | null;
+  /** The strokes of the move being drawn, so that the weapon goes exactly where it hits. */
+  blow(move: MoveId): { body: BodyId; strokes: readonly Trail[] } | null;
 }
 
 const TAU = Math.PI * 2;
@@ -115,34 +116,73 @@ const tuck = { lf: 62, kf: 92, lb: 14, kb: 74 } as const;
 
 /** Moments of a blow: it starts to hurt, stops hurting, and has swung out. */
 const HIT = { ready: 0.3, from: 0.38, to: 0.56, out: 0.72 } as const;
+/** The same for a blow of many strokes, which needs more drawings for them. */
+const MANY = { from: 0.24, to: 0.8 } as const;
+
+/** Where in its drawings a blow is, from its frames. `n` counts strokes, `at` the one under way. */
+export function blowTime(
+  t: number,
+  { startup, active, total, windows }: Pick<Move, 'startup' | 'active' | 'total' | 'windows'>,
+): number {
+  const n = windows.length;
+  const { from, to } = n > 1 ? MANY : HIT;
+  const end = startup + active;
+  if (t < startup) return ((from - 0.01) * t) / startup;
+  if (t >= end) return to + ((1 - to) * (t - end)) / Math.max(1, total - end);
+  if (n === 1) return 0.4 + (0.16 * (t - startup)) / active;
+  let i = n - 1;
+  while (i > 0 && t < windows[i].from) i--;
+  const until = windows[i + 1]?.from ?? end;
+  const k = (t - windows[i].from) / (until - windows[i].from);
+  return from + ((to - from) * (i + Math.min(0.99, k))) / n;
+}
+
+/** Which stroke a drawing shows, and what moment of a blow with a single stroke it stands for. */
+function strokeAt(t: number, n: number): [stroke: number, moment: number] {
+  if (n === 1) return [0, t];
+  const { from, to } = MANY;
+  if (t < from) return [0, (t * HIT.from) / from];
+  if (t >= to) return [n - 1, HIT.to + ((t - to) * (1 - HIT.to)) / (1 - to)];
+  const k = ((t - from) / (to - from)) * n;
+  const i = Math.min(n - 1, Math.floor(k));
+  return [i, HIT.from + (k - i) * (HIT.to - HIT.from)];
+}
 
 /**
- * A swing of the weapon arm along a sweep, over a body that moves by keys. The arm trails the
- * weapon while it winds up and leads it through the blow.
+ * Swings of the weapon arm along the strokes of a move, over a body that moves by keys. The arm
+ * trails the weapon while it winds up and leads it through the blow.
  */
-function swing(t: number, a: Actor, move: MoveId, body: Key[], usual: Trail): Pose {
+function swing(t: number, a: Actor, body: Key[], strokes: readonly Trail[]): Pose {
   const base = { ...BASE, ...a.stance };
-  const p = pose(body, t, base);
-  const { from, to, kind } = a.trail(move) ?? usual;
-  if (kind === 'stab') return thrust(t, p, base, move);
+  const n = strokes.length;
+  const [i, m] = strokeAt(t, n);
+  // The body goes through its motion once, however many strokes there are.
+  const whole = n > 1 && t >= MANY.from && t < MANY.to;
+  const k = (t - MANY.from) / (MANY.to - MANY.from);
+  const p = pose(body, whole ? HIT.from + k * (HIT.to - HIT.from) : m, base);
+  const { from, to, kind } = strokes[i];
+  // Many strokes throw the shoulders to and fro.
+  if (whole) p.twist = i % 2 ? -0.9 : 0.9;
+  if (kind === 'stab') return thrust(m, p, base, from);
   const way = Math.sign(to - from) || -1;
   const wind = from - way * 16;
   const over = to + way * 12;
   // Comes back from wherever the sweep ended by the shorter way.
   const home = over + ((((base.wp - over + 540) % 360) + 360) % 360) - 180;
   const start = wind + ((((base.wp - wind + 540) % 360) + 360) % 360) - 180;
-  const q = (a0: number, a1: number): number => Math.max(0, Math.min(1, (t - a0) / (a1 - a0)));
+  const q = (a0: number, a1: number): number => Math.max(0, Math.min(1, (m - a0) / (a1 - a0)));
   let w: number;
-  if (t < HIT.ready) w = lerp(start, wind, gather(q(0, HIT.ready)));
-  else if (t < HIT.from) w = lerp(wind, from, q(HIT.ready, HIT.from) ** 2);
-  else if (t < HIT.to) w = lerp(from, to, snap(q(HIT.from, HIT.to)));
-  else if (t < HIT.out) w = lerp(to, over, gather(q(HIT.to, HIT.out)));
+  if (m < HIT.ready) w = lerp(start, wind, gather(q(0, HIT.ready)));
+  else if (m < HIT.from) w = lerp(wind, from, q(HIT.ready, HIT.from) ** 2);
+  else if (m < HIT.to) w = lerp(from, to, snap(q(HIT.from, HIT.to)));
+  else if (m < HIT.out) w = lerp(to, over, gather(q(HIT.to, HIT.out)));
   else w = lerp(over, home, soft(q(HIT.out, 1)));
   p.wp = w;
   // The upper arm covers less of the way than the blade, and never bends behind the back.
-  const swept = t < HIT.out ? 1 : 1 - soft(q(HIT.out, 1));
-  const dir = Math.max(-150, Math.min(215, w)) + 90;
-  const reach = t < HIT.ready ? 0.3 + 0.2 * (1 - q(0, HIT.ready)) : t < HIT.to ? 1 : 0.85;
+  const swept = m < HIT.out ? 1 : 1 - soft(q(HIT.out, 1));
+  const turned = ((((w + 145) % 360) + 360) % 360) - 145;
+  const dir = turned + 90;
+  const reach = m < HIT.ready ? 0.3 + 0.2 * (1 - q(0, HIT.ready)) : m < HIT.to ? 1 : 0.85;
   const arm = 90 + (dir - 90) * 0.72;
   p.af = lerp(base.af, arm - 16 * (1 - reach), swept);
   p.ef = lerp(base.ef, 6 + 50 * (1 - reach), swept);
@@ -150,9 +190,7 @@ function swing(t: number, a: Actor, move: MoveId, body: Key[], usual: Trail): Po
 }
 
 /** A straight blow: the weapon is drawn back level, then driven out along its line. */
-function thrust(t: number, p: Pose, base: Pose, move: MoveId): Pose {
-  const up = move === 'up' || move === 'airUp' || move === 'heavyUp';
-  const aim = up ? 86 : move === 'spike' ? -88 : move === 'low' ? -14 : 0;
+function thrust(t: number, p: Pose, base: Pose, aim: number): Pose {
   const arm = pose(
     [
       [0, { af: base.af, ef: base.ef, wp: base.wp, two: 0.4 }],
@@ -169,8 +207,200 @@ function thrust(t: number, p: Pose, base: Pose, move: MoveId): Pose {
 }
 
 const arc = (from: number, to: number): Trail => ({ kind: 'arc', from, to, r: 30 });
+const STAB: Trail = { kind: 'stab', from: 0, to: 0, r: 40 };
+
+/** What the body does under a blow. The weapon arm goes its own way, along the sweep. */
+const BODIES: Record<BodyId, Key[]> = {
+  cut: [
+    [0, {}],
+    [HIT.ready, { ...coil, lean: -4, twist: -0.8, head: 4 }, gather],
+    [HIT.to, { ...lunge, lean: 18, twist: 0.8, head: -8, flow: 0.5 }, snap],
+    [HIT.out, { ...lunge, lean: 20, twist: 0.9, head: -10, flow: 0.25 }],
+    [1, {}],
+  ],
+  back: [
+    [0, { ...lunge, lean: 18, twist: 0.8 }],
+    [HIT.ready, { ...lunge, kf: 66, lean: 24, twist: 1, crouch: 1 }, gather],
+    [HIT.to, { lf: 40, kf: 24, lb: -34, kb: 6, lean: 2, twist: -0.7, flow: 0.5 }, snap],
+    [HIT.out, { lf: 36, kf: 22, lb: -30, kb: 8, lean: -2, twist: -0.8, flow: 0.2 }],
+    [1, {}],
+  ],
+  chop: [
+    [0, { twist: -0.4 }],
+    [HIT.ready, { ...coil, lean: -14, twist: -1, head: 8, crouch: 0.6, wing: 0.5 }, gather],
+    [HIT.to, { lf: 64, kf: 70, lb: -50, kb: 4, shift: 4, lean: 30, twist: 1, flow: 0.8 }, snap],
+    [HIT.out, { lf: 64, kf: 72, lb: -50, kb: 4, shift: 4, lean: 32, twist: 1, flow: 0.3 }],
+    [1, {}],
+  ],
+  thrust: [
+    [0, {}],
+    [HIT.ready, { ...coil, lean: -8, twist: -1 }, gather],
+    [0.46, { lf: 64, kf: 62, lb: -50, kb: 4, shift: 4, lean: 24, twist: 1, flow: 0.7 }, snap],
+    [HIT.out, { lf: 62, kf: 62, lb: -48, kb: 6, shift: 4, lean: 22, twist: 0.9, flow: 0.3 }],
+    [1, {}],
+  ],
+  rise: [
+    [0, {}],
+    [HIT.ready, { ...coil, lf: 50, kf: 80, kb: 60, lean: 22, twist: 0.6 }, gather],
+    [HIT.to, { lf: 16, kf: 6, lb: -16, kb: 4, lean: -8, twist: -0.5, head: -22, flow: -0.3 }, snap],
+    [HIT.out, { lf: 18, kf: 10, lb: -16, kb: 6, lean: -10, twist: -0.6, head: -20 }],
+    [1, {}],
+  ],
+  crouch: [
+    [0, { lf: 56, kf: 88, kb: 62, lean: 18 }],
+    [HIT.ready, { lf: 56, kf: 92, lb: -14, kb: 76, lean: 20, twist: -0.8 }, gather],
+    [HIT.to, { lf: 72, kf: 92, lb: -44, kb: 44, shift: 3, lean: 34, twist: 0.8, flow: 0.5 }, snap],
+    [HIT.out, { lf: 70, kf: 92, lb: -42, kb: 46, shift: 3, lean: 32, twist: 0.7 }],
+    [1, {}],
+  ],
+  tumble: [
+    [0, { ...tuck, wing: 0.8, flow: 0.8 }],
+    [HIT.ready, { ...tuck, lean: -14, twist: -0.9, wing: 1, flow: 0.6 }, gather],
+    [HIT.to, { lf: 40, kf: 66, lb: -30, kb: 50, lean: 30, twist: 0.9, wing: 0.5, flow: 1 }, snap],
+    [1, { ...tuck, lean: 10, wing: 0.7, flow: 1 }],
+  ],
+  reach: [
+    [0, { ...tuck, wing: 0.4, flow: 0.6 }],
+    [HIT.ready, { ...tuck, lean: 24, twist: 0.7, wing: 0.2, flow: 0.8 }, gather],
+    [HIT.to, { lf: 10, kf: 30, lb: -24, kb: 20, lean: -10, twist: -0.6, wing: 1, flow: 0 }, snap],
+    [1, { ...tuck, lean: 0, wing: 0.8, flow: 0.8 }],
+  ],
+  dive: [
+    [0, { ...tuck, wing: 0.9, flow: 0.6 }],
+    [HIT.ready, { ...tuck, lean: -10, twist: -0.6, wing: 1, flow: 0.2 }, gather],
+    [HIT.to, { lf: 76, kf: 96, lb: 34, kb: 98, lean: 34, twist: 0.6, wing: 1, flow: 1.4 }, snap],
+    [1, { ...tuck, lean: 18, wing: 0.8, flow: 1.2 }],
+  ],
+  wide: [
+    [0, {}],
+    [
+      HIT.ready,
+      {
+        lf: 40,
+        kf: 64,
+        lb: -14,
+        kb: 56,
+        shift: -3.4,
+        lean: -20,
+        twist: -1,
+        head: 12,
+        wing: 0.7,
+      },
+      gather,
+    ],
+    [HIT.from, { lf: 56, kf: 40, lb: -30, kb: 30, shift: 0, lean: -6, twist: -0.6, flow: 0.4 }],
+    [HIT.to, { lf: 72, kf: 82, lb: -58, kb: 2, shift: 5, lean: 38, twist: 1, flow: 1 }, snap],
+    [0.84, { lf: 72, kf: 86, lb: -58, kb: 4, shift: 5, lean: 42, twist: 1, flow: 0.2 }],
+    [1, {}],
+  ],
+  uppercut: [
+    [0, {}],
+    [HIT.ready, { lf: 62, kf: 100, lb: -14, kb: 82, lean: 32, twist: 0.9, head: -8 }, gather],
+    [
+      HIT.to,
+      {
+        lf: 14,
+        kf: 4,
+        lb: -14,
+        kb: 2,
+        dy: -3,
+        lean: -14,
+        twist: -0.8,
+        head: -26,
+        wing: 1,
+        flow: -0.6,
+      },
+      snap,
+    ],
+    [HIT.out, { lf: 18, kf: 8, lb: -16, kb: 6, dy: -1.5, lean: -14, twist: -0.8, wing: 0.9 }],
+    [1, {}],
+  ],
+  /** A shoulder first, and all the weight behind it. */
+  ram: [
+    [0, { lean: 14 }],
+    [HIT.ready, { ...coil, lf: 44, kf: 74, kb: 66, lean: 24, twist: -0.4, head: -6 }, gather],
+    [HIT.from, { lf: 66, kf: 50, lb: -46, kb: 6, shift: 4, lean: 36, twist: 1, flow: 0.8 }, snap],
+    [HIT.to, { lf: 40, kf: 30, lb: -58, kb: 24, shift: 5, lean: 40, twist: 1, flow: 1.1 }],
+    [HIT.out, { lf: 58, kf: 66, lb: -44, kb: 8, shift: 3, lean: 22, twist: 0.6, flow: 0.4 }],
+    [1, {}],
+  ],
+  /** Off the ground with both legs, body stretched out behind the hands. */
+  pounce: [
+    [0, { lean: 10 }],
+    [HIT.ready, { lf: 66, kf: 116, lb: 10, kb: 104, lean: 34, head: -18 }, gather],
+    [HIT.from, { lf: -20, kf: 24, lb: -52, kb: 16, dy: -2, lean: 58, head: -34, flow: 1 }, snap],
+    [HIT.to, { lf: 14, kf: 60, lb: -46, kb: 40, dy: -2, lean: 52, head: -30, wing: 1, flow: 1.2 }],
+    [1, { ...tuck, lean: 14, wing: 0.7, flow: 0.8 }],
+  ],
+  /** Low over the ground, one leg far ahead. */
+  slide: [
+    [0, { lean: 10 }],
+    [HIT.ready, { ...coil, lf: 60, kf: 98, kb: 74, lean: 26, twist: -0.7 }, gather],
+    [
+      HIT.from,
+      { lf: 84, kf: 44, lb: -44, kb: 76, shift: 2, lean: 20, twist: 0.2, flow: 0.9 },
+      snap,
+    ],
+    [HIT.to, { lf: 82, kf: 26, lb: -52, kb: 82, shift: 4, lean: 26, twist: 1, flow: 1.2 }],
+    [HIT.out, { lf: 72, kf: 60, lb: -44, kb: 62, shift: 3, lean: 20, twist: 0.8, flow: 0.5 }],
+    [1, {}],
+  ],
+  /** All the way around on one foot. */
+  spin: [
+    [0, {}],
+    [HIT.ready, { ...coil, lean: -6, twist: -1, head: 10, flow: 0.2 }, gather],
+    [HIT.from, { lf: 30, kf: 44, lb: -10, kb: 40, lean: 10, twist: 1, flow: 0.8 }],
+    [0.47, { lf: -8, kf: 20, lb: 34, kb: 46, lean: -8, twist: -1, head: 16, flow: 1.2 }],
+    [HIT.to, { lf: 46, kf: 46, lb: -34, kb: 14, shift: 2, lean: 14, twist: 1, flow: 1 }],
+    [HIT.out, { lf: 50, kf: 52, lb: -38, kb: 10, shift: 2, lean: 16, twist: 0.8, flow: 0.4 }],
+    [1, {}],
+  ],
+  /** Down on both knees, with everything driven into the ground. */
+  plant: [
+    [0, {}],
+    [
+      HIT.ready,
+      { lf: 20, kf: 10, lb: -14, kb: 6, dy: -2, lean: -18, twist: -0.4, wing: 0.9 },
+      gather,
+    ],
+    [HIT.from, { lf: 58, kf: 84, lb: -20, kb: 74, lean: 16, twist: 0.2, flow: -0.4 }, snap],
+    [HIT.to, { lf: 74, kf: 112, lb: -6, kb: 106, lean: 30, twist: 0.4, head: 10, flow: -0.6 }],
+    [HIT.out, { lf: 72, kf: 108, lb: -8, kb: 102, lean: 28, twist: 0.4, head: 6 }],
+    [1, {}],
+  ],
+  /** High up with the weapon behind the head, and down again. */
+  leap: [
+    [0, { lf: 62, kf: 104, lb: -8, kb: 92, lean: 24 }],
+    [HIT.ready, { ...tuck, dy: -3, lean: -26, twist: -1, head: 16, wing: 1, flow: 0.4 }, gather],
+    [HIT.from, { ...tuck, dy: -3, lean: -8, twist: -0.4, wing: 1, flow: 0.8 }],
+    [HIT.to, { lf: 74, kf: 90, lb: -40, kb: 50, lean: 46, twist: 1, wing: 0.5, flow: 1.4 }, snap],
+    [HIT.out, { lf: 74, kf: 104, lb: -44, kb: 40, shift: 3, lean: 44, twist: 1, flow: 0.4 }],
+    [1, {}],
+  ],
+  /** The boot does the work. */
+  kick: [
+    [0, {}],
+    [HIT.ready, { lf: 78, kf: 112, lb: -6, kb: 22, lean: -10, twist: 0.4, head: 6 }, gather],
+    [
+      HIT.from,
+      { lf: 90, kf: 40, lb: -14, kb: 14, shift: 2, lean: -20, twist: -0.4, flow: 0.5 },
+      snap,
+    ],
+    [HIT.to, { lf: 92, kf: 2, lb: -20, kb: 10, shift: 3, lean: -26, twist: -0.6, flow: 0.7 }],
+    [HIT.out, { lf: 74, kf: 50, lb: -16, kb: 14, shift: 1, lean: -12, twist: -0.2, flow: 0.3 }],
+    [1, {}],
+  ],
+};
 
 type Anim = (t: number, a: Actor) => Pose;
+
+/** A blow as the weapon in hand strikes it, or in a usual way for those whose arms have no moves. */
+const blow =
+  (move: MoveId, body: BodyId, usual: Trail): Anim =>
+  (t, a) => {
+    const own = a.blow(move);
+    return swing(t, a, BODIES[own?.body ?? body], own?.strokes ?? [usual]);
+  };
 
 /** `t` runs 0 to 1. In attacks, 0.38 is where the swing starts to hurt and 0.56 where it stops. */
 export const ANIMS = {
@@ -406,207 +636,23 @@ export const ANIMS = {
     two: 0,
   }),
 
-  light1: (t, a) =>
-    swing(
-      t,
-      a,
-      'light1',
-      [
-        [0, {}],
-        [HIT.ready, { ...coil, lean: -4, twist: -0.8, head: 4 }, gather],
-        [HIT.to, { ...lunge, lean: 18, twist: 0.8, head: -8, flow: 0.5 }, snap],
-        [HIT.out, { ...lunge, lean: 20, twist: 0.9, head: -10, flow: 0.25 }],
-        [1, {}],
-      ],
-      arc(80, -40),
-    ),
-  light2: (t, a) =>
-    swing(
-      t,
-      a,
-      'light2',
-      [
-        [0, { ...lunge, lean: 18, twist: 0.8 }],
-        [HIT.ready, { ...lunge, kf: 66, lean: 24, twist: 1, crouch: 1 }, gather],
-        [HIT.to, { lf: 40, kf: 24, lb: -34, kb: 6, lean: 2, twist: -0.7, flow: 0.5 }, snap],
-        [HIT.out, { lf: 36, kf: 22, lb: -30, kb: 8, lean: -2, twist: -0.8, flow: 0.2 }],
-        [1, {}],
-      ],
-      arc(-55, 65),
-    ),
-  light3: (t, a) =>
-    swing(
-      t,
-      a,
-      'light3',
-      [
-        [0, { twist: -0.4 }],
-        [HIT.ready, { ...coil, lean: -14, twist: -1, head: 8, crouch: 0.6, wing: 0.5 }, gather],
-        [HIT.to, { lf: 64, kf: 70, lb: -50, kb: 4, shift: 4, lean: 30, twist: 1, flow: 0.8 }, snap],
-        [HIT.out, { lf: 64, kf: 72, lb: -50, kb: 4, shift: 4, lean: 32, twist: 1, flow: 0.3 }],
-        [1, {}],
-      ],
-      arc(120, -60),
-    ),
-  stab: (t, a) =>
-    swing(
-      t,
-      a,
-      'light1',
-      [
-        [0, {}],
-        [HIT.ready, { ...coil, lean: -8, twist: -1 }, gather],
-        [0.46, { lf: 64, kf: 62, lb: -50, kb: 4, shift: 4, lean: 24, twist: 1, flow: 0.7 }, snap],
-        [HIT.out, { lf: 62, kf: 62, lb: -48, kb: 6, shift: 4, lean: 22, twist: 0.9, flow: 0.3 }],
-        [1, {}],
-      ],
-      { kind: 'stab', from: 0, to: 0, r: 40 },
-    ),
-  up: (t, a) =>
-    swing(
-      t,
-      a,
-      'up',
-      [
-        [0, {}],
-        [HIT.ready, { ...coil, lf: 50, kf: 80, kb: 60, lean: 22, twist: 0.6 }, gather],
-        [
-          HIT.to,
-          { lf: 16, kf: 6, lb: -16, kb: 4, lean: -8, twist: -0.5, head: -22, flow: -0.3 },
-          snap,
-        ],
-        [HIT.out, { lf: 18, kf: 10, lb: -16, kb: 6, lean: -10, twist: -0.6, head: -20 }],
-        [1, {}],
-      ],
-      arc(0, 150),
-    ),
-  low: (t, a) =>
-    swing(
-      t,
-      a,
-      'low',
-      [
-        [0, { lf: 56, kf: 88, kb: 62, lean: 18 }],
-        [HIT.ready, { lf: 56, kf: 92, lb: -14, kb: 76, lean: 20, twist: -0.8 }, gather],
-        [
-          HIT.to,
-          { lf: 72, kf: 92, lb: -44, kb: 44, shift: 3, lean: 34, twist: 0.8, flow: 0.5 },
-          snap,
-        ],
-        [HIT.out, { lf: 70, kf: 92, lb: -42, kb: 46, shift: 3, lean: 32, twist: 0.7 }],
-        [1, {}],
-      ],
-      arc(-80, 0),
-    ),
-  air: (t, a) =>
-    swing(
-      t,
-      a,
-      'air',
-      [
-        [0, { ...tuck, wing: 0.8, flow: 0.8 }],
-        [HIT.ready, { ...tuck, lean: -14, twist: -0.9, wing: 1, flow: 0.6 }, gather],
-        [
-          HIT.to,
-          { lf: 40, kf: 66, lb: -30, kb: 50, lean: 30, twist: 0.9, wing: 0.5, flow: 1 },
-          snap,
-        ],
-        [1, { ...tuck, lean: 10, wing: 0.7, flow: 1 }],
-      ],
-      arc(110, -60),
-    ),
-  airUp: (t, a) =>
-    swing(
-      t,
-      a,
-      'airUp',
-      [
-        [0, { ...tuck, wing: 0.4, flow: 0.6 }],
-        [HIT.ready, { ...tuck, lean: 24, twist: 0.7, wing: 0.2, flow: 0.8 }, gather],
-        [
-          HIT.to,
-          { lf: 10, kf: 30, lb: -24, kb: 20, lean: -10, twist: -0.6, wing: 1, flow: 0 },
-          snap,
-        ],
-        [1, { ...tuck, lean: 0, wing: 0.8, flow: 0.8 }],
-      ],
-      arc(0, 150),
-    ),
-  spike: (t, a) =>
-    swing(
-      t,
-      a,
-      'spike',
-      [
-        [0, { ...tuck, wing: 0.9, flow: 0.6 }],
-        [HIT.ready, { ...tuck, lean: -10, twist: -0.6, wing: 1, flow: 0.2 }, gather],
-        [
-          HIT.to,
-          { lf: 76, kf: 96, lb: 34, kb: 98, lean: 34, twist: 0.6, wing: 1, flow: 1.4 },
-          snap,
-        ],
-        [1, { ...tuck, lean: 18, wing: 0.8, flow: 1.2 }],
-      ],
-      arc(-20, -160),
-    ),
-  heavy: (t, a) =>
-    swing(
-      t,
-      a,
-      'heavy',
-      [
-        [0, {}],
-        [
-          HIT.ready,
-          {
-            lf: 40,
-            kf: 64,
-            lb: -14,
-            kb: 56,
-            shift: -3.4,
-            lean: -20,
-            twist: -1,
-            head: 12,
-            wing: 0.7,
-          },
-          gather,
-        ],
-        [HIT.from, { lf: 56, kf: 40, lb: -30, kb: 30, shift: 0, lean: -6, twist: -0.6, flow: 0.4 }],
-        [HIT.to, { lf: 72, kf: 82, lb: -58, kb: 2, shift: 5, lean: 38, twist: 1, flow: 1 }, snap],
-        [0.84, { lf: 72, kf: 86, lb: -58, kb: 4, shift: 5, lean: 42, twist: 1, flow: 0.2 }],
-        [1, {}],
-      ],
-      arc(130, -60),
-    ),
-  heavyUp: (t, a) =>
-    swing(
-      t,
-      a,
-      'heavyUp',
-      [
-        [0, {}],
-        [HIT.ready, { lf: 62, kf: 100, lb: -14, kb: 82, lean: 32, twist: 0.9, head: -8 }, gather],
-        [
-          HIT.to,
-          {
-            lf: 14,
-            kf: 4,
-            lb: -14,
-            kb: 2,
-            dy: -3,
-            lean: -14,
-            twist: -0.8,
-            head: -26,
-            wing: 1,
-            flow: -0.6,
-          },
-          snap,
-        ],
-        [HIT.out, { lf: 18, kf: 8, lb: -16, kb: 6, dy: -1.5, lean: -14, twist: -0.8, wing: 0.9 }],
-        [1, {}],
-      ],
-      arc(-40, 140),
-    ),
+  /** Blows. What the body does, and where the weapon goes, comes from the weapon's own moves. */
+  light1: blow('light1', 'cut', arc(80, -40)),
+  light2: blow('light2', 'back', arc(-55, 65)),
+  light3: blow('light3', 'chop', arc(120, -60)),
+  side: blow('side', 'thrust', STAB),
+  up: blow('up', 'rise', arc(0, 150)),
+  low: blow('low', 'crouch', arc(-80, 0)),
+  air: blow('air', 'tumble', arc(110, -60)),
+  airSide: blow('airSide', 'cut', arc(110, -60)),
+  airUp: blow('airUp', 'reach', arc(0, 150)),
+  spike: blow('spike', 'dive', arc(-20, -160)),
+  heavy: blow('heavy', 'wide', arc(130, -60)),
+  heavyUp: blow('heavyUp', 'uppercut', arc(-40, 140)),
+  heavyLow: blow('heavyLow', 'plant', arc(-80, 0)),
+  finish: blow('finish', 'leap', arc(130, -60)),
+  /** The thrust of those foes who carry a spear. */
+  stab: (t, a) => swing(t, a, BODIES.thrust, [STAB]),
   slam: (t, { stance }) =>
     pose(
       [
@@ -645,15 +691,19 @@ export const ANIM_FRAMES: Record<AnimId, number> = {
   light1: 13,
   light2: 13,
   light3: 14,
+  side: 14,
   stab: 13,
   up: 13,
   low: 13,
-  air: 12,
+  air: 13,
+  airSide: 12,
   airUp: 12,
   spike: 12,
   heavy: 16,
-  heavyUp: 14,
+  heavyUp: 15,
+  heavyLow: 16,
   slam: 7,
+  finish: 20,
 };
 
 /** Animations that go round and round. */

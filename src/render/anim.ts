@@ -1,7 +1,7 @@
 import { FOES } from '../art/foes';
 import type { Body } from '../art/heroes';
 import type { Sprite } from '../art/pixels';
-import type { AnimId } from '../art/poses';
+import { blowTime, type AnimId } from '../art/poses';
 import {
   chargerFrame,
   diggerFrame,
@@ -16,25 +16,10 @@ import { otherFaction, type Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
 import { SKILLS } from '../content/skills';
 import { clamp } from '../core/math';
-import type { MoveId, Weapon } from '../content/weapons';
-import { MOVES, starter } from '../content/weapons';
+import { MOVES, starter, type Weapon } from '../content/weapons';
 import { INVADER_WINDUP, PRAYER } from '../sim/enemies';
 import type { Enemy, Fighter } from '../sim/entities';
 import { SMALL } from '../sim/traits';
-
-const MOVE_ANIM: Record<MoveId, AnimId> = {
-  light1: 'light1',
-  light2: 'light2',
-  light3: 'light3',
-  up: 'up',
-  low: 'low',
-  air: 'air',
-  airUp: 'airUp',
-  spike: 'spike',
-  heavy: 'heavy',
-  heavyUp: 'heavyUp',
-  slam: 'slam',
-};
 
 /** How spells are cast, for those that are not simply thrown. */
 const SKILL_ANIM: Partial<Record<SkillId, AnimId>> = {
@@ -72,7 +57,7 @@ const SKILL_ANIM: Partial<Record<SkillId, AnimId>> = {
 /** Those who bare themselves stand with open arms. */
 const BARED: readonly SkillId[] = ['spite', 'deadman', 'emptyrobe'];
 
-/** Lines up any swing with the drawn one, which hurts from 0.38 to 0.56. */
+/** Lines up a spell with its gesture, which lets go from 0.38 to 0.56. */
 export function swingTime(t: number, startup: number, active: number, total: number): number {
   if (t < startup) return (0.37 * t) / startup;
   if (t < startup + active) return 0.4 + (0.16 * (t - startup)) / active;
@@ -86,16 +71,10 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
   switch (f.state) {
     case 'attack': {
       const m = MOVES[f.moveCls][f.move];
-      let id = MOVE_ANIM[f.move];
-      if (
-        (f.moveCls === 'lance' || f.moveCls === 'bow') &&
-        (id === 'light1' || id === 'light2' || id === 'light3' || id === 'heavy')
-      )
-        id = f.moveCls === 'bow' ? 'shoot' : 'stab';
-      const t =
-        f.move === 'slam'
-          ? Math.min(1, f.moveT / (m.startup * 2))
-          : swingTime(f.moveT, m.startup, m.active, m.total);
+      // Only a level shot is drawn like one. The others aim with the whole body.
+      const level = m.arrows.length > 0 && Math.abs(m.arrows[0]) <= 12;
+      const id: AnimId = level ? 'shoot' : f.move;
+      const t = f.move === 'slam' ? Math.min(1, f.moveT / (m.startup * 2)) : blowTime(f.moveT, m);
       return loop(id, t);
     }
     case 'skill': {

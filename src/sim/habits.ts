@@ -13,8 +13,8 @@ export const OPENINGS: Record<Opening, string> = {
   skill: 'your skills',
 };
 
-const AIR: readonly MoveId[] = ['air', 'airUp', 'spike', 'slam'];
-const HEAVY: readonly MoveId[] = ['heavy', 'heavyUp'];
+const AIR: readonly MoveId[] = ['air', 'airSide', 'airUp', 'spike', 'slam'];
+const HEAVY: readonly MoveId[] = ['heavy', 'heavyUp', 'heavyLow', 'finish'];
 
 /** How much of an old habit is left with every new attack, so that a change is noticed. */
 const FADE = 0.96;
