@@ -1,6 +1,7 @@
 import { text } from '../art/font';
 import { ANIM_FRAMES, type AnimId } from '../art/poses';
 import { heroFor, prepare, preloadHero } from '../art/sprites';
+import { bossTrack } from '../audio/music/pieces';
 import { play } from '../audio/sfx';
 import { prepareFoes } from '../render/anim';
 import { drawBag } from '../render/bag';
@@ -92,7 +93,7 @@ export class RunScene implements Scene {
     const boss = room?.world.enemies.find((e) => e.kind === 'boss');
     // With one player on each side the two themes take turns.
     const turn = Math.floor((this.total - this.left) / (60 * 45)) % this.sessions.length;
-    this.game.track(boss ? `boss.${boss.faction}` : this.sessions[turn].faction);
+    this.game.track(boss ? bossTrack(boss) : this.sessions[turn].faction);
   }
 
   update(): void {

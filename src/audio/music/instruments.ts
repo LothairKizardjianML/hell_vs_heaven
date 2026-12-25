@@ -468,7 +468,7 @@ export const INSTRUMENTS = {
     make: (rng, f) => ring(rng, church(f, 7.5), 6.5, { ms: 0.9, vary: 0.2, beat: 0.0012 }),
   },
   men: {
-    pitches: every(36, 64, 4),
+    pitches: every(36, 68, 4),
     db: -24,
     round: 4,
     wide: true,

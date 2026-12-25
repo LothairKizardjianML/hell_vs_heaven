@@ -20,6 +20,7 @@ import {
 } from './cues';
 import { hurry } from './bank';
 import { heat } from './conductor';
+import { bossTrack, type TrackId } from './music/pieces';
 import { duck, setHurt } from './engine';
 import { scenery } from './scenery';
 import { Drones, sound } from './sfx';
@@ -379,6 +380,7 @@ export class Ears {
     const me = world.fighters[0];
     if (!me) return;
     let k: number;
+    let late: TrackId | null = null;
     if (world.mode === 'run') {
       let near = 0;
       for (const e of world.enemies) {
@@ -395,14 +397,18 @@ export class Ears {
         near += weight * clamp(1.25 - d / 320, 0, 1);
       }
       k = clamp(near / 5, 0, 0.7) + this.tension * 0.35;
-      if (world.enemies.some((e) => e.kind === 'boss' && e.phase === 2)) k = Math.max(k, 0.85);
+      const enraged = world.enemies.find((e) => e.kind === 'boss' && e.phase === 2);
+      if (enraged) {
+        k = Math.max(k, 0.85);
+        late = bossTrack(enraged);
+      }
     } else {
       const worst = Math.max(
         ...world.fighters.map((f) => f.percent / 150 + (3 - Math.min(3, f.stocks)) * 0.16),
       );
       k = clamp(worst, 0, 0.75) + this.tension * 0.35;
     }
-    heat(this, clamp(k, 0, 1));
+    heat(this, clamp(k, 0, 1), late);
     scenery(this.place, this.split ? (this.frame.x > 0 ? 1 : -1) : 0);
     // With two at one screen, one player's wounds must not dull the other's world.
     if (!this.split) setHurt(me.state === 'dead' ? 0 : clamp(this.danger(me) * 0.85, 0, 0.8));

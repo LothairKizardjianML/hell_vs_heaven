@@ -412,7 +412,7 @@ const three = (f: (n: number, pan: number) => Part): Part[] =>
 const cerberus: Piece = {
   bpm: 390,
   meter: 9,
-  free: 0,
+  free: 0.04,
   wait: 0.8,
   hall: 0.3,
   chords: {
@@ -495,7 +495,7 @@ const cerberus: Piece = {
   second: {
     bpm: 450,
     meter: 9,
-    free: 0,
+    free: 0.04,
     wait: 0.7,
     hall: 0.35,
     chords: {
@@ -601,7 +601,7 @@ const gargoyle: Piece = {
     },
     { who: 'basses', kind: 'bass', gain: 0.85, play: { still: 'p r:5', A: 'pp r:5' } },
     { who: 'cello', kind: 'line', gain: 1.5, pan: -0.1, play: { A: PERCH.A } },
-    { who: 'basses', kind: 'line', gain: 1.25, shift: -1, play: { A: PERCH.A } },
+    { who: 'basses', kind: 'line', role: 'low', gain: 1.25, shift: -1, play: { A: PERCH.A } },
     // The weight.
     at(0.12, 0.3, {
       who: 'chop',
@@ -949,7 +949,7 @@ const seraphine: Piece = {
       kind: 'pad',
       gain: 0.95,
       voices: 3,
-      around: 53,
+      around: 51,
       play: { A: 'p<>', B: 'mp<>', breath: 'pp<>' },
     },
     { who: 'women', kind: 'pad', gain: 0.55, voices: 3, around: 64, play: { A: 'pp', B: 'p' } },
@@ -992,7 +992,7 @@ const seraphine: Piece = {
       kind: 'pad',
       gain: 0.85,
       voices: 4,
-      around: 73,
+      around: 71,
       play: { '*': 'mf<>' },
     }),
   ],
@@ -1040,7 +1040,7 @@ const seraphine: Piece = {
         shift: -1,
         play: { A: up(CHOIR.A, 3).replace(/m?[pf]\b/g, 'f'), cry: "ff Ab4:4 | ' A4:4" },
       },
-      { who: 'men', kind: 'pad', gain: 0.95, voices: 3, around: 54, play: { B: 'f', A: 'mf' } },
+      { who: 'men', kind: 'pad', gain: 0.95, voices: 3, around: 50, play: { B: 'f', A: 'mf' } },
       {
         who: 'ho',
         kind: 'harp',

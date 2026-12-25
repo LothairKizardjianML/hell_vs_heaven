@@ -1,3 +1,4 @@
+import type { Faction } from '../../content/factions';
 import { BOSS_PIECES } from './bosses';
 import type { Piece } from './score';
 
@@ -625,10 +626,16 @@ export const PIECES = {
   heaven,
   ...BOSS_PIECES,
   justicar: bossHeaven,
-  // Until every boss is asked for by its own name.
-  'boss.hell': BOSS_PIECES.moloch,
-  'boss.heaven': bossHeaven,
   arena,
   last,
 } satisfies Record<string, Piece>;
 export type TrackId = keyof typeof PIECES;
+
+/** The piece of every boss, in the order of its `variant`. */
+const BOSS_TRACKS: Record<Faction, readonly TrackId[]> = {
+  hell: ['moloch', 'vexa', 'cerberus', 'gargoyle', 'dragon'],
+  heaven: ['justicar', 'seraphine', 'wheel', 'ram', 'archangel'],
+};
+
+export const bossTrack = (boss: { faction: Faction; variant: number }): TrackId =>
+  BOSS_TRACKS[boss.faction][boss.variant] ?? BOSS_TRACKS[boss.faction][0];
