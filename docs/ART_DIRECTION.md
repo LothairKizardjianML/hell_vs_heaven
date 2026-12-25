@@ -44,6 +44,32 @@ Written after looking at every screen of the previous look, so that it does not 
 10. **The fight reads first.** Fighters have a dark line around them and the strongest contrast. The
     edge one stands on is the brightest line near it. Danger from foes is always red.
 
+## Painted figures
+
+The look is moving from carved pixels to painted figures, the way hero games on phones and Japanese
+animation draw them: slender parts, clean ink, flat colour with one hard shadow. The world keeps its
+theme: worn plate, old gold, thorns, decay and dusk. So far this covers the champions of both sides,
+their weapons, their cuts, and invaders. Foes, lords, places, effects and the interface still follow
+the rules above, until they are painted too.
+
+1. **Parts, not frames.** A figure is a doll (`src/puppet/doll.ts`) of about fifteen pieces. Each is
+   painted once, at the size it will be seen, and then moved. Nothing may be redrawn frame by frame.
+2. **Every picture is a new pose.** Joints are worked out from the same curves as before
+   (`src/art/poses.ts`), at the exact moment of the picture. A gesture grows out of the one before:
+   what is left of the old pose fades within a few hundredths of a second, fastest for a blow.
+3. **What is loose follows.** Capes, hair and sashes are chains with weight (`chain.ts`). Wings
+   swing past where they stop, and the head comes after the shoulders. Never pose cloth by hand.
+4. **Looks never touch the rules.** The simulation knows nothing of dolls. Blows still pass through
+   the same angles at the same step, and pictures between two steps only show the way
+   (`src/core/beat.ts`).
+5. **Ink holds it together.** One dark line runs around the whole figure, a thinner one around each
+   form. Limbs on the far side stand in shadow.
+6. **Light from above and a little in front, warm light on the back.** `Brush.form` does both. One
+   ramp of six colours for a material, from `palette.ts`.
+7. **A face says something.** Calm, fierce, hurt, and a blink now and then.
+8. **The two sides differ in shape.** Hell is spikes, tears and one great horn. Heaven is leaves,
+   feathers and a ring. Second outfits change the colours only.
+
 ## Places
 
 Each has one landmark, one story, and a few colours.

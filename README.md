@@ -148,8 +148,8 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 - **Physics is custom** (`src/sim/body.ts`). Coyote time, one-way platforms, ledge grabs, hit pause
   and percentage knockback are rules, not forces, and a rigid-body engine would have to be fought
   for each of them.
-- **All assets are made in code.** Sprites, terrain, skies, icons and lettering are drawn by
-  `src/art/`. Music and sound effects are synthesized by `src/audio/`. Hit, magic and fire effects
+- **All assets are made in code.** Champions are painted by `src/puppet/`. Foes, terrain, skies,
+  icons and lettering are drawn by `src/art/`. Music and sound effects are synthesized by `src/audio/`. Hit, magic and fire effects
   come from [pixelfx](https://github.com/patch-gg/pixelfx) (MIT), kept in `src/vendor/pixelfx`.
   There are no asset files. The look is described in [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
 - **The simulation never touches the screen.** `src/sim/` runs at a fixed 60 steps per second from
@@ -159,7 +159,8 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 | -------------- | ----------------------------------------------------- |
 | `src/content/` | Weapons, spells, foes, bosses, rooms, stages          |
 | `src/sim/`     | Physics, combat, enemies, both phases, computer rival |
-| `src/art/`     | Everything drawn                                      |
+| `src/art/`     | Everything carved: foes, places, icons, letters       |
+| `src/puppet/`  | Painted champions, their weapons, cloth and motion    |
 | `src/audio/`   | Everything heard                                      |
 | `src/render/`  | Camera, particles, HUD                                |
 | `src/scenes/`  | Title, side select, both phases, results, menus       |

@@ -10,6 +10,15 @@ import type { Doll } from './doll';
 
 const dolls = new Map<string, Doll>();
 
+/** Length and half width of those so big that the ground stops them. */
+const REACH: Partial<Record<WeaponClass, readonly [number, number]>> = {
+  hellfang: [27, 2.6],
+  maul: [27, 7.4],
+  blade: [27.6, 1.8],
+  lance: [39.8, 2.8],
+  censer: [29, 6],
+};
+
 const actorFor = (cls: WeaponClass): Actor => ({
   stance: STANCES[cls],
   blow: (move) => {
@@ -31,6 +40,7 @@ export function heroDoll(faction: Faction, alt: boolean, weapon: Weapon): Doll {
       (doll = {
         ...body,
         ...HOLD[cls],
+        reach: REACH[cls],
         id,
         actor: actorFor(cls),
         weapon: armPart(cls, rarity),

@@ -4,16 +4,7 @@ import { DIG, ENEMY_TEAM, PRAYER } from '../sim/enemies';
 import { SMALL, plateOf, shelteredBy } from '../sim/traits';
 import { TRAITS } from '../content/traits';
 import { Ears } from '../audio/ears';
-import {
-  drawPool,
-  flame,
-  roomColor,
-  shotArt,
-  slash,
-  stab,
-  type ShotArt,
-  type SlashTint,
-} from '../art/fx';
+import { drawPool, flame, roomColor, shotArt, type ShotArt } from '../art/fx';
 import { pickupArt, soulArt } from '../art/pickups';
 import { chestArt, graveArt, merchantArt, portal, stallArt, standard } from '../art/rooms';
 import { text } from '../art/font';
@@ -49,6 +40,7 @@ import type { World } from '../sim/world';
 import { ELITE, enemySprite, fighterMotion, invaderDoll, invaderMotion } from './anim';
 import { Troupe, type Shown } from './troupe';
 import { heroDoll } from '../puppet/cast';
+import { sweep, thrust, type SlashTint } from '../puppet/trail';
 import { Between, Glide } from '../core/beat';
 import { SPELL_EVENTS, SpellFx } from './spell-fx';
 import { blaze, omens, thrown, wonders } from './lord-fx';
@@ -1472,19 +1464,36 @@ export class WorldView {
     arc(g, x, e.y - 14, 15, mid - 0.7, mid + 0.4, 1, 0xffc8b8);
   }
 
+  /** Draws around a point, toward one side, turned by some degrees. */
+  private from(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    facing: number,
+    deg: number,
+    draw: () => void,
+  ): void {
+    g.save();
+    g.translate(x, y);
+    g.scale(facing, 1);
+    g.rotate((deg * Math.PI) / 180);
+    draw();
+    g.restore();
+  }
+
   /** The sweep of an invader's blade, over the space where it cuts. */
   private cut(g: CanvasRenderingContext2D, e: Enemy): void {
     const second = e.pattern === 'combo' && e.t > 13;
     const t = second ? e.t - 20 : e.t;
     const tint = e.faction === 'hell' ? 'fire' : 'holy';
     if (e.pattern === 'thrust') {
-      if (t <= 14) this.put(g, stab(38, t / 15, tint), e.x, e.y - 15, e.facing);
+      if (t <= 14) this.from(g, e.x, e.y - 15, e.facing, 0, () => thrust(g, 38, t / 15, tint));
       return;
     }
     if (t < 0 || t > 9) return;
     const [from, to] = second ? [-55, 65] : e.pattern === 'crush' ? [150, -50] : [80, -40];
     const r = e.pattern === 'crush' ? 44 : 36;
-    this.put(g, slash(from, to, r, clamp(t / 8, 0, 1), tint), e.x, e.y - 15, e.facing);
+    this.from(g, e.x, e.y - 15, e.facing, 0, () => sweep(g, from, to, r, t / 9, tint));
   }
 
   /** The block bubble. It shrinks and reddens as its strength runs out. */
@@ -1535,11 +1544,7 @@ export class WorldView {
           : 'steel';
     if (f.move === 'slam') {
       if (t < 1) return;
-      g.save();
-      g.translate(f.x, f.y - 36);
-      g.rotate(Math.PI / 2);
-      this.put(g, stab(42, 0.2, tint), 0, 0);
-      g.restore();
+      this.from(g, f.x, f.y - 36, 1, 90, () => thrust(g, 42, 0.2, tint));
       return;
     }
     // Fades soon after the last frame that can hit, so it never promises a hit it cannot give.
@@ -1548,12 +1553,7 @@ export class WorldView {
     const k = (t - 1) / life;
     const y = f.y + PIVOT.y;
     if (kind === 'stab') {
-      g.save();
-      g.translate(f.x, y);
-      g.scale(f.facing, 1);
-      g.rotate((-from * Math.PI) / 180);
-      this.put(g, stab(Math.round(r), k, tint), 0, 0);
-      g.restore();
+      this.from(g, f.x, y, f.facing, -from, () => thrust(g, r, k, tint));
       return;
     }
     g.save();
@@ -1563,7 +1563,8 @@ export class WorldView {
       g.rect(f.x - r - 20, f.y - r - 40, r * 2 + 40, r + 42);
       g.clip();
     }
-    this.put(g, slash(from, to, Math.round(r), k, tint), f.x + f.facing * PIVOT.x, y, f.facing);
+    const x = f.x + f.facing * PIVOT.x;
+    this.from(g, x, y, f.facing, 0, () => sweep(g, from, to, r, k, tint));
     g.restore();
   }
 

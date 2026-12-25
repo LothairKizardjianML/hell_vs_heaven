@@ -12,7 +12,7 @@ import { spriteOf } from './carve';
 import { cutFrame, nameOf } from './cast';
 import type { Body } from './heroes';
 import { DENSITY, type Sprite } from './pixels';
-import { ANIMS, ANIM_FRAMES, type AnimId } from './poses';
+import { ANIM_FRAMES, type AnimId } from './poses';
 import type { Faction } from '../content/factions';
 
 export { heroFor } from './cast';
@@ -47,24 +47,6 @@ export function rigFrame(look: Body, anim: AnimId, t: number, loops = false, siz
   let s = frames.get(key);
   if (!s) frames.set(key, (s = spriteOf(cutFrame(look, anim, i, size))));
   return s;
-}
-
-/**
- * One frame of a character larger than life, for menus. Such pictures take long, so they are made in
- * the background: null until the first one is there.
- */
-export function portrait(look: Body, anim: AnimId, t: number, size: number): Sprite | null {
-  if (!helped()) return rigFrame(look, anim, t, true, size);
-  const frames = framesOf(look);
-  const n = ANIM_FRAMES[anim];
-  const i = indexAt(anim, t, true);
-  if (!frames.has(`${anim}${n - 1}|${size}`)) prepare(look, [anim], true, size);
-  // Until all are there, the last one that is stands still.
-  for (let k = 0; k < n; k++) {
-    const s = frames.get(`${anim}${(i - k + n) % n}|${size}`);
-    if (s) return s;
-  }
-  return null;
 }
 
 function beast(key: string, make: () => Sprite): Sprite {
@@ -176,13 +158,4 @@ export function later(jobs: readonly (() => void)[]): void {
 export function drawAhead(ms: number): void {
   const end = performance.now() + ms;
   while (ahead.length > 0 && performance.now() < end) ahead.shift()!();
-}
-
-/** What a fighter does first and most. */
-const URGENT: readonly AnimId[] = ['idle', 'run', 'jump', 'fall', 'dash', 'hurt', 'light1'];
-
-/** Has every frame drawn that a fighter can need, so that none is made mid-fight. */
-export function preloadHero(look: Body): void {
-  const rest = (Object.keys(ANIMS) as AnimId[]).filter((id) => !URGENT.includes(id));
-  prepare(look, [...URGENT, ...rest], true);
 }
