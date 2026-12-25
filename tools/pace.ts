@@ -10,6 +10,7 @@ import type { Faction } from '../src/content/factions';
 import { Bot } from './bot';
 import { Rng } from '../src/core/rng';
 import type { Build } from '../src/sim/build';
+import { isFused } from '../src/content/skills';
 import { itemsOf, rarityOf } from '../src/sim/items';
 import { RunSession } from '../src/sim/run';
 
@@ -34,10 +35,7 @@ interface Row {
 }
 
 const rankSum = (b: Build): number =>
-  Object.values(b.passives).reduce((a, n) => a + n, 0) +
-  b.skills.reduce((a, k) => a + (k?.level ?? 0), 0) +
-  b.relics.length +
-  Object.values(b.mastery).reduce((a, n) => a + n, 0);
+  b.skills.reduce((a, k) => a + (k ? k.rank + (isFused(k.id) ? 2 : 0) : 0), 0);
 
 const table: Row[][] = Array.from({ length: Number(rounds) }, () => []);
 const spent: Record<string, number[]> = {};

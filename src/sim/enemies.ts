@@ -13,12 +13,12 @@ export const ENEMY_TEAM = 9;
 /** Grows faster in deep rooms, except for bosses, whose fights are long enough. */
 export const depthHealth = (depth: number, boss = false): number =>
   1 +
-  0.2 * (depth - 1) +
-  0.014 * (depth - 1) ** 2 +
-  (boss ? 0 : 0.03 * Math.max(0, depth - 12) ** 2);
-/** Grows faster in deep rooms, where players have lifesteal and armour to match. */
+  0.115 * (depth - 1) +
+  0.006 * (depth - 1) ** 2 +
+  (boss ? 0 : 0.008 * Math.max(0, depth - 12) ** 2);
+/** Grows a little faster in deep rooms. Players have no more health there than their relics give. */
 export const depthDamage = (depth: number): number =>
-  1 + 0.07 * (depth - 1) + 0.012 * Math.max(0, depth - 10) ** 2;
+  0.88 + 0.038 * (depth - 1) + 0.002 * Math.max(0, depth - 10) ** 2;
 
 export function newEnemy(
   w: World,
@@ -47,6 +47,9 @@ export function newEnemy(
     flash: 0,
     burn: null,
     marks: null,
+    bind: null,
+    slow: 0,
+    loose: 0,
     hp,
     maxHp: hp,
     dmg: s.dmg * depthDamage(depth) * (elite ? 1.25 : 1),
@@ -71,6 +74,7 @@ export function newEnemy(
     aimY: 0,
     phase: 1,
     hurler: null,
+    carries: [],
     raised: false,
     dead: false,
   };
@@ -124,6 +128,20 @@ function warn(w: World, e: Enemy): void {
   w.emit('warn', e.x, e.y - e.h - 6, { id: e.id, tag: e.kind });
 }
 
+/** What is left of the speed of a foe that wades through something thick. */
+const MIRE = 0.42;
+/** How far a likeness draws foes. */
+const LURE = 210;
+
+/** Whom a foe is after: the player, or a likeness of them that stands closer. */
+function prey(w: World, e: Enemy): Fighter {
+  const f = w.fighters[0];
+  const t = w.things.find(
+    (o) => o.kind === 'likeness' && !o.dead && Math.hypot(o.x - e.x, o.y - e.y) < LURE,
+  );
+  return t ? { ...f, x: t.x, y: t.y, vx: 0, vy: 0, state: 'free', moveT: 99, grounded: true } : f;
+}
+
 export function stepEnemy(w: World, e: Enemy): void {
   if (e.flash > 0) e.flash--;
   stepStatus(w, e);
@@ -134,7 +152,7 @@ export function stepEnemy(w: World, e: Enemy): void {
   }
   e.t++;
   if (e.rest > 0) e.rest--;
-  const foe = w.fighters[0];
+  const foe = prey(w, e);
   const flies = e.kind === 'flyer';
 
   if (e.state === 'under') return burrow(w, e, foe);
@@ -142,7 +160,18 @@ export function stepEnemy(w: World, e: Enemy): void {
     if (e.t > 30) go(e, 'roam');
     return;
   }
-  if (e.state === 'stun') {
+  if (e.slow > 0) e.slow--;
+  if (e.state === 'stun' && e.bind) {
+    // Light lifts whoever it holds. Everything else pins them down where they are.
+    e.vx = 0;
+    if (e.bind.kind === 'light') e.vy = e.t < 26 ? -1.1 : Math.sin(e.t * 0.1) * 0.15;
+    else if (!flies) e.vy = Math.min(e.vy + 0.34, 7);
+    else e.vy = 0;
+    if (--e.bind.t <= 0) {
+      e.bind = null;
+      e.stun = e.t + 10;
+    }
+  } else if (e.state === 'stun') {
     e.vx *= e.grounded ? 0.86 : 0.97;
     if (!flies || e.vy < 0) e.vy = Math.min(e.vy + 0.34, 7);
     else e.vy *= 0.9;
@@ -159,7 +188,10 @@ export function stepEnemy(w: World, e: Enemy): void {
 
   if (flies) e.drop = 2;
   const rush = e.vx;
+  const mire = e.slow > 0 && e.state !== 'stun' ? MIRE : 1;
+  e.vx *= mire;
   moveBody(w.map, e);
+  e.vx /= mire;
   if (e.hurler) tumble(w, e, e.hurler, rush);
 
   // Whatever falls into lava climbs back out hurt.

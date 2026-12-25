@@ -9,10 +9,9 @@ import { applyHit } from '../src/sim/combat';
 import { CpuBrain } from '../src/sim/cpu';
 import type { Hit } from '../src/sim/entities';
 
-function duel(relics: RelicId[] = [], wings = 0) {
+function duel(relics: RelicId[] = []) {
   const b = newBuild('hell');
   b.relics = relics;
-  if (wings) b.passives.wings = wings;
   const m = new ArenaMatch(STAGES[0], [b, newBuild('heaven')], 5, null);
   m.t = COUNTDOWN;
   const [a, d] = m.world.fighters;
@@ -28,24 +27,23 @@ function duel(relics: RelicId[] = [], wings = 0) {
   return { m, w: m.world, a, d, above };
 }
 
-describe('wings', () => {
+describe('the Torn Wing', () => {
   it('beat aside a foe right below on an air jump', () => {
-    const hurt = (wings: number, dx: number, dy: number): number => {
-      const { m, d, above } = duel([], wings);
+    const hurt = (relics: RelicId[], dx: number, dy: number): number => {
+      const { m, d, above } = duel(relics);
       above(dx, dy);
       m.step([B.Jump, 0]);
       return d.percent;
     };
-    expect(hurt(0, 4, 40)).toBe(0);
-    expect(hurt(1, 4, 40)).toBeGreaterThan(0);
-    expect(hurt(2, 4, 40)).toBeCloseTo(2 * hurt(1, 4, 40));
-    expect(hurt(1, 60, 40)).toBe(0);
-    expect(hurt(1, 4, 110)).toBe(0);
+    expect(hurt([], 4, 40)).toBe(0);
+    for (const relic of ['wing', 'raven'] as const) expect(hurt([relic], 4, 40)).toBeGreaterThan(0);
+    expect(hurt(['wing'], 60, 40)).toBe(0);
+    expect(hurt(['wing'], 4, 110)).toBe(0);
   });
 
   it('push a foe away from whoever beats them', () => {
     for (const side of [-1, 1]) {
-      const { m, d, above } = duel([], 1);
+      const { m, d, above } = duel(['wing']);
       above(-side * 10, 40);
       m.step([B.Jump, 0]);
       expect(Math.sign(d.vx)).toBe(side);
@@ -104,10 +102,10 @@ describe('the Crown of Thorns', () => {
 
 describe('the computer', () => {
   /** How often it presses a button in the same spot above its foe. */
-  const presses = (button: number, relics: RelicId[], wings: number, dx: number, dy: number) => {
+  const presses = (button: number, relics: RelicId[], dx: number, dy: number) => {
     let n = 0;
     for (let i = 0; i < 60; i++) {
-      const { w, a, above } = duel(relics, wings);
+      const { w, a, above } = duel(relics);
       const cpu = new CpuBrain('hard', new Rng(i));
       above(dx, dy);
       if (cpu.think(w, a) & button) n++;
@@ -116,12 +114,12 @@ describe('the computer', () => {
   };
 
   it('stomps with Meteor Boots', () => {
-    const alone = (r: RelicId[]): number => presses(B.Down, r, 0, 8, 30);
+    const alone = (r: RelicId[]): number => presses(B.Down, r, 8, 30);
     expect(alone(['boots'])).toBeGreaterThan(alone([]) + 15);
   });
 
   it('beats its wings above a foe', () => {
-    const jumps = (wings: number): number => presses(B.Jump, [], wings, 8, 28);
-    expect(jumps(2)).toBeGreaterThan(jumps(0) + 15);
+    const jumps = (r: RelicId[]): number => presses(B.Jump, r, 8, 28);
+    expect(jumps(['wing'])).toBeGreaterThan(jumps([]) + 15);
   });
 });

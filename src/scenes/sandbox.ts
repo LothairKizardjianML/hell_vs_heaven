@@ -8,18 +8,18 @@ import { rumbleFor } from '../input/rumble';
 import { drawArenaHud } from '../render/hud';
 import { DECREE_COLOR, EVOLVED, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
-import { ROWS, Sandbox, newSetup, type Setup } from '../sim/sandbox';
+import { ROWS, Sandbox, isFusedRow, newSetup, type Setup } from '../sim/sandbox';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
 import { PauseMenu } from './menus';
 import { TitleScene } from './title';
 
 const VIEW: View = { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H };
-const ROW_H = 19;
+const ROW_H = 17;
 
 /** What was tried last, so that coming back does not mean starting over. */
 let last: Setup = newSetup('hell');
 
-/** A place to try any skill, weapon or decree without earning it first. */
+/** A place to try any spell, weapon or decree without earning it first. */
 export class SandboxScene implements Scene {
   private setup: Setup;
   private sandbox!: Sandbox;
@@ -132,11 +132,10 @@ export class SandboxScene implements Scene {
       const y = 56 + i * ROW_H;
       const on = i === this.row;
       if (on) rect(g, 134, y - 1, 372, ROW_H - 3, color, 0.26);
-      const evolved = r.label === 'Evolution' && r.value(setup).indexOf('None') !== 0;
       text(g, r.label, 146, y + 3, { color: on ? 0xffffff : 0xb0a48c });
       text(g, r.value(setup), 370, y + 3, {
         align: 'center',
-        color: evolved ? EVOLVED : on ? 0xffffff : 0xe0d4bc,
+        color: isFusedRow(r, setup) ? EVOLVED : on ? 0xffffff : 0xe0d4bc,
       });
       if (!on) return;
       text(g, '←', 262, y + 3, { align: 'center', color: 0xffe0b0 });

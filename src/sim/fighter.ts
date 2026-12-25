@@ -4,11 +4,16 @@ import { T, TILE } from './tilemap';
 import { ARMS } from './arms';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
-import { Contact, SHIELD, applyHit, breakShield, heal, stepStatus } from './combat';
+import { Contact, SHIELD, applyHit, breakShield, stepStatus } from './combat';
 import { DECREE } from './decrees';
 import type { Fighter, FighterState, Hit } from './entities';
-import { SKILL_CASTS, diveBurst, diveStrike } from './skills';
+import { SKILL_CASTS } from './spells';
+import { bleed } from './spells/hell';
+import { diveBurst, diveStrike } from './spells/dives';
+import { settle } from './spells/fused';
+import { DIVE, lower } from './spells/heaven';
 import { STREAK } from './streak';
+import { onSwing } from './things';
 import type { Mode, World } from './world';
 import { MOVES, type Move, type MoveId } from '../content/weapons';
 import { SKILLS } from '../content/skills';
@@ -40,10 +45,18 @@ export const MOVE = {
   /** Upward speed of Hell's rising uppercut. */
   rise: 5.1,
   chargeFrames: 40,
+  /** What is left of running, jumping and dashing for whoever wades through something thick. */
+  mire: { run: 0.5, jump: 0.78, dash: 0.7 },
+  /** Speed at which a hook drags its owner to a wall. */
+  tow: 9.5,
 } as const;
 
 export const FIGHTER_W = 12;
 export const FIGHTER_H = 26;
+
+/** The buttons of the spell slots, in order. */
+export const SPELL_KEYS = ['skill1', 'skill2', 'skill3'] as const;
+export const SPELL_BUTTONS = [B.Skill1, B.Skill2, B.Skill3] as const;
 
 export function newFighter(w: World, slot: number, build: Build, x: number, y: number): Fighter {
   const stats = w.mode === 'arena' ? arenaStats(build) : computeStats(build);
@@ -60,6 +73,9 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     flash: 0,
     burn: null,
     marks: null,
+    bind: null,
+    slow: 0,
+    loose: 0,
     build,
     stats,
     hp: stats.maxHp,
@@ -69,7 +85,7 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     t: 0,
     input: 0,
     prev: 0,
-    buf: { jump: 0, attack: 0, heavy: 0, dash: 0, skill1: 0, skill2: 0 },
+    buf: { jump: 0, attack: 0, heavy: 0, dash: 0, skill1: 0, skill2: 0, skill3: 0 },
     coyote: 0,
     jumpsLeft: stats.airJumps,
     dashesLeft: stats.airDashes,
@@ -91,12 +107,18 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     connected: false,
     struck: new Set(),
     skill: null,
-    skillLevel: 1,
-    skillForm: 0,
-    perch: 0,
+    skillRank: 1,
+    casting: 0,
+    channel: 0,
+    bearing: 0,
+    from: { x, y },
     dive: 0,
-    cd: [0, 0],
-    cdMax: [1, 1],
+    diveOf: 'ascend',
+    cd: SPELL_KEYS.map(() => 0),
+    cdMax: SPELL_KEYS.map(() => 1),
+    again: SPELL_KEYS.map(() => 0),
+    tow: null,
+    hauled: [],
     stun: 0,
     stunHits: 0,
     lag: 0,
@@ -105,17 +127,20 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     ledgeGrabs: 0,
     shield: SHIELD.max,
     aegis: 0,
-    aegisLevel: 1,
-    aegisForm: 0,
+    aegisRank: 1,
+    caught: 0,
     streak: 0,
-    rage: 0,
-    rageLevel: 1,
-    rageForm: 0,
+    pact: 0,
+    pactRank: 1,
+    debt: 0,
+    debtRank: 1,
+    owed: 0,
+    paid: false,
     grudge: 0,
     surge: 0,
     frenzy: 0,
     frenzyT: 0,
-    veil: 0,
+    smoke: 0,
     running: false,
     ward: 0,
     wardT: 0,
@@ -161,32 +186,26 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   tick('attack', B.Attack);
   tick('heavy', B.Heavy);
   tick('dash', B.Dash);
-  tick('skill1', B.Skill1);
-  tick('skill2', B.Skill2);
+  SPELL_KEYS.forEach((key, i) => tick(key, SPELL_BUTTONS[i]));
 
   if (f.invuln > 0) f.invuln--;
   if (f.flash > 0) f.flash--;
   if (f.dashCd > 0) f.dashCd--;
-  if (f.perch > 0) f.perch--;
   // Whatever breaks the fall ends the dive.
   if (!f.fastFall) f.dive = 0;
-  if (f.dive > 0) diveStrike(w, f, f.dive);
+  if (f.dive > 0) diveStrike(w, f);
   if (f.ledgeCd > 0) f.ledgeCd--;
   const haste = (f.surge > 0 ? SOUL.haste : 1) + (w.decree === 'haste' ? DECREE.haste : 0);
   if (f.surge > 0) f.surge--;
-  if (f.veil > 0) f.veil--;
+  if (f.smoke > 0) f.smoke--;
+  if (f.slow > 0) f.slow--;
   if (f.frenzyT > 0 && --f.frenzyT === 0) f.frenzy = 0;
-  // Crimson Fervour hurries the skill beside it.
-  const fervour = f.rage > 0 && f.rageForm === 1;
-  const cool = (i: 0 | 1): number =>
-    Math.max(0, f.cd[i] - haste - (fervour && f.build.skills[i]?.id !== 'bloodpact' ? 1 : 0));
-  f.cd = [cool(0), cool(1)];
-  if (f.rage > 0 && --f.rage === 0) SKILL_CASTS.bloodpact.end!(w, f, f.rageLevel, f.rageForm);
+  f.cd = f.cd.map((n) => Math.max(0, n - haste));
+  f.again = f.again.map((n) => Math.max(0, n - 1));
+  if (f.pact > 0) f.pact--;
   if (f.grudge > 0) f.grudge--;
-  if (f.aegis > 0 && --f.aegis === 0) {
-    SKILL_CASTS.aegis.end!(w, f, f.aegisLevel, f.aegisForm);
-  }
-  if (f.aegis > 0 && f.aegisForm === 2 && f.aegis % BASTION.every === 0) heal(w, f, BASTION.heal);
+  if (f.aegis > 0 && --f.aegis === 0) lower(w, f);
+  if (f.debt > 0 && --f.debt === 0) settle(w, f);
   stepStatus(w, f);
 
   if (f.hitstop > 0) {
@@ -201,7 +220,8 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
 
   switch (f.state) {
     case 'free':
-      stepFree(w, f, pressed);
+      if (f.tow) stepTow(f, f.tow);
+      else stepFree(w, f, pressed);
       break;
     case 'attack':
       stepAttack(w, f);
@@ -216,7 +236,7 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
       stepShield(w, f);
       break;
     case 'stun':
-      stepStun(w, f);
+      stepStun(w, f, pressed);
       break;
     case 'dizzy':
       stepDizzy(f, pressed);
@@ -254,9 +274,8 @@ function land(w: World, f: Fighter, wasGrounded: boolean, fell: number): void {
   if (wasGrounded) return;
   const hard = f.fastFall;
   f.fastFall = false;
-  f.perch = 0;
   if (hard && f.dive > 0) {
-    diveBurst(w, f, f.dive);
+    diveBurst(w, f);
     f.lag = DIVE.lag[w.mode];
     setState(f, 'lag');
   }
@@ -313,7 +332,8 @@ function friction(f: Fighter, n: number): void {
 /** Run and drift. Speed above the limit bleeds off slowly, so momentum carries. */
 function steer(f: Fighter, k = 1): void {
   const dir = axisX(f);
-  const top = f.stats.speed * (f.rage > 0 ? 1.15 : 1) * (1 + STREAK.speed * f.streak);
+  const mire = f.slow > 0 ? MOVE.mire.run : 1;
+  const top = f.stats.speed * mire * (1 + STREAK.speed * f.streak);
   const accel = (f.grounded ? MOVE.groundAccel : MOVE.airAccel) * k;
   if (dir === 0) friction(f, f.grounded ? MOVE.groundFriction : MOVE.airFriction);
   else if (Math.abs(f.vx) > top && Math.sign(f.vx) === dir)
@@ -392,7 +412,7 @@ function stepShield(w: World, f: Fighter): void {
   if (dir !== 0) f.facing = dir;
   // Jumps and dashes come straight out. Everything else has to lower it first.
   if (tryDash(w, f) || tryJump(w, f)) return;
-  const act = Math.max(f.buf.attack, f.buf.heavy, f.buf.skill1, f.buf.skill2) > 0;
+  const act = Math.max(f.buf.attack, f.buf.heavy, ...SPELL_KEYS.map((key) => f.buf[key])) > 0;
   if (act || !held(f, B.Block)) {
     f.lag = act ? SHIELD_ATTACK : SHIELD_DROP;
     setState(f, 'lag');
@@ -421,7 +441,7 @@ function tryJump(w: World, f: Fighter): boolean {
     return false;
   }
   let type: 'jump' | 'airjump' = 'jump';
-  if (f.coyote > 0) f.vy = -MOVE.jump;
+  if (f.coyote > 0) f.vy = -MOVE.jump * (f.slow > 0 ? MOVE.mire.jump : 1);
   else if (f.wall !== 0 && (w.mode === 'run' || f.wallJumps < 2)) {
     f.vy = -MOVE.wallJumpY;
     f.vx = -f.wall * MOVE.wallJumpX;
@@ -448,8 +468,8 @@ function tryJump(w: World, f: Fighter): boolean {
 
 /** What the extra wings and the feather do to foes. */
 export const FLIGHT = {
-  /** Reach of a wing beat, to each side and downward, and its damage for each rank. It needs no wind-up, so it is worth less in a duel. */
-  beat: { x: 26, y: 46, dmg: { run: 11, arena: 5 } },
+  /** Reach of a wing beat, to each side and downward, and its damage. It needs no wind-up, so it is worth less in a duel. */
+  beat: { x: 26, y: 46, dmg: { run: 20, arena: 9 } },
   feather: { range: 240, speed: 7.5, dmg: 6 },
 } as const;
 
@@ -465,13 +485,12 @@ const sideHit = (f: Fighter, dmg: number, dir: number): Hit => ({
   attacker: f,
 });
 
-/** The beat of extra wings knocks aside whoever is right below. */
+/** The beat of a Torn Wing knocks aside whoever is right below. */
 function downdraft(w: World, f: Fighter): void {
-  const rank = f.build.passives.wings ?? 0;
-  if (rank === 0) return;
+  if (!f.stats.relics.includes('wing')) return;
   const { beat } = FLIGHT;
-  w.emit('gust', f.x, f.y, { id: f.id, n: rank, tag: f.faction });
-  const dmg = beat.dmg[w.mode] * rank;
+  w.emit('gust', f.x, f.y, { id: f.id, n: 2, tag: f.faction });
+  const dmg = beat.dmg[w.mode];
   const below = { x: f.x - beat.x, y: f.y - 4, w: beat.x * 2, h: beat.y };
   for (const e of [...w.foes(f.team)])
     if (overlaps(below, boxOf(e)))
@@ -509,7 +528,8 @@ function tryDash(w: World, f: Fighter): boolean {
   f.dashY = dy;
   if (dx !== 0) f.facing = Math.sign(dx);
   f.dashCd = f.stats.dashCooldown + MOVE.dashFrames;
-  if (f.stats.oaths.includes('phantom')) f.veil = VEIL_TIME;
+  if (f.stats.relics.includes('smoke')) f.smoke = SMOKE_TIME;
+  f.tow = null;
   f.invuln = Math.max(f.invuln, MOVE.dashFrames - 1);
   f.fastFall = false;
   f.struck.clear();
@@ -519,12 +539,13 @@ function tryDash(w: World, f: Fighter): boolean {
   return true;
 }
 
-/** Frames after the start of a dash in which the Oath of the Phantom holds. */
-const VEIL_TIME = 60;
+/** Frames after the start of a dash in which the Smoke Vial holds. */
+const SMOKE_TIME = 60;
 
 function stepDash(w: World, f: Fighter): void {
-  f.vx = f.dashX * MOVE.dashSpeed;
-  f.vy = f.dashY * MOVE.dashSpeed * 0.9;
+  const speed = MOVE.dashSpeed * (f.slow > 0 ? MOVE.mire.dash : 1);
+  f.vx = f.dashX * speed;
+  f.vy = f.dashY * speed * 0.9;
   if (f.stats.dashDamage > 0)
     w.strike(
       boxOf(f),
@@ -641,7 +662,11 @@ function stepAttack(w: World, f: Fighter): void {
     if (!f.grounded) f.vy = Math.min(f.vy, m.heavy ? 3.4 : 4.8);
   }
 
-  if (f.moveT === m.startup) ARMS[f.moveCls].swing?.(w, f, m);
+  if (f.moveT === m.startup) {
+    ARMS[f.moveCls].swing?.(w, f, m);
+    bleed(w, f, m.heavy);
+    onSwing(w, f, m.heavy);
+  }
   if (active) {
     const power = f.charge / MOVE.chargeFrames;
     for (const h of m.windows) {
@@ -713,46 +738,39 @@ function onConnect(w: World, f: Fighter, m: Move): void {
   }
 }
 
-/** Turns the fall after Ascension into a dive, if there is ground to dive to. */
-function startDive(w: World, f: Fighter, level: number, key: 'skill1' | 'skill2'): void {
-  if (f.grounded || w.map.floorBelow(f.x, f.y, DIVE.depth) === null) return;
-  f.buf[key] = 0;
-  f.perch = 0;
-  f.dive = level;
-  f.fastFall = true;
-  f.struck.clear();
-  f.vx = axisX(f) * DIVE.drift;
-  w.emit('dive', f.x, f.y - f.h / 2, { id: f.id, tag: f.faction });
-}
-
-/**
- * How many tiles down a dive looks for ground, its drift, and the pause after it lands. In a duel
- * that is long enough to be punished for a miss.
- */
-export const DIVE = { depth: 16, drift: 2.4, lag: { run: 9, arena: 24 } } as const;
-
 function trySkill(w: World, f: Fighter): boolean {
-  for (const slot of [0, 1] as const) {
-    const key = slot === 0 ? 'skill1' : 'skill2';
+  for (let slot = 0; slot < SPELL_KEYS.length; slot++) {
+    const key = SPELL_KEYS[slot];
     if (f.buf[key] <= 0) continue;
     const s = f.build.skills[slot];
     if (!s) {
       f.buf[key] = 0;
       continue;
     }
-    if (f.cd[slot] > 0) {
-      if (s.id === 'ascend' && f.perch > 0) startDive(w, f, s.level, key);
-      continue;
+    const spec = SKILLS[s.id];
+    const cast = SKILL_CASTS[s.id];
+    if (f.again[slot] > 0 && cast.again) {
+      f.casting = slot;
+      if (cast.again(w, f, s.rank)) {
+        f.again[slot] = 0;
+        f.buf[key] = 0;
+        return true;
+      }
     }
+    if (f.cd[slot] > 0) continue;
     f.buf[key] = 0;
     const dir = axisX(f);
     if (dir !== 0) f.facing = dir;
     f.skill = s.id;
-    f.skillLevel = s.level;
-    f.skillForm = s.form ?? 0;
-    f.cd[slot] = f.cdMax[slot] = Math.round(SKILLS[s.id].cooldown * 60 * f.stats.cooldown);
+    f.skillRank = s.rank;
+    f.casting = slot;
+    f.channel = 0;
+    f.bearing = 0;
+    f.cd[slot] = f.cdMax[slot] = Math.round(spec.cooldown * 60 * f.stats.cooldown);
+    f.again[slot] = spec.again && s.rank >= (cast.againFrom ?? 1) ? spec.cast + spec.again : 0;
     f.struck.clear();
     f.fastFall = false;
+    f.tow = null;
     setState(f, 'skill');
     w.emit('cast', f.x, f.y - f.h / 2, { id: f.id, tag: s.id, dir: f.facing });
     return true;
@@ -760,25 +778,75 @@ function trySkill(w: World, f: Fighter): boolean {
   return false;
 }
 
+/** Share of the cooldown that is left even for the shortest puff of a held spell. */
+const PUFF = 0.4;
+
 function stepSkill(w: World, f: Fighter): void {
   const id = f.skill!;
   const spec = SKILLS[id];
   const cast = SKILL_CASTS[id];
-  if (f.t === spec.cast) cast.fire(w, f, f.skillLevel, f.skillForm);
-  if (f.t >= spec.cast && cast.during?.(w, f, f.skillLevel, f.skillForm)) {
-    // The skill is steering the fighter this frame.
-  } else {
+  if (f.t === spec.cast && f.channel === 0) cast.fire?.(w, f, f.skillRank);
+  if (spec.hold && f.t === spec.cast) {
+    // Time stands still in the cast for as long as the button is down.
+    if (f.channel < spec.hold && held(f, SPELL_BUTTONS[f.casting])) {
+      f.channel++;
+      f.t--;
+      cast.channel?.(w, f, f.skillRank, f.channel);
+      const dir = id === 'noon' ? 0 : axisX(f);
+      if (dir !== 0) f.facing = dir;
+      if (f.grounded && dir === 0) friction(f, 0.3);
+      else f.vx = approach(f.vx, dir * f.stats.speed * HELD.walk, 0.3);
+      gravity(f, HELD.fall);
+      f.vy = Math.min(f.vy, HELD.sink);
+      return;
+    }
+    cast.release?.(w, f, f.skillRank, f.channel);
+    f.cd[f.casting] *= PUFF + (1 - PUFF) * (f.channel / spec.hold);
+  }
+  if (f.t >= spec.cast && cast.during?.(w, f, f.skillRank)) {
+    // The spell is steering the fighter this frame.
+  } else if (f.state === 'skill') {
     if (f.grounded) friction(f, 0.3);
     else steer(f, 0.4);
     gravity(f, 0.5);
   }
-  if (f.t >= spec.total) {
+  if (f.state === 'skill' && f.t >= spec.total) {
     f.skill = null;
     setState(f, 'free');
   }
 }
 
-function stepStun(w: World, f: Fighter): void {
+/** How someone moves while holding a spell: how fast they walk, and how slowly they fall. */
+const HELD = { walk: 0.42, fall: 0.4, sink: 1.5 } as const;
+
+/** A hook that has caught a wall drags its owner there. */
+function stepTow(f: Fighter, tow: { x: number; y: number; t: number }): void {
+  const [dx, dy] = [tow.x - f.x, tow.y - f.y];
+  const d = Math.hypot(dx, dy);
+  if (--tow.t <= 0 || d < 14 || f.wall !== 0 || f.ceil || f.buf.jump > 0) {
+    f.tow = null;
+    f.vx *= 0.6;
+    f.vy = Math.min(f.vy * 0.5, -2.4);
+    return;
+  }
+  f.vx = (dx / d) * MOVE.tow;
+  f.vy = (dy / d) * MOVE.tow;
+  f.fastFall = false;
+}
+
+function stepStun(w: World, f: Fighter, pressed: number): void {
+  const b = f.bind;
+  if (b) {
+    f.vx = 0;
+    f.vy = b.kind === 'light' && f.t < 26 ? -1 : 0;
+    // Whoever is held can struggle.
+    if (pressed) b.t -= 3;
+    if (--b.t > 0) return;
+    f.bind = null;
+    f.stunHits = 0;
+    setState(f, 'free');
+    return;
+  }
   f.vx *= 0.978;
   if (f.vy < 0) f.vy *= 0.985;
   f.vy = Math.min(f.vy + 0.3, 8.5);
@@ -792,9 +860,6 @@ function stepStun(w: World, f: Fighter): void {
     setState(f, 'free');
   }
 }
-
-/** What the evolved Aegis mends, and how often. */
-const BASTION = { heal: 4, every: 14 } as const;
 
 const HANG = FIGHTER_H - 5;
 

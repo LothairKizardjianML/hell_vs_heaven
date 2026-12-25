@@ -23,6 +23,7 @@ import { heat } from './conductor';
 import { duck, setHurt } from './engine';
 import { scenery } from './scenery';
 import { Drones, sound } from './sfx';
+import { THINGS } from './spells';
 
 /** The part of the world that is in the picture, and where the picture is on the screen. */
 interface Camera {
@@ -303,11 +304,11 @@ export class Ears {
   private heart(f: Fighter, m: Trace): void {
     const k = this.danger(f);
     // The computer's heart is nobody's business, and with two at one screen each hears both.
-    if (k <= 0.05 && f.rage <= 0) return;
+    if (k <= 0.05 && f.pact <= 0) return;
     if (this.world.mode === 'arena' && f.slot !== 0 && k <= 0.3) return;
     if (this.t < m.beat) return;
-    m.beat = this.t + Math.round(66 - 30 * Math.max(k, f.rage > 0 ? 0.7 : 0));
-    this.say({ id: 'heart', vol: 0.45 + 0.65 * Math.max(k, f.rage > 0 ? 0.4 : 0) }, f.x, f.y);
+    m.beat = this.t + Math.round(66 - 30 * Math.max(k, f.pact > 0 ? 0.7 : 0));
+    this.say({ id: 'heart', vol: 0.45 + 0.65 * Math.max(k, f.pact > 0 ? 0.4 : 0) }, f.x, f.y);
   }
 
   /** What a foe does without saying so in an event. */
@@ -369,6 +370,10 @@ export class Ears {
       const n = (count.get(h.id) ?? 0) + 1;
       count.set(h.id, n);
       if (n < 3) this.hum(`shot${s.id}`, h.id, h.vol, s.x, s.y, h.rate);
+    }
+    for (const t of world.things) {
+      const h = THINGS[t.kind]?.hum;
+      if (h) this.hum(`thing${t.id}`, h.id, h.vol, t.x, t.y - t.h / 2, h.rate);
     }
   }
 

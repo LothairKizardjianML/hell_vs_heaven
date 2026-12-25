@@ -19,7 +19,17 @@ export const isWeaponClass = (id: string): id is WeaponClass =>
 /** What everyone starts with. */
 export const starter = (f: Faction): Weapon => ({ cls: ARSENAL[f][0], rarity: 0, affixes: [] });
 
-export type Affix = 'burning' | 'leeching' | 'swift' | 'keen' | 'heavy' | 'warding';
+export type Affix =
+  | 'burning'
+  | 'leeching'
+  | 'swift'
+  | 'keen'
+  | 'heavy'
+  | 'warding'
+  | 'hale'
+  | 'charging'
+  | 'learned'
+  | 'winged';
 
 export interface Weapon {
   cls: WeaponClass;
@@ -36,13 +46,15 @@ export const ULTIMATE = 4;
 /** Extra damage of a weapon by rarity. */
 export const RARITY_POWER = [0, 0.15, 0.3, 0.45, 0.52] as const;
 
-/** Draws a rarity below ultimate. Better ones grow likelier with depth. */
-export function rollRarity(rng: Rng, depth: number): number {
+/** Draws a rarity below ultimate, and no lower than `least`. Better ones grow likelier with depth. */
+export function rollRarity(rng: Rng, depth: number, least = 0): number {
   const luck = Math.min(2.4, 1 + depth * 0.06);
-  const weights = [40, 34 * luck, 16 * luck ** 2, 4.5 * luck ** 3];
+  const weights = [40, 34 * luck, 16 * luck ** 2, 4.5 * luck ** 3].map((n, i) =>
+    i < least ? 0 : n,
+  );
   let roll = rng.next() * weights.reduce((a, b) => a + b, 0);
   return Math.max(
-    0,
+    least,
     weights.findIndex((w) => (roll -= w) < 0),
   );
 }
@@ -236,6 +248,10 @@ export const AFFIXES: Record<Affix, { name: string; text: string }> = {
   keen: { name: 'Keen', text: '+12% crit chance' },
   heavy: { name: 'Brutal', text: '+10% launch power' },
   warding: { name: 'Warding', text: '-6% damage taken' },
+  hale: { name: 'Hale', text: '+25 health' },
+  charging: { name: 'Charging', text: '+15% for blows struck at a run' },
+  learned: { name: 'Learned', text: '-8% spell cooldowns' },
+  winged: { name: 'Winged', text: '+1 air jump' },
 };
 const AFFIX_IDS = Object.keys(AFFIXES) as Affix[];
 
@@ -247,7 +263,7 @@ export const affixText = (w: Weapon, a: Affix): string =>
       ? 'harsher verdicts'
       : 'hits mark';
 
-/** Whether every hit of a weapon marks, with or without Holy Mark. */
+/** Whether every hit of a weapon marks by itself. */
 export const marksAnyway = (cls: WeaponClass): boolean => cls === 'bow';
 
 function buildMoves(c: ClassSpec): Record<MoveId, Move> {
@@ -450,8 +466,14 @@ export function weaponText(w: Weapon): string {
   return `${WEAPON_SPECS[w.cls].power}.${forged}${extra.length ? ` ${extra.join(', ')}.` : ''}`;
 }
 
-export function rollWeapon(rng: Rng, depth: number, side: Faction, avoid?: WeaponClass): Weapon {
-  const rarity = rollRarity(rng, depth);
+export function rollWeapon(
+  rng: Rng,
+  depth: number,
+  side: Faction,
+  avoid?: WeaponClass,
+  least = 0,
+): Weapon {
+  const rarity = rollRarity(rng, depth, least);
   const cls = rng.pick(ARSENAL[side].filter((c) => c !== avoid));
   return { cls, rarity, affixes: rng.shuffle(AFFIX_IDS).slice(0, rarity) };
 }

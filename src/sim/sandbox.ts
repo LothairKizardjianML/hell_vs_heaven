@@ -6,14 +6,11 @@ import { Puppet, type Act } from './puppet';
 import type { Difficulty } from './run';
 import { DECREES, DECREE_IDS, type Decree } from '../content/decrees';
 import { FACTIONS, otherFaction, type Faction } from '../content/factions';
-import { FORMS } from '../content/forms';
-import { MAX_SKILL_LEVEL, SKILLS, skillsOf, type SkillId } from '../content/skills';
+import { FUSED, SKILLS, WHEEL, isFused, skillsOf, topRank, type SkillId } from '../content/skills';
 import { STAGES } from '../content/stages';
 import { ARSENAL, ULTIMATE, weaponName, weaponText, type Weapon } from '../content/weapons';
 import { Rng } from '../core/rng';
 
-/** How far a skill has grown: fresh, at its highest level, or evolved either way. */
-export type Shape = 0 | 1 | 2 | 3;
 export type Foe = Exclude<Act, 'hop'> | Difficulty;
 /** What becomes of the damage the foe takes. */
 export type Wounds = 'pile' | 'none' | 'heavy';
@@ -23,25 +20,23 @@ export interface Setup {
   faction: Faction;
   /** The four weapons of a side, then the same four forged. */
   arm: number;
-  skills: [{ id: SkillId; shape: Shape }, { id: SkillId; shape: Shape }];
+  skills: SkillSlot[];
   decree: Decree | null;
   /** Index into STAGES. */
   stage: number;
   foe: Foe;
   wounds: Wounds;
-  /** Whether skills are always ready. */
+  /** Whether spells are always ready. */
   ready: boolean;
 }
 
 export const newSetup = (faction: Faction): Setup => {
-  const [a, b] = skillsOf(faction);
+  // Two neighbours of the wheel, and what they become together.
+  const ids: SkillId[] = [WHEEL[faction][0], WHEEL[faction][1], FUSED[faction][0]];
   return {
     faction,
     arm: 0,
-    skills: [
-      { id: a.id, shape: 2 },
-      { id: b.id, shape: 2 },
-    ],
+    skills: ids.map((id) => ({ id, rank: topRank(id) })),
     decree: null,
     stage: 0,
     foe: 'stand',
@@ -56,15 +51,15 @@ const FOES: Record<Foe, { name: string; text: string }> = {
   swing: { name: 'Swings', text: 'A dummy that comes up and swings now and then.' },
   easy: {
     name: 'Computer, easy',
-    text: 'A real opponent with two skills, for as long as you like.',
+    text: 'A real opponent with three spells, for as long as you like.',
   },
   normal: {
     name: 'Computer, normal',
-    text: 'A real opponent with two skills, for as long as you like.',
+    text: 'A real opponent with three spells, for as long as you like.',
   },
   hard: {
     name: 'Computer, hard',
-    text: 'A real opponent with two skills, for as long as you like.',
+    text: 'A real opponent with three spells, for as long as you like.',
   },
 };
 const WOUNDS: Record<Wounds, { name: string; text: string }> = {
@@ -78,12 +73,6 @@ const weaponOf = (s: Setup): Weapon => ({
   cls: ARSENAL[s.faction][s.arm % FORGED_FROM],
   rarity: s.arm >= FORGED_FROM ? ULTIMATE : 0,
   affixes: [],
-});
-
-const slotOf = ({ id, shape }: Setup['skills'][number]): SkillSlot => ({
-  id,
-  level: shape === 0 ? 1 : MAX_SKILL_LEVEL,
-  ...(shape >= 2 && { form: (shape - 1) as 1 | 2 }),
 });
 
 /** The next entry of a list in either direction, coming round at its ends. */
@@ -100,37 +89,37 @@ export interface Row {
   turn(s: Setup, dir: number): void;
 }
 
-const skillRows = (i: 0 | 1): Row[] => [
+const nameOf = (id: SkillId): string => SKILLS[id].name;
+
+const spellRows = (i: number): Row[] => [
   {
-    label: `Skill ${i + 1}`,
-    value: (s) => SKILLS[s.skills[i].id].name,
-    text: (s) => SKILLS[s.skills[i].id].text,
+    label: `Spell ${i + 1}`,
+    value: (s) => nameOf(s.skills[i].id),
+    text({ skills }) {
+      const { text, of } = SKILLS[skills[i].id];
+      return of ? `${of.map(nameOf).join(' + ')}: ${text}` : text;
+    },
     turn(s, dir) {
-      const other = s.skills[1 - i].id;
-      const ids = skillsOf(s.faction).flatMap((k) => (k.id === other ? [] : [k.id]));
-      s.skills[i].id = turn(ids, s.skills[i].id, dir);
+      const others = s.skills.filter((_, k) => k !== i).map((o) => o.id);
+      // Each spell of the wheel is followed by what it becomes with the next one.
+      const all = WHEEL[s.faction].flatMap((id, k): SkillId[] => [id, FUSED[s.faction][k]]);
+      const free = all.filter((id) => !others.includes(id));
+      const id = turn(free, s.skills[i].id, dir);
+      s.skills[i] = { id, rank: topRank(id) };
     },
   },
   {
-    label: 'Evolution',
-    value({ skills }) {
-      const { id, shape } = skills[i];
-      return shape === 0
-        ? 'None, level 1'
-        : shape === 1
-          ? `None, level ${MAX_SKILL_LEVEL}`
-          : FORMS[id][shape - 2].name;
-    },
+    label: 'Rank',
+    value: ({ skills }) => `${skills[i].rank} of ${topRank(skills[i].id)}`,
     text({ skills }) {
-      const { id, shape } = skills[i];
-      return shape === 0
-        ? 'As it is when you first learn it.'
-        : shape === 1
-          ? `Last upgrades: ${SKILLS[id].upgrades.slice(1).join(', ')}.`
-          : FORMS[id][shape - 2].text;
+      const { id, rank } = skills[i];
+      const learned = SKILLS[id].ranks.slice(0, rank - 1);
+      return learned.length ? `${learned.join('. ')}.` : 'As it is when you first learn it.';
     },
-    turn: (s, dir) =>
-      void (s.skills[i].shape = turn([0, 1, 2, 3] as const, s.skills[i].shape, dir)),
+    turn({ skills }, dir) {
+      const slot = skills[i];
+      slot.rank = ((slot.rank - 1 + dir + topRank(slot.id)) % topRank(slot.id)) + 1;
+    },
   },
 ];
 
@@ -152,13 +141,12 @@ export const ROWS: readonly Row[] = [
     text: (s) => weaponText(weaponOf(s)),
     turn: (s, dir) => void (s.arm = (s.arm + dir + 2 * FORGED_FROM) % (2 * FORGED_FROM)),
   },
-  ...skillRows(0),
-  ...skillRows(1),
+  ...[0, 1, 2].flatMap(spellRows),
   {
     label: 'Recharge',
     value: (s) => (s.ready ? 'At once' : 'As in a duel'),
     text: (s) =>
-      s.ready ? 'Your skills are always ready.' : 'Your skills take their usual time to return.',
+      s.ready ? 'Your spells are always ready.' : 'Your spells take their usual time to return.',
     turn: (s) => void (s.ready = !s.ready),
   },
   {
@@ -187,6 +175,10 @@ export const ROWS: readonly Row[] = [
   },
 ];
 
+/** Whether a row holds a fused spell, which is shown in a colour of its own. */
+export const isFusedRow = (r: Row, s: Setup): boolean =>
+  r.label.startsWith('Spell') && s.skills.some((o) => isFused(o.id) && nameOf(o.id) === r.value(s));
+
 const LEVEL = 10;
 
 function champion(s: Setup): Build {
@@ -194,21 +186,18 @@ function champion(s: Setup): Build {
     ...newBuild(s.faction),
     level: LEVEL,
     weapon: weaponOf(s),
-    skills: [slotOf(s.skills[0]), slotOf(s.skills[1])],
+    skills: s.skills.map((o) => ({ ...o })),
   };
 }
 
 function opponent(s: Setup, rng: Rng): Build {
   const side = otherFaction(s.faction);
-  const [a, b] = rng.shuffle([...skillsOf(side)]);
+  const ids = rng.shuffle([...skillsOf(side)]).slice(0, 3);
   return {
     ...newBuild(side),
     level: LEVEL,
     weapon: { cls: rng.pick(ARSENAL[side]), rarity: 0, affixes: [] },
-    skills: [
-      { id: a.id, level: 3 },
-      { id: b.id, level: 3 },
-    ],
+    skills: ids.map(({ id }) => ({ id, rank: 2 })),
   };
 }
 
@@ -247,7 +236,7 @@ export class Sandbox {
     // Lives come back in time, so nobody ever wins, and the arena never grows impatient.
     if (me.stocks <= 1 || foe.stocks <= 1) me.stocks = foe.stocks = STOCKS;
     if (match.t >= COUNTDOWN + SUDDEN_DEATH) match.t = COUNTDOWN;
-    if (setup.ready) me.cd = [0, 0];
+    if (setup.ready) me.cd = me.cd.map(() => 0);
     if (setup.wounds !== 'pile') foe.percent = setup.wounds === 'none' ? 0 : 120;
     if (setup.foe === 'guard' && foe.state === 'shield') foe.shield += SHIELD.drain;
     const theirs = this.brain

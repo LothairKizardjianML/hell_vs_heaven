@@ -7,8 +7,8 @@ import {
   newBuild,
   rollChoices,
 } from '../src/sim/build';
-import { PASSIVES, PASSIVE_IDS } from '../src/content/upgrades';
-import { MAX_SKILL_LEVEL } from '../src/content/skills';
+import { topRank } from '../src/content/skills';
+import type { RelicId } from '../src/content/upgrades';
 import { rollWeapon } from '../src/content/weapons';
 import { Rng } from '../src/core/rng';
 import { cardHeight } from '../src/render/ui';
@@ -16,55 +16,57 @@ import { cardHeight } from '../src/render/ui';
 describe('builds', () => {
   it('always offers three cards with text, for hundreds of picks', () => {
     const rng = new Rng(4);
-    const pools = ['level', 'skill', 'relic', 'weapon', 'passive'] as const;
+    const pools = ['level', 'spell', 'relic', 'weapon', 'altar'] as const;
     for (const faction of ['hell', 'heaven'] as const) {
       const b = newBuild(faction);
       for (let i = 0; i < 200; i++) {
         const cards = rollChoices(b, pools[i % pools.length], rng, 1 + i / 10);
-        expect(cards).toHaveLength(3);
+        // Shelves of a shop may run out of relics, and only show two weapons.
+        expect(cards.length).toBe(pools[i % 5] === 'weapon' ? 2 : 3);
         for (const c of cards) {
           const t = describeChoice(c, b);
           expect(t.title.length * t.text.length).toBeGreaterThan(0);
         }
         applyChoice(b, rng.pick(cards));
-        for (const s of b.skills) if (s) expect(s.level).toBeLessThanOrEqual(MAX_SKILL_LEVEL);
+        for (const s of b.skills) if (s) expect(s.rank).toBeLessThanOrEqual(topRank(s.id));
       }
-      expect(b.skills[0]!.id).not.toBe(b.skills[1]!.id);
+      const ids = b.skills.flatMap((s) => (s ? [s.id] : []));
+      expect(new Set(ids).size).toBe(ids.length);
       expect(new Set(b.relics).size).toBe(b.relics.length);
     }
   });
 
-  it('offers endless masteries once everything else is owned', () => {
-    const rng = new Rng(8);
+  it('offers new spells and gold once everything is learned', () => {
     const b = newBuild('hell');
-    for (const id of PASSIVE_IDS) b.passives[id] = PASSIVES[id].max;
-    const cards = rollChoices(b, 'passive', rng, 5);
-    expect(new Set(cards.map((c) => c.kind === 'mastery' && c.id)).size).toBe(3);
-    const before = computeStats(b);
-    cards.forEach((c) => applyChoice(b, c));
-    const after = computeStats(b);
-    expect(after.dmg).toBeGreaterThan(before.dmg);
-    expect(after.maxHp).toBeGreaterThan(before.maxHp);
-    expect(after.cooldown).toBeLessThan(before.cooldown);
+    b.skills = [
+      { id: 'howler', rank: 2 },
+      { id: 'gibbet', rank: 2 },
+      { id: 'keg', rank: 3 },
+    ];
+    for (let seed = 0; seed < 20; seed++) {
+      const kinds = rollChoices(b, 'level', new Rng(seed), 5).map((c) => c.kind);
+      expect(kinds).toHaveLength(3);
+      for (const k of kinds) expect(['learn', 'coins']).toContain(k);
+    }
   });
 
   it('keeps the damage trait of Hell worth the same for strong builds', () => {
-    const edge = (might: number, rarity: number): number => {
+    const edge = (relics: RelicId[], rarity: number): number => {
       const [a, b] = (['hell', 'heaven'] as const).map((f) => {
         const build = newBuild(f);
-        build.passives.might = might;
+        build.relics = relics;
         build.weapon.rarity = rarity;
         return arenaStats(build).dmg;
       });
       return a / b;
     };
-    expect(edge(0, 0)).toBeGreaterThan(1.04);
-    expect(edge(5, 3)).toBeCloseTo(edge(0, 0), 5);
+    expect(edge([], 0)).toBeGreaterThan(1.04);
+    expect(edge(['titan', 'glass'], 3)).toBeCloseTo(edge([], 0), 5);
   });
 
   it('softens bonuses in the arena', () => {
     const b = newBuild('hell');
-    b.passives.might = 5;
+    b.relics = ['titan', 'glass'];
     b.weapon = { cls: 'maul', rarity: 3, affixes: [] };
     expect(arenaStats(b).dmg).toBeLessThan(computeStats(b).dmg);
     expect(arenaStats(b).dmg).toBeGreaterThan(1.2);

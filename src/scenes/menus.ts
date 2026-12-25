@@ -23,8 +23,9 @@ const LABELS: Record<ButtonName, string> = {
   Attack: 'Attack',
   Heavy: 'Heavy (hold to charge)',
   Dash: 'Dash, dodge',
-  Skill1: 'Skill 1',
-  Skill2: 'Skill 2',
+  Skill1: 'Spell 1',
+  Skill2: 'Spell 2',
+  Skill3: 'Spell 3',
   Block: 'Block (hold)',
   Bag: 'Bag',
 };
@@ -35,7 +36,13 @@ const COLUMNS = [
   { title: 'Player 2', color: 0xffe07a },
   { title: 'Controller', color: 0x9ad8ff },
 ] as const;
-const ROW_H = 17;
+const ROW_H = 16;
+/** The order on the page. New buttons come last among the bits, but not here. */
+const ORDER: readonly ButtonName[] = [
+  ...BUTTON_NAMES.filter((b) => b !== 'Block' && b !== 'Bag'),
+  'Block',
+  'Bag',
+];
 
 export class ControlsPage implements Page {
   private row = 0;
@@ -60,7 +67,7 @@ export class ControlsPage implements Page {
       play('move');
     }
     if (nav.ok) {
-      const b = BUTTON_NAMES[this.row];
+      const b = ORDER[this.row];
       if (this.col === 2 && this.row < 4) {
         play('deny');
         return false;
@@ -108,14 +115,14 @@ export class ControlsPage implements Page {
     COLUMNS.forEach((c, i) =>
       text(g, c.title, 290 + i * 112, 56, { align: 'center', color: c.color }),
     );
-    BUTTON_NAMES.forEach((b, i) => {
-      const y = 70 + i * ROW_H;
+    ORDER.forEach((b, i) => {
+      const y = 69 + i * ROW_H;
       const pad = PAD_ACTIONS.find((a) => a === b);
       text(g, LABELS[b], 66, y + 4, { color: i === this.row ? 0xffffff : 0xb0a48c });
       COLUMNS.forEach((_, p) => {
         const on = i === this.row && p === this.col;
         const wait = on && (input.capture !== null || input.capturePad !== null);
-        panel(g, 240 + p * 112, y, 100, 16, on ? 0xffb040 : 0x6a5836, on);
+        panel(g, 240 + p * 112, y, 100, 15, on ? 0xffb040 : 0x6a5836, on);
         const name = p < 2 ? input.keyLabel(p as 0 | 1, b) : pad ? input.padLabel(pad) : 'Stick';
         const label = !wait
           ? name || 'None'

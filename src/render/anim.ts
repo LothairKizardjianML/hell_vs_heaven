@@ -14,6 +14,7 @@ import {
 import { otherFaction, type Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
 import { SKILLS } from '../content/skills';
+import { clamp } from '../core/math';
 import type { MoveId, Weapon } from '../content/weapons';
 import { MOVES, starter } from '../content/weapons';
 import { INVADER_WINDUP, PRAYER } from '../sim/enemies';
@@ -33,20 +34,41 @@ const MOVE_ANIM: Record<MoveId, AnimId> = {
   slam: 'slam',
 };
 
-const SKILL_ANIM: Record<SkillId, AnimId> = {
-  firebolt: 'cast',
+/** How spells are cast, for those that are not simply thrown. */
+const SKILL_ANIM: Partial<Record<SkillId, AnimId>> = {
   rush: 'dash',
   meteor: 'raise',
-  chain: 'cast',
   eruption: 'raise',
   bloodpact: 'raise',
-  lance: 'cast',
+  bones: 'raise',
+  keg: 'low',
+  haul: 'dash',
+  blackroad: 'dash',
+  fumarole: 'raise',
+  ossuary: 'raise',
+  fleshwall: 'raise',
+  blooddebt: 'raise',
+  powderstar: 'raise',
+  golgotha: 'raise',
   ascend: 'airUp',
   judgment: 'raise',
-  halo: 'cast',
   aegis: 'raise',
   sanctuary: 'raise',
+  likeness: 'dash',
+  cherub: 'raise',
+  rosewindow: 'raise',
+  chapel: 'raise',
+  evensong: 'raise',
+  rapture: 'airUp',
+  wrathday: 'airUp',
+  noon: 'raise',
+  zodiac: 'raise',
+  mirrormoon: 'raise',
+  secondself: 'raise',
+  smallchoir: 'raise',
 };
+/** Those who bare themselves stand with open arms. */
+const BARED: readonly SkillId[] = ['spite', 'deadman', 'emptyrobe'];
 
 /** Lines up any swing with the drawn one: 0.35 is the first active frame, 0.6 the last. */
 export function swingTime(t: number, startup: number, active: number, total: number): number {
@@ -76,7 +98,8 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
     }
     case 'skill': {
       const id = f.skill!;
-      return loop(SKILL_ANIM[id], swingTime(f.t, SKILLS[id].cast, 6, SKILLS[id].total));
+      if (BARED.includes(id)) return loop('idle', 0);
+      return loop(SKILL_ANIM[id] ?? 'cast', swingTime(f.t, SKILLS[id].cast, 6, SKILLS[id].total));
     }
     case 'dash':
       return loop('dash', 0);
@@ -98,6 +121,18 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
       if (f.vy < 0) return loop('jump', 0);
       return f.glide > 0 && f.vy < 2 ? loop('glide', time * 2) : loop('fall', time * 3);
   }
+}
+
+/** A fighter as they would stand, or a moment of their swing, for whatever takes after them. */
+export function poseSprite(
+  f: Fighter,
+  alt: boolean,
+  state: 'idle' | 'light' | 'heavy',
+  k: number,
+): Sprite {
+  const look = heroFor(f.faction, alt, f.build.weapon);
+  if (state === 'idle') return rigFrame(look, 'idle', k, true);
+  return rigFrame(look, state === 'heavy' ? 'heavy' : 'light1', clamp(k, 0, 1), false);
 }
 
 const BOSS_ANIM: Record<string, AnimId> = {

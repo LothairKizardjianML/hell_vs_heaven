@@ -158,7 +158,7 @@ describe('bosses', () => {
   it('have more health in later hunts', () => {
     const health = (carry: ReturnType<typeof newBuild> | null): number =>
       reach(new RunSession('hell', 5, 0, carry), 5).world.enemies[0].maxHp;
-    expect(health(newBuild('hell'))).toBeGreaterThan(health(null) * 1.5);
+    expect(health(newBuild('hell'))).toBeGreaterThan(health(null) * 1.4);
   });
 
   it('strike one at a time when there are two', () => {
@@ -207,7 +207,7 @@ describe('room twists', () => {
     s.update(0);
     s.pick = null;
     s.build.coins = 0;
-    (s as unknown as Inner).enter('skill', twist);
+    (s as unknown as Inner).enter('spell', twist);
     s.fighter.stats.maxHp = s.fighter.hp = 1e6;
     return s;
   };
@@ -221,7 +221,12 @@ describe('room twists', () => {
     const s = room('ambush');
     // Foes cannot be hurt while they appear.
     const wait = (): void => {
-      for (let i = 0; i < 90; i++) s.update(0);
+      for (let i = 0; i < 90; i++) {
+        // Whoever levels up meanwhile gets to choose later.
+        s.pick = null;
+        s.update(0);
+      }
+      s.pick = null;
     };
     wait();
     wipe(s);

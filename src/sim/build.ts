@@ -1,27 +1,23 @@
 import type { Faction } from '../content/factions';
-import { FORMS, type Form } from '../content/forms';
-import { MAX_SKILL_LEVEL, SKILLS, skillsOf, type SkillId } from '../content/skills';
 import {
-  PASSIVES,
-  PASSIVE_IDS,
-  passiveText,
-  RELICS,
-  RELIC_IDS,
-  type PassiveId,
-  type RelicId,
-  MASTERIES,
-  MASTERY_IDS,
-  type MasteryId,
-  OATHS,
-  oathOf,
-  type OathId,
-} from '../content/upgrades';
+  FUSED,
+  RIPE,
+  SKILLS,
+  isFused,
+  matesOf,
+  skillsOf,
+  topRank,
+  type FusionId,
+  type SkillId,
+  type SpellId,
+  fusionOf,
+} from '../content/skills';
+import { RELICS, RELIC_IDS, type RelicId } from '../content/upgrades';
 import {
   RARITY_POWER,
   WEAPON_SPECS,
   affixText,
   isWeaponClass,
-  marksAnyway,
   rollRarity,
   rollWeapon,
   starter,
@@ -41,15 +37,16 @@ import {
   type Item,
 } from './items';
 
+/** Spells that can be ready at the same time. */
+export const SPELL_SLOTS = 3;
+
 export interface SkillSlot {
   id: SkillId;
-  level: number;
-  /** How it has evolved past its highest level. */
-  form?: Form;
+  /** From 1 up to `topRank`. */
+  rank: number;
 }
 
-export const skillName = (s: SkillSlot): string =>
-  s.form ? FORMS[s.id][s.form - 1].name : SKILLS[s.id].name;
+export const skillName = (s: SkillSlot): string => SKILLS[s.id].name;
 
 /** Everything a character gains in phase 1 and carries into phase 2. */
 export interface Build {
@@ -58,15 +55,14 @@ export interface Build {
   xp: number;
   coins: number;
   weapon: Weapon;
-  skills: [SkillSlot | null, SkillSlot | null];
-  passives: Partial<Record<PassiveId, number>>;
+  /** One for each spell button. */
+  skills: (SkillSlot | null)[];
   /** Worn relics, at most RELIC_SLOTS. */
   relics: RelicId[];
   /** Carried things, at most BAG_SLOTS. They do nothing until they are worn. */
   bag: Item[];
   /** One thing too many. It is sold unless room is made for it. */
   spill: Item | null;
-  mastery: Record<MasteryId, number>;
   /** Bosses slain in the latest phase 1. They count for the duel that follows, and for no other. */
   trophies: number;
   /** Bosses met over the whole match, which decides who comes next. */
@@ -79,19 +75,20 @@ export const newBuild = (faction: Faction): Build => ({
   xp: 0,
   coins: 0,
   weapon: starter(faction),
-  skills: [null, null],
-  passives: {},
+  skills: Array<SkillSlot | null>(SPELL_SLOTS).fill(null),
   relics: [],
   bag: [],
   spill: null,
-  mastery: { power: 0, body: 0, focus: 0 },
   trophies: 0,
   met: 0,
 });
 
+/** What a character is worth in numbers. All of it comes from what they wear. */
 export interface Stats {
   maxHp: number;
   dmg: number;
+  /** On top of that, for whatever is not a blow of the weapon. */
+  spells: number;
   taken: number;
   speed: number;
   crit: number;
@@ -108,56 +105,64 @@ export interface Stats {
   greed: number;
   /** Extra damage of blows struck at a run. */
   rush: number;
-  oaths: readonly OathId[];
   /** Everything that acts like a relic. */
   relics: readonly RelicId[];
 }
 
-/** The oaths a build has earned. */
-export const oathsOf = (b: Build): OathId[] =>
-  OATHS.filter((o) => o.needs.every(([id, n]) => (b.passives[id] ?? 0) >= n)).map((o) => o.id);
-
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.04;
-const HELL_ARENA_DAMAGE = 1.21;
+const HELL_ARENA_DAMAGE = 1.05;
+/** Heaven's marks and veils come from spells, so in the arena Hell's spells hit harder. */
+const HELL_ARENA_SPELLS = 1.3;
 
 export function computeStats(b: Build): Stats {
-  const p = (id: PassiveId): number => b.passives[id] ?? 0;
   const relics = powersOf(b);
   const has = (id: RelicId): boolean => relics.includes(id);
   const hell = b.faction === 'hell';
   const affix = (a: Affix): boolean => b.weapon.affixes.includes(a);
+  const sum = (...parts: (number | false)[]): number =>
+    parts.reduce<number>((n, p) => n + (p || 0), 0);
   return {
-    maxHp: 100 + 20 * p('vigor') + 8 * b.mastery.body + 3 * (b.level - 1),
+    maxHp: 100 + sum(has('heart') && 45, has('keep') && 25, affix('hale') && 25),
     dmg:
-      (1 + 0.12 * p('might') + 0.03 * b.mastery.power + 0.015 * (b.level - 1)) *
       (hell ? HELL_DAMAGE : 1) *
       (1 + RARITY_POWER[b.weapon.rarity]) *
       (has('titan') ? 1.15 : 1) *
       (has('glass') ? 1.3 : 1),
+    spells: 1,
     taken:
-      Math.pow(0.93, p('guard')) *
+      (has('plate') ? 0.88 : 1) *
+      (has('keep') ? 0.93 : 1) *
       (has('colossus') ? 1.07 : has('glass') ? 1.15 : 1) *
       (affix('warding') ? 0.94 : 1),
     speed:
       2.45 *
-      (1 + 0.07 * p('swift') + (affix('swift') ? 0.1 : 0) + (has('moth') ? 0.08 : 0)) *
+      (1 +
+        sum(
+          has('spurs') && 0.08,
+          has('palehorse') && 0.04,
+          has('moth') && 0.08,
+          affix('swift') && 0.1,
+        )) *
       (has('titan') ? 0.94 : 1),
-    crit: 0.05 + 0.07 * p('precision') + (affix('keen') ? 0.12 : 0) + (has('choir') ? 0.08 : 0),
-    leech: 0.03 * p('leech') + (affix('leeching') ? 0.05 : 0) + (has('crown') ? 0.03 : 0),
+    crit:
+      0.05 +
+      sum(has('die') && 0.15, has('gambler') && 0.07, has('choir') && 0.08, affix('keen') && 0.12),
+    leech: sum(affix('leeching') && 0.05, has('crown') && 0.03),
     cooldown:
-      Math.pow(0.92, p('haste')) * Math.pow(0.98, b.mastery.focus) * (has('lasthour') ? 0.9 : 1),
-    airJumps: 1 + p('wings') + (hell ? 0 : 1),
+      (has('quill') ? 0.85 : 1) *
+      (has('raven') ? 0.92 : 1) *
+      (has('lasthour') ? 0.9 : 1) *
+      (affix('learned') ? 0.92 : 1),
+    airJumps: 1 + (hell ? 0 : 1) + sum(has('wing') && 1, affix('winged') && 1),
     airDashes: 1 + (has('feather') ? 1 : 0),
-    dashCooldown: 38 * Math.pow(0.82, p('dashing')),
-    dashDamage: p('dashing') * 6,
-    burn: p('brand') + (affix('burning') ? 1 : 0),
-    kb: 1 + 0.08 * p('force') + (affix('heavy') ? 0.1 : 0) + (has('cataclysm') ? 0.08 : 0),
-    weight:
-      (hell ? 1 : 1.02) + 0.035 * p('vigor') + 0.005 * b.mastery.body + (has('titan') ? 0.03 : 0),
-    greed: 1 + 0.2 * p('fortune'),
-    rush: 0.08 * p('swift'),
-    oaths: oathsOf(b),
+    dashCooldown: 38 * (has('smoke') ? 0.72 : 1),
+    dashDamage: has('smoke') ? 9 : 0,
+    burn: affix('burning') ? 1 : 0,
+    kb: 1 + sum(affix('heavy') && 0.1, has('cataclysm') && 0.08),
+    weight: (hell ? 1 : 1.02) + sum(has('heart') && 0.06, has('titan') && 0.03),
+    greed: has('purse') ? 1.4 : 1,
+    rush: sum(has('spurs') && 0.25, affix('charging') && 0.15),
     relics,
   };
 }
@@ -181,140 +186,227 @@ export function arenaStats(b: Build): Stats {
       b.faction === 'hell'
         ? soften(s.dmg / HELL_DAMAGE, 0.4) * HELL_ARENA_DAMAGE
         : soften(s.dmg, 0.4),
+    spells: b.faction === 'hell' ? HELL_ARENA_SPELLS : 1,
     taken: soften(s.taken, 0.6) * Math.pow(TROPHY.taken, b.trophies),
     kb: soften(s.kb, 0.36),
     crit: s.crit * 0.7,
     // Healing takes off a third as much percent as it gives health, so it counts for more.
     leech: s.leech * 2,
-    burn: s.burn > 0 ? soften(s.burn, 0.4) : 0,
     dashDamage: s.dashDamage * 0.6,
     weight: s.weight * (1 + TROPHY.weight * b.trophies),
   };
 }
 
-export const xpNeeded = (level: number): number => 34 + level * 17;
+export const xpNeeded = (level: number): number => 36 + level * 20;
 
-/** One card in a pick-one-of-three screen. */
-export type Choice =
-  | { kind: 'skill'; id: SkillId; slot: 0 | 1; level: number; replaces?: SkillId; form?: Form }
-  | { kind: 'passive'; id: PassiveId; rank: number }
-  | { kind: 'relic'; id: RelicId }
-  | { kind: 'weapon'; weapon: Weapon }
-  | { kind: 'heal' }
-  | { kind: 'mastery'; id: MasteryId; rank: number };
+/* ---- Spells ---- */
 
-export type ChoicePool = 'skill' | 'level' | 'relic' | 'weapon' | 'passive';
+/** Two spells at hand that are ripe to become one. */
+export interface Union {
+  /** Their slots. What they become takes the first. */
+  slots: readonly [number, number];
+  makes: FusionId;
+}
 
-export function skillChoices(b: Build, rng: Rng): Choice[] {
-  const [s0, s1] = b.skills;
-  const owned = [s0, s1].filter((s): s is SkillSlot => s !== null);
-  const fresh = rng.shuffle(skillsOf(b.faction).filter((s) => !owned.some((o) => o.id === s.id)));
-  const free = b.skills.indexOf(null);
-  const out: Choice[] = [];
-  owned.forEach((s) => {
-    if (s.level < MAX_SKILL_LEVEL)
-      out.push({ kind: 'skill', id: s.id, slot: b.skills.indexOf(s) as 0 | 1, level: s.level + 1 });
-  });
-  // A skill that has learned everything can evolve, one way or the other.
-  const ripe = owned.filter((s) => s.level >= MAX_SKILL_LEVEL && !s.form);
-  for (const s of ripe.length > 1 ? rng.shuffle(ripe) : ripe) {
-    const slot = b.skills.indexOf(s) as 0 | 1;
-    for (const form of [1, 2] as const)
-      out.push({ kind: 'skill', id: s.id, slot, level: s.level, form });
-  }
-  if (free >= 0)
-    for (const s of fresh) out.push({ kind: 'skill', id: s.id, slot: free as 0 | 1, level: 1 });
-  else {
-    // Both slots taken: offer one swap, which keeps the level already earned.
-    const slot = rng.int(0, 1) as 0 | 1;
-    const old = b.skills[slot]!;
-    out.push({ kind: 'skill', id: fresh[0].id, slot, level: old.level, replaces: old.id });
-    // Once both have evolved, one of them may still take its other way.
-    const { id, level, form } = b.skills[1 - slot]!;
-    if (form && owned.every((s) => s.form))
-      out.push({ kind: 'skill', id, slot: (1 - slot) as 0 | 1, level, form: form === 1 ? 2 : 1 });
-  }
+/** Every fusion that could be had right now. */
+export function unionsOf(b: Build): Union[] {
+  const out: Union[] = [];
+  b.skills.forEach((x, i) =>
+    b.skills.forEach((y, k) => {
+      if (!x || !y || k <= i || x.rank < RIPE || y.rank < RIPE) return;
+      const mate = matesOf(x.id).find((m) => m.with === y.id);
+      if (mate) out.push({ slots: [i, k], makes: mate.makes });
+    }),
+  );
   return out;
 }
 
-/** Chance that a set of cards leads with one that brings an oath closer. */
-const OATH_CALL = 0.6;
-
-export function passiveChoices(b: Build, rng: Rng): Choice[] {
-  const own = (id: PassiveId): number => b.passives[id] ?? 0;
-  const ids = rng.shuffle(PASSIVE_IDS.filter((id) => own(id) < PASSIVES[id].max));
-  // An oath once begun tends to call for the rest of it.
-  const next = ids.findIndex((id) => {
-    const { needs } = oathOf(id);
-    return needs.some(([p]) => own(p) > 0) && needs.some(([p, n]) => p === id && own(p) < n);
-  });
-  if (next > 0 && rng.chance(OATH_CALL)) ids.unshift(...ids.splice(next, 1));
-  return ids.map((id) => ({ kind: 'passive', id, rank: (b.passives[id] ?? 0) + 1 }));
+/** Turns two spells into one. The slot of the second is free again. */
+export function unite(b: Build, u: Union): void {
+  b.skills[u.slots[0]] = { id: u.makes, rank: 1 };
+  b.skills[u.slots[1]] = null;
 }
 
+/** One card in a pick-one-of-three screen, or a thing on a shelf. */
+export type Choice =
+  /** A new spell. Its slot is -1 if all are taken, until it is told whose place to take. */
+  | { kind: 'learn'; id: SpellId; slot: number }
+  | { kind: 'rank'; id: SkillId; slot: number; rank: number }
+  | { kind: 'union'; union: Union }
+  | { kind: 'relic'; id: RelicId }
+  | { kind: 'weapon'; weapon: Weapon }
+  | { kind: 'coins'; n: number }
+  | { kind: 'heal' };
+
+/**
+ * Where cards come from: spells to learn, ranks and fusions of those that are known, or both.
+ * Weapons and relics are for the shelves of a shop and for nothing else.
+ */
+export type ChoicePool = 'spell' | 'altar' | 'level' | 'relic' | 'weapon';
+
+/** Coins on a card when there is nothing left to learn. */
+const PURSE = 60;
+/** Chance that a set of new spells leads with one that fuses with a spell already known. */
+const MATE_CALL = 0.7;
+
+const known = (b: Build): SkillSlot[] => b.skills.filter((s): s is SkillSlot => s !== null);
+
+/**
+ * What a new spell becomes at once if it is learned over the one in a slot. Two fused spells leave
+ * no room for a pair, so a mate at its full rank takes the new one in right away.
+ */
+export function melds(b: Build, id: SpellId, slot: number): FusionId | null {
+  const old = b.skills[slot];
+  if (!old || old.rank < RIPE) return null;
+  if (b.skills.some((s, i) => i !== slot && (!s || !isFused(s.id)))) return null;
+  return fusionOf(old.id, id);
+}
+
+/** Spells that are not known, neither by themselves nor inside a fused one. */
+function learnable(b: Build, rng: Rng): Choice[] {
+  const have = new Set<SkillId>(known(b).flatMap((s) => [s.id, ...(SKILLS[s.id].of ?? [])]));
+  const ids = rng.shuffle(skillsOf(b.faction).filter((s) => !have.has(s.id))).map((s) => s.id);
+  const mate = ids.findIndex((id) =>
+    matesOf(id).some((m) => known(b).some((s) => s.id === m.with)),
+  );
+  const last = ids.findIndex((id) => b.skills.some((_, i) => melds(b, id as SpellId, i)));
+  if (last >= 0) ids.unshift(...ids.splice(last, 1));
+  else if (mate > 0 && rng.chance(MATE_CALL)) ids.unshift(...ids.splice(mate, 1));
+  const slot = b.skills.indexOf(null);
+  return ids.map((id) => ({ kind: 'learn', id: id as SpellId, slot }));
+}
+
+const rankable = (b: Build, rng: Rng): Choice[] =>
+  rng.shuffle(
+    b.skills.flatMap((s, slot): Choice[] =>
+      s && s.rank < topRank(s.id) ? [{ kind: 'rank', id: s.id, slot, rank: s.rank + 1 }] : [],
+    ),
+  );
+
+const unionCards = (b: Build, rng: Rng): Choice[] =>
+  rng.shuffle(unionsOf(b)).map((union) => ({ kind: 'union', union }));
+
 /** Up to three relics that are not owned, each of a rarity drawn first. */
-function relicChoices(b: Build, rng: Rng, depth: number): Choice[] {
+export function rollRelics(
+  b: Build,
+  rng: Rng,
+  depth: number,
+  n = 3,
+  least = 0,
+  /** Others that would be no use, such as one that lies on the ground already. */
+  avoid: readonly RelicId[] = [],
+): RelicId[] {
   const owned = ownedRelics(b);
-  let left = rng.shuffle(RELIC_IDS.filter((id) => !owned.has(id)));
-  const out: Choice[] = [];
-  while (out.length < 3 && left.length) {
-    const want = rollRarity(rng, depth);
+  let left = rng.shuffle(RELIC_IDS.filter((id) => !owned.has(id) && !avoid.includes(id)));
+  const out: RelicId[] = [];
+  while (out.length < n && left.length) {
+    const want = rollRarity(rng, depth, least);
     const off = (id: RelicId): number => Math.abs(RELICS[id].rarity - want);
     const id = left.reduce((x, y) => (off(y) < off(x) ? y : x));
     left = left.filter((o) => o !== id);
-    out.push({ kind: 'relic', id });
+    out.push(id);
   }
   return out;
 }
 
-/** Three different cards from a pool, topped up with masteries if it runs dry. */
+/** Three different cards from a pool. There is always something on them. */
 export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number): Choice[] {
-  let out: Choice[] = [];
-  if (pool === 'skill') out = skillChoices(b, rng).slice(0, 3);
-  else if (pool === 'passive') out = passiveChoices(b, rng).slice(0, 3);
-  else if (pool === 'relic') out = relicChoices(b, rng, depth);
-  else if (pool === 'weapon') {
+  if (pool === 'relic') return rollRelics(b, rng, depth).map((id) => ({ kind: 'relic', id }));
+  if (pool === 'weapon') {
     const first = rollWeapon(rng, depth, b.faction);
-    out = [first, rollWeapon(rng, depth, b.faction, first.cls)].map((weapon) => ({
-      kind: 'weapon',
-      weapon,
-    }));
-    out.push(...passiveChoices(b, rng).slice(0, 1));
-  } else {
-    out = passiveChoices(b, rng).slice(0, 2);
-    const skill = rng.pick(skillChoices(b, rng));
-    out.push(skill);
-    out = rng.shuffle(out);
+    const others = [first, rollWeapon(rng, depth, b.faction, first.cls)];
+    return others.map((weapon) => ({ kind: 'weapon', weapon }));
   }
-  if (out.length < 3 && pool === 'skill')
-    out.push(...passiveChoices(b, rng).slice(0, 3 - out.length));
-  if (out.length < 3)
-    for (const id of rng.shuffle(MASTERY_IDS).slice(0, 3 - out.length))
-      out.push({ kind: 'mastery', id, rank: b.mastery[id] + 1 });
-  return out;
+  const fresh = learnable(b, rng);
+  const ranks = rankable(b, rng);
+  const unions = unionCards(b, rng);
+  let out: Choice[];
+  if (pool === 'spell') out = [...fresh.slice(0, 3), ...ranks];
+  else if (pool === 'altar') out = [...unions.slice(0, 2), ...ranks, ...fresh.slice(0, 1)];
+  else {
+    // A fusion that is ripe always comes up, and the rest is a bit of both.
+    const rest = [...ranks.slice(0, 1), ...fresh.slice(0, 1)];
+    const more = rng.shuffle([...ranks.slice(1), ...fresh.slice(1, 3)]);
+    out = [...unions.slice(0, 1), ...rest, ...more];
+  }
+  out = out.slice(0, 3);
+  // Nobody has to give up a spell for another: gold is there for those who like what they have.
+  if (out.length === 3 && out.every((c) => needsSlot(b, c))) out.pop();
+  while (out.length < 3) out.push({ kind: 'coins', n: PURSE * (1 + out.length / 2) });
+  return pool === 'level' ? rng.shuffle(out) : out;
+}
+
+/** Whether a card still has to be told whose place to take. */
+export const needsSlot = (b: Build, c: Choice): boolean =>
+  c.kind === 'learn' && c.slot < 0 && b.skills.every((s) => s !== null);
+
+/** The rank at which a new spell takes the place of another. What was learned is not lost. */
+export const heirRank = (old: SkillSlot | null): number =>
+  !old ? 1 : isFused(old.id) ? RIPE : old.rank;
+
+/** How much a computer player would miss a spell. */
+export const worthOfSpell = (s: SkillSlot): number => (isFused(s.id) ? 4 : 0) + s.rank;
+
+/** The spell that would be missed least. One that could still fuse with another counts for more. */
+export function weakestSlot(b: Build): number {
+  const value = (s: SkillSlot | null): number =>
+    s
+      ? worthOfSpell(s) +
+        (matesOf(s.id).some((m) => known(b).some((o) => o.id === m.with)) ? 1.5 : 0)
+      : -1;
+  return b.skills.reduce((w, s, i) => (value(s) < value(b.skills[w]) ? i : w), 0);
+}
+
+/** Whose place a new spell had best take: that of a mate it would fuse with, or the weakest. */
+export function placeFor(b: Build, id: SpellId): number {
+  const mate = b.skills.findIndex((_, i) => melds(b, id, i) !== null);
+  return mate >= 0 ? mate : weakestSlot(b);
 }
 
 /** Applies a card to the build. Healing is the caller's job, since builds have no health. */
 export function applyChoice(b: Build, c: Choice): void {
   switch (c.kind) {
-    case 'skill':
-      b.skills[c.slot] = { id: c.id, level: c.level, ...(c.form && { form: c.form }) };
+    case 'learn': {
+      const free = b.skills.indexOf(null);
+      const slot = c.slot >= 0 ? c.slot : free >= 0 ? free : placeFor(b, c.id);
+      const makes = melds(b, c.id, slot);
+      b.skills[slot] = makes
+        ? { id: makes, rank: 1 }
+        : { id: c.id, rank: heirRank(b.skills[slot]) };
       break;
-    case 'passive':
-      b.passives[c.id] = c.rank;
+    }
+    case 'rank':
+      b.skills[c.slot] = { id: c.id, rank: c.rank };
+      break;
+    case 'union':
+      unite(b, c.union);
       break;
     case 'relic':
-      gainItem(b, c);
-      break;
     case 'weapon':
       gainItem(b, c);
       break;
-    case 'mastery':
-      b.mastery[c.id] = c.rank;
+    case 'coins':
+      b.coins += c.n;
       break;
     case 'heal':
       break;
   }
+}
+
+/** What a spell fuses with, and whether that is known already. */
+export interface Mate {
+  with: SkillId;
+  makes: SkillId;
+  /** Whether the other spell is at hand, and whether nothing else is missing. */
+  known: boolean;
+  ripe: boolean;
+}
+
+export function matesIn(b: Build, id: SkillId, rank: number): Mate[] {
+  return matesOf(id).map((m) => {
+    const other = known(b).find((s) => s.id === m.with);
+    return { ...m, known: other !== undefined, ripe: rank >= RIPE && (other?.rank ?? 0) >= RIPE };
+  });
 }
 
 export interface ChoiceText {
@@ -323,29 +415,13 @@ export interface ChoiceText {
   text: string;
   /** Index into RARITY_COLORS, for things that have a rarity. */
   rarity: number | null;
-  /** The oath or the fusion a card leads to, and whether it is the last thing missing. */
+  /** The fusion a card leads to, and whether it is the last thing missing. */
   bond?: { text: string; done: boolean };
-  /** Set for the evolution of a skill. */
+  /** What a spell can be fused with. */
+  mates?: Mate[];
+  /** Set for a fusion of two spells. */
   evolves?: boolean;
 }
-
-/** What a passive card brings toward its oath, or nothing if that is sworn already. */
-function oathText(id: PassiveId, rank: number, b: Build): ChoiceText['bond'] {
-  const oath = oathOf(id);
-  const own = (p: PassiveId): number => b.passives[p] ?? 0;
-  if (oath.needs.every(([p, n]) => own(p) >= n)) return undefined;
-  const after = (p: PassiveId): number => (p === id ? rank : own(p));
-  if (oath.needs.every(([p, n]) => after(p) >= n))
-    return { text: `Oath of ${oath.name}: ${oath.text}`, done: true };
-  const missing = oath.needs
-    .filter(([p, n]) => after(p) < n)
-    .map(([p, n]) => `${n - after(p)} ${PASSIVES[p].name[b.faction]}`);
-  return { text: `Oath of ${oath.name}: then ${missing.join(' and ')}`, done: false };
-}
-
-/** Whether a card would complete an oath. */
-export const swears = (c: Choice, b: Build): boolean =>
-  c.kind === 'passive' && oathText(c.id, c.rank, b)?.done === true;
 
 /** What an item could be forged into, best of all with something already owned. */
 function forgeText(i: Item, b: Build): ChoiceText['bond'] {
@@ -367,57 +443,74 @@ function forgeText(i: Item, b: Build): ChoiceText['bond'] {
   return { text: done ? `Fuses with your ${name}: ${makes}` : `With ${name}: ${makes}`, done };
 }
 
-/** Whether a card can be fused with something already owned. */
+/** What a spell needs before it can be fused with one that is at hand. */
+function mateText(mates: readonly Mate[]): ChoiceText['bond'] {
+  const m = mates.find((o) => o.ripe) ?? mates.find((o) => o.known);
+  if (!m) return undefined;
+  const { name } = SKILLS[m.with];
+  return m.ripe
+    ? { text: `Then fuses with ${name}: ${SKILLS[m.makes].name}`, done: true }
+    : { text: `Fuses with your ${name}`, done: false };
+}
+
+/** Whether a card can be fused with something already owned, or is a fusion. */
 export const fuses = (c: Choice, b: Build): boolean =>
-  (c.kind === 'relic' || c.kind === 'weapon') && forgeText(c, b)?.done === true;
+  c.kind === 'union' ||
+  ((c.kind === 'relic' || c.kind === 'weapon') && forgeText(c, b)?.done === true) ||
+  ((c.kind === 'learn' || c.kind === 'rank') && describeChoice(c, b).bond?.done === true);
 
 export function describeChoice(c: Choice, b: Build): ChoiceText {
   switch (c.kind) {
-    case 'skill': {
+    case 'learn': {
       const s = SKILLS[c.id];
-      if (c.form) {
-        const { name, text } = FORMS[c.id][c.form - 1];
-        const other = b.skills[c.slot]?.form ? 'Instead of' : 'Evolves';
-        const from = b.skills[c.slot]?.form ? skillName(b.skills[c.slot]!) : s.name;
-        return { title: name, tag: `${other} ${from}`, text, rarity: null, evolves: true };
-      }
-      if (c.replaces)
-        return {
-          title: s.name,
-          tag: `Replaces ${skillName(b.skills[c.slot] ?? { id: c.replaces, level: 1 })}`,
-          text: `${s.text} Keeps level ${c.level}${b.skills[c.slot]?.form ? ', but loses its evolution' : ''}.`,
-          rarity: null,
-        };
-      return c.level === 1
-        ? { title: s.name, tag: 'New skill', text: s.text, rarity: null }
-        : {
-            title: s.name,
-            tag: `Skill level ${c.level}`,
-            text: s.upgrades[c.level - 2],
-            rarity: null,
-          };
-    }
-    case 'passive': {
-      const s = PASSIVES[c.id];
+      const old = c.slot >= 0 ? b.skills[c.slot] : null;
+      const mates = matesIn(b, c.id, heirRank(old));
       return {
-        title: s.name[b.faction],
-        tag: `Rank ${c.rank} of ${s.max}`,
-        text:
-          c.id === 'brand' && marksAnyway(b.weapon.cls)
-            ? 'Your arrows mark foes already. Each rank makes verdicts harsher'
-            : passiveText(c.id, b.faction),
+        title: s.name,
+        tag: old ? `Replaces ${skillName(old)}` : c.slot < 0 ? 'Replaces a spell' : 'New spell',
+        text: s.text,
         rarity: null,
-        bond: oathText(c.id, c.rank, b),
+        mates,
+        bond: mateText(mates),
+      };
+    }
+    case 'rank': {
+      const s = SKILLS[c.id];
+      const mates = matesIn(b, c.id, c.rank);
+      return {
+        title: s.name,
+        tag: `Rank ${c.rank} of ${topRank(c.id)}`,
+        text: `${s.ranks[c.rank - 2]}.`,
+        rarity: null,
+        ...(mates.length && { mates, bond: mateText(mates) }),
+      };
+    }
+    case 'union': {
+      const { makes, slots } = c.union;
+      const s = SKILLS[makes];
+      const parts = slots.map((i) => b.skills[i]).filter((o) => o !== null);
+      return {
+        title: s.name,
+        tag: parts.length === 2 ? parts.map(skillName).join(' + ') : 'Fused spell',
+        text: s.text,
+        rarity: null,
+        evolves: true,
       };
     }
     case 'relic':
     case 'weapon':
       return { ...describeItem(c), bond: forgeText(c, b) };
+    case 'coins':
+      return {
+        title: 'Offering',
+        tag: `${c.n} coins`,
+        text: 'There is little left to learn. Buy yourself something.',
+        rarity: null,
+      };
     case 'heal':
       return { title: 'Restoration', tag: 'Heal', text: 'Restore all health.', rarity: null };
-    case 'mastery': {
-      const m = MASTERIES[c.id];
-      return { title: m.name, tag: `Rank ${c.rank}`, text: m.text, rarity: null };
-    }
   }
 }
+
+/** All that can come of a side's spells, for the pages that show them. */
+export const allUnions = (f: Faction): readonly FusionId[] => FUSED[f];
