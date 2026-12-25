@@ -1,4 +1,4 @@
-import { arenaStats, type Build, type Stats } from './build';
+import { arenaStats, type Build, type Stats, worthOfSpell } from './build';
 import { ENEMY_TEAM } from './enemies';
 import type { Fighter } from './entities';
 import type { World } from './world';
@@ -77,7 +77,7 @@ export function dropStar(w: World): void {
 }
 
 const skillRanks = (b: Build): number =>
-  b.skills.reduce((n, s) => n + (s ? s.level + (s.form ? 2 : 0) : 0), 0);
+  b.skills.reduce((n, s) => n + (s ? worthOfSpell(s) : 0), 0);
 
 /** Picks the decree that suits a character best against another. Ties go either way. */
 export function wisest(options: readonly Decree[], mine: Build, theirs: Build, rng: Rng): Decree {

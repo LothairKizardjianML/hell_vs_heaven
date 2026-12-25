@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { flatWorld } from './helpers';
 import type { Faction } from '../src/content/factions';
 import { B } from '../src/core/buttons';
-import { describeChoice, newBuild } from '../src/sim/build';
+import { newBuild } from '../src/sim/build';
 import { CINDERS, MARK_FLIGHT, applyHit } from '../src/sim/combat';
 import { newEnemy } from '../src/sim/enemies';
 import type { Fighter, Hit } from '../src/sim/entities';
 import { newFighter } from '../src/sim/fighter';
-import { SKILL_CASTS } from '../src/sim/skills';
+import { SKILL_CASTS } from '../src/sim/spells';
 import type { World } from '../src/sim/world';
 
 function pair(side: Faction): { w: World; a: Fighter; d: Fighter } {
@@ -94,12 +94,12 @@ describe("Heaven's marks", () => {
   });
 });
 
-describe('skills', () => {
+describe('spells', () => {
   it('Molten Skull falls in an arc and leaves the ground ablaze', () => {
     const { w, a, d } = pair('hell');
     d.x = 600;
-    SKILL_CASTS.firebolt.fire(w, a, 1, 0);
-    const top = w.shots[0];
+    SKILL_CASTS.firebolt.fire!(w, a, 1);
+    const [top] = w.shots;
     let peak = top.y;
     for (let i = 0; i < 80 && w.shots.length; i++) {
       w.step([0, 0]);
@@ -112,7 +112,7 @@ describe('skills', () => {
   it('Lances of Dawn wait, then find a foe behind their caster', () => {
     const { w, a, d } = pair('heaven');
     d.x = a.x - 110;
-    SKILL_CASTS.lance.fire(w, a, 1, 0);
+    SKILL_CASTS.lance.fire!(w, a, 1);
     for (let i = 0; i < 10; i++) w.step([0, 0]);
     expect(d.percent).toBe(0);
     for (let i = 0; i < 50; i++) w.step([0, 0]);
@@ -121,19 +121,19 @@ describe('skills', () => {
 
   it("Judgment's beam walks after its foe and ends in a burst", () => {
     const { w, a, d } = pair('heaven');
-    SKILL_CASTS.judgment.fire(w, a, 1, 0);
+    SKILL_CASTS.judgment.fire!(w, a, 1);
     const ray = w.zones[0];
     const from = ray.x;
     d.x += 90;
     for (let i = 0; i < 60; i++) w.step([0, 0]);
     expect(ray.x).toBeGreaterThan(from + 20);
-    for (let i = 0; i < 36; i++) w.step([0, 0]);
+    for (let i = 0; i < 46; i++) w.step([0, 0]);
     expect(w.zones.some((z) => z.kind === 'column')).toBe(true);
   });
 
   it('Blood Pact is paid for in blood', () => {
     const { w, a } = pair('hell');
-    SKILL_CASTS.bloodpact.fire(w, a, 1, 0);
+    SKILL_CASTS.bloodpact.fire!(w, a, 1);
     expect(a.percent).toBeGreaterThan(0);
   });
 });
@@ -142,7 +142,7 @@ describe('Molten Skull', () => {
   it('has no blind spot between close range and where it lands', () => {
     for (let dist = 4; dist <= 130; dist += 9) {
       const { w, a, d } = pair('hell');
-      a.build.skills[0] = { id: 'firebolt', level: 1 };
+      a.build.skills[0] = { id: 'firebolt', rank: 1 };
       d.x = a.x + dist;
       a.facing = 1;
       const before = d.percent;
@@ -193,31 +193,19 @@ describe('marks in a hunt', () => {
   });
 });
 
-describe('Holy Mark', () => {
-  /** Damage of the verdict that a fighter with this weapon and this many ranks brings down. */
-  const verdict = (cls: 'blade' | 'bow', brand: number): number => {
+describe('a Burning weapon', () => {
+  /** Damage of the verdict that a fighter with this weapon brings down. */
+  const verdict = (cls: 'blade' | 'bow', burning: boolean): number => {
     const { w, a, d } = pair('heaven');
     a.build.weapon.cls = cls;
-    a.stats = { ...a.stats, burn: brand };
+    a.stats = { ...a.stats, burn: burning ? 1 : 0 };
     land(w, a, d, { dooms: true });
     return w.zones[0].hit.dmg;
   };
 
-  it('lets a sword mark with its first rank, and makes verdicts harsher from the second', () => {
-    expect(verdict('blade', 1)).toBe(verdict('blade', 0));
-    expect(verdict('blade', 2)).toBeGreaterThan(verdict('blade', 1));
-  });
-
-  it('is worth something to the bow from the first rank, whose arrows mark anyway', () => {
-    expect(verdict('bow', 1)).toBeGreaterThan(verdict('bow', 0));
-    expect(verdict('bow', 0)).toBe(verdict('blade', 0));
-  });
-
-  it('says so on its card', () => {
-    const b = newBuild('heaven');
-    const text = (): string => describeChoice({ kind: 'passive', id: 'brand', rank: 1 }, b).text;
-    expect(text()).toContain('Weapon hits mark');
-    b.weapon.cls = 'bow';
-    expect(text()).toContain('already');
+  it('is worth something to the bow as well, whose arrows mark anyway', () => {
+    expect(verdict('blade', true)).toBe(verdict('blade', false));
+    expect(verdict('bow', true)).toBeGreaterThan(verdict('bow', false));
+    expect(verdict('bow', false)).toBe(verdict('blade', false));
   });
 });

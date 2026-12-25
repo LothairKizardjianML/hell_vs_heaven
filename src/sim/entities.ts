@@ -2,9 +2,9 @@ import type { Body } from './body';
 import type { Build, Stats } from './build';
 import type { Faction } from '../content/factions';
 import type { Trait } from '../content/traits';
-import type { Form } from '../content/forms';
 import type { SkillId } from '../content/skills';
 import type { MoveId, WeaponClass } from '../content/weapons';
+import type { Item } from './items';
 
 export type Element = 'none' | 'fire' | 'holy';
 
@@ -25,6 +25,14 @@ export interface Marks {
   t: number;
 }
 
+/** What keeps a foe in place. Jaws hold it down, light holds it up, and a gibbet hangs it. */
+export interface Bind {
+  kind: 'jaws' | 'light' | 'gibbet' | 'stun';
+  t: number;
+  /** Blows it withstands before the foe comes loose. */
+  blows: number;
+}
+
 interface Combatant extends Body {
   id: number;
   team: number;
@@ -37,6 +45,11 @@ interface Combatant extends Body {
   flash: number;
   burn: Burn | null;
   marks: Marks | null;
+  bind: Bind | null;
+  /** Frames left of wading through something thick. */
+  slow: number;
+  /** Frames before it can be bound again. */
+  loose: number;
 }
 
 export type FighterState =
@@ -73,6 +86,7 @@ export interface Fighter extends Combatant {
     dash: number;
     skill1: number;
     skill2: number;
+    skill3: number;
   };
 
   coyote: number;
@@ -99,15 +113,26 @@ export interface Fighter extends Combatant {
   struck: Set<number>;
 
   skill: SkillId | null;
-  skillLevel: number;
-  /** How the skill being cast has evolved, or 0. */
-  skillForm: Form | 0;
-  /** Frames left in which Ascension can be followed by a dive, and the level of a dive under way. */
-  perch: number;
+  skillRank: number;
+  /** The slot being cast from. */
+  casting: number;
+  /** Frames for which a held spell has been going on, and where it is aimed, in degrees. */
+  channel: number;
+  bearing: number;
+  /** Where the spell being cast began, or where it is falling. */
+  from: { x: number; y: number };
+  /** Rank of the dive under way, or 0, and the spell it came from. */
   dive: number;
+  diveOf: SkillId;
   /** Frames left before each slot is ready, and the full length for the HUD. */
-  cd: [number, number];
-  cdMax: [number, number];
+  cd: number[];
+  cdMax: number[];
+  /** Frames left in which each slot answers to a second press. */
+  again: number[];
+  /** Where a hook that caught a wall is dragging its owner. */
+  tow: { x: number; y: number; t: number } | null;
+  /** Foes dragged along by a charge. */
+  hauled: Entity[];
 
   stun: number;
   stunHits: number;
@@ -121,19 +146,27 @@ export interface Fighter extends Combatant {
   wardT: number;
   /** Strength left in the block bubble. */
   shield: number;
+  /** Frames left behind the mirror of Aegis, its rank, and the light it has caught. */
   aegis: number;
-  aegisLevel: number;
-  aegisForm: Form | 0;
+  aegisRank: number;
+  caught: number;
   /** Rank of the streak in a hunt, which quickens the feet. */
   streak: number;
-  rage: number;
-  rageLevel: number;
-  rageForm: Form | 0;
+  /** Frames left of Blood Pact, and its rank. */
+  pact: number;
+  pactRank: number;
+  /** Frames left of Blood Debt, its rank, what is owed, and whether it was forgiven. */
+  debt: number;
+  debtRank: number;
+  owed: number;
+  paid: boolean;
   /** Frames left to answer a hit with Martyr's Horn. */
   grudge: number;
-  /** Frames left of faster skills from a claimed soul. */
-  /** Frames left in which the Oath of the Phantom strengthens the next hit. */
-  veil: number;
+  /** Frames left in which the Smoke Vial strengthens the next hit. */
+  smoke: number;
+  /** Whether the current blow was struck at a run. */
+  running: boolean;
+  /** Frames left of faster spells from a claimed soul. */
   surge: number;
   /** Ripper Claws: hits landed in a row, and the frames left to add another. */
   frenzy: number;
@@ -212,6 +245,8 @@ export interface Enemy extends Combatant {
   phase: number;
   /** Who threw it, for as long as it tumbles and can knock others over. */
   hurler: Fighter | null;
+  /** What it carries, and drops when it falls. */
+  carries: Item[];
   /** Brought back from the dead. Nothing is gained by killing it again. */
   raised: boolean;
   dead: boolean;
@@ -234,6 +269,11 @@ export interface Hit {
   /** Damage only: no launch, no stun. */
   soft?: boolean;
   burns?: boolean;
+  /** What it does to whoever it hits, besides the blow: hold them in place, or slow them down. */
+  binds?: { kind: Bind['kind']; t: number; blows?: number };
+  slows?: number;
+  /** Health it brings back to whoever dealt it. */
+  drinks?: number;
   /** Fills a foe's burn, or completes its marks, at once. */
   dooms?: boolean;
   /** Dealt by the weapon itself although it flew, like an arrow. */
@@ -254,7 +294,13 @@ export type ShotKind =
   | 'ember'
   | 'arrow'
   | 'orb'
-  | 'reaper';
+  | 'reaper'
+  | 'sickle'
+  | 'shard'
+  | 'bone'
+  | 'pitch'
+  | 'pot'
+  | 'trap';
 
 export interface Shot {
   id: number;
@@ -280,6 +326,10 @@ export interface Shot {
   again: number;
   /** Frames it still hovers beside its owner before it flies at the nearest foe. */
   wait: number;
+  /** Once those are over, whether it goes on hovering until there is a foe to fly at. */
+  patient: boolean;
+  /** Has been through a pane of glass. */
+  split: boolean;
   /** Runs where it ends. */
   end: ((s: Shot) => void) | null;
   struck: Set<number>;
@@ -298,7 +348,8 @@ export type ZoneKind =
   | 'bolt'
   | 'ray'
   | 'verdict'
-  | 'incense';
+  | 'incense'
+  | 'rib';
 
 export interface Zone {
   id: number;
@@ -319,12 +370,78 @@ export interface Zone {
   follow: number;
   /** Goes wherever its owner goes. */
   escort: boolean;
+  /** Holds up the shots of foes. */
+  still: boolean;
   /** Runs when it ends. */
   end: ((z: Zone) => void) | null;
   team: number;
   hit: Hit;
   owner: Fighter | null;
   struck: Map<number, number>;
+}
+
+/** Things that spells set down, let loose or hang in the air. Their rules are in `things.ts`. */
+export type ThingKind =
+  | 'hound'
+  | 'jaws'
+  | 'pitch'
+  | 'bones'
+  | 'keg'
+  | 'howler'
+  | 'kennel'
+  | 'road'
+  | 'vent'
+  | 'fleshwall'
+  | 'boulder'
+  | 'pane'
+  | 'bell'
+  | 'star'
+  | 'likeness'
+  | 'cherub'
+  | 'choir'
+  | 'rose'
+  | 'vesper'
+  | 'note'
+  | 'zodiac'
+  | 'orrery'
+  | 'moon'
+  | 'second';
+
+export interface Thing extends Body {
+  id: number;
+  kind: ThingKind;
+  owner: Fighter;
+  team: number;
+  facing: number;
+  rank: number;
+  /** Frames since it came, and how many it has. */
+  t: number;
+  life: number;
+  /** What it can take before it breaks. 0 for things that nothing can touch. */
+  hp: number;
+  maxHp: number;
+  flash: number;
+  /** What it is doing, and since when. */
+  state: string;
+  st: number;
+  /** Frames before it can act again, and how often it has. */
+  cd: number;
+  n: number;
+  /** An angle or a distance, by kind. */
+  a: number;
+  struck: Set<number>;
+  dead: boolean;
+}
+
+/** Something to wear that a foe has dropped. It lies there until someone walks over it. */
+export interface Gear {
+  id: number;
+  item: Item;
+  body: Body;
+  age: number;
+  /** Set once its owner has found that there is no room for it. */
+  full: boolean;
+  dead: boolean;
 }
 
 export type PickupKind = 'xp' | 'coin' | 'heart';
@@ -366,6 +483,7 @@ export type GameEventType =
   | 'respawn'
   | 'pickup'
   | 'levelup'
+  /** A great moment: a fusion, a trophy. */
   | 'oath'
   | 'streak'
   | 'clear'
@@ -396,7 +514,19 @@ export type GameEventType =
   | 'bellready'
   | 'reclaim'
   | 'buy'
-  | 'deny';
+  | 'deny'
+  /** Spells: something set down, broken or gone, a second press, and a trap that closes. */
+  | 'place'
+  | 'break'
+  | 'fade'
+  | 'again'
+  | 'snap'
+  | 'ring'
+  | 'vanish'
+  /** Something to wear falls, lands, and is picked up. */
+  | 'gear'
+  | 'gearland'
+  | 'gearpick';
 
 /** Something the renderer and the sound engine may react to. */
 export interface GameEvent {

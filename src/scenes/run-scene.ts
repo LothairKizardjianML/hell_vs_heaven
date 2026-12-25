@@ -1,10 +1,11 @@
 import { text } from '../art/font';
+import { huntPlace } from '../art/place';
 import { ANIM_FRAMES, type AnimId } from '../art/poses';
 import { heroFor, prepare, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { prepareFoes } from '../render/anim';
 import { drawBag } from '../render/bag';
-import { drawRunHud } from '../render/hud';
+import { drawRunHud, stallsOf } from '../render/hud';
 import { clock, drawChoices, drawPips, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { rumbleFor } from '../input/rumble';
@@ -19,11 +20,11 @@ import { TitleScene } from './title';
 import { VersusScene } from './versus';
 
 const TITLES: Record<ChoicePool, string> = {
-  skill: 'Choose a skill',
+  spell: 'Learn a spell',
+  altar: 'The altar',
   level: 'Level up!',
   relic: 'Choose a relic',
   weapon: 'Choose your reward',
-  passive: 'Choose a blessing',
 };
 
 const TIME_UP = 150;
@@ -81,16 +82,19 @@ export class RunScene implements Scene {
       this.config.seed + s.room * 101,
       alt,
       this.sessions.length > 1 ? 0.75 : 1,
+      huntPlace(s.faction, s.type, s.room),
     );
     v.snap(this.views[i]);
+    v.ears.enter(s.type);
     return v;
   }
 
   private setTrack(): void {
-    const boss = this.sessions.some((s) => s.type === 'boss' && !s.cleared);
+    const room = this.sessions.find((s) => s.type === 'boss' && !s.cleared);
+    const boss = room?.world.enemies.find((e) => e.kind === 'boss');
     // With one player on each side the two themes take turns.
     const turn = Math.floor((this.total - this.left) / (60 * 45)) % this.sessions.length;
-    this.game.track(boss ? 'boss' : this.sessions[turn].faction);
+    this.game.track(boss ? `boss.${boss.faction}` : this.sessions[turn].faction);
   }
 
   update(): void {
@@ -124,7 +128,7 @@ export class RunScene implements Scene {
     }
     if (this.left <= 0) {
       this.over = 1;
-      play('gong');
+      play('timeup');
       for (const s of this.sessions) s.finish();
     }
   }
@@ -153,6 +157,7 @@ export class RunScene implements Scene {
         chest: s.chest,
         portals: s.portals,
         shop: s.shop,
+        stalls: stallsOf(s),
         grave: s.grave,
         prompt: s.prompt,
         key: input.label(player, 'Up'),
@@ -160,8 +165,10 @@ export class RunScene implements Scene {
       const age = this.total - this.left;
       drawRunHud(g, s, v, input, player, this.worlds[i], time, this.config.series.decree, age);
       if (s.pick) {
-        const keys = `${input.moveLabel(player)} to move, ${input.label(player, 'Attack')} to take`;
-        drawChoices(g, v, TITLES[s.pick.pool], s.pick.cards, s.pick.sel, s.pick.t, s.build, keys);
+        const { pool, cards, sel, t, swap } = s.pick;
+        const take = `${input.moveLabel(player)} to move, ${input.label(player, 'Attack')} to take`;
+        const keys = swap === null ? take : `${take}, ${input.label(player, 'Dash')} to go back`;
+        drawChoices(g, v, TITLES[pool], cards, sel, t, s.build, keys, swap);
       } else if (s.bag) drawBag(g, v, s.bag, s.build, input, player, time);
     });
     if (this.sessions.length > 1) {

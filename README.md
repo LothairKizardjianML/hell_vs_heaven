@@ -37,7 +37,9 @@ Then open the address it prints (http://localhost:5173).
    Heavy hits throw monsters: a thrown one knocks over
    whoever it meets and breaks against walls. Each side has a foe of its own: the **Grave Maw** digs its way under
    your feet, and the **Veiled Mourner** brings back the fallen unless a blow breaks its prayer. Every
-   fifth room is a boss. There are four, two from each side, and you meet them all before one comes back. Two blessings that belong together swear an **oath**, a power of
+   fifth room is a boss. There are four, two from each side, and you meet them all before one comes back. Blessings
+   are more than numbers: swift legs make blows struck at a run hit harder, and extra wings beat down on
+   whoever is below. Two blessings that belong together swear an **oath**, a power of
    its own. Cards say which oath they lead to. Falling costs time, and half your coins stay where
    you fell until you go back for them.
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
@@ -144,8 +146,34 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 | `src/render/`  | Camera, particles, HUD                                |
 | `src/scenes/`  | Title, side select, both phases, results, menus       |
 
-Two addresses help while developing: `/?time=30` shortens phase 1 to 30 seconds, and `/?gallery`
-shows every character, weapon and monster.
+Three addresses help while developing: `/?time=30` shortens phase 1 to 30 seconds, `/?gallery` shows
+every character, weapon and monster, and `/?listen` plays every sound, place and piece of music alone.
+The last one is also under Settings, as the listening room.
+
+### Sound
+
+Nothing is recorded. `src/audio/synth` holds the physics: struck bodies that ring, breath through a
+throat, plucked strings, halls. `src/audio/sounds` holds the recipes, and `src/audio/music` the
+instruments and the scores. Workers turn all of it into short pieces while the title is on screen
+(`forge.ts`, `bank.ts`), so that playing one costs a frame next to nothing.
+
+The simulation knows nothing of this. `ears.ts` watches one world and `cues.ts` decides what is heard.
+A new spell, weapon, foe or thing is never silent: without a line of its own it sounds like its
+element or its side. To give it a voice, add one line to a table:
+
+| New                        | Table                       | File                    |
+| -------------------------- | --------------------------- | ----------------------- |
+| Spell, or a fusion of two  | `SPELLS`                    | `src/audio/spells.ts`   |
+| Something a spell leaves   | `THINGS`                    | `src/audio/spells.ts`   |
+| Weapon                     | `ARMS`                      | `src/audio/cues.ts`     |
+| Foe, by what it is made of | `MATTER`                    | `src/audio/cues.ts`     |
+| Shot, zone, explosion      | `FLIGHTS`, `HUMS`, `BURSTS` | `src/audio/cues.ts`     |
+| Any other event            | `EVENTS`                    | `src/audio/cues.ts`     |
+| Room or stage              | `PLACES_BY_NAME`            | `src/audio/ambience.ts` |
+
+`npx vite-node tools/sounds.ts blow.` measures all sounds whose names start with `blow.`: loudness,
+peak, brightness, length, and how much their takes differ. `npx vite-node tools/music.ts hell 0.8 40`
+does the same for 40 seconds of a piece. Both write WAV files if a folder is named at the end.
 
 Checks: `npm test`, `npm run lint`, `npm run typecheck`.
 

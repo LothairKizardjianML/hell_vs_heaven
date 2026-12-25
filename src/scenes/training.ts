@@ -1,3 +1,4 @@
+import { placeOf } from '../art/place';
 import { paragraph, text } from '../art/font';
 import { heroFor, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
@@ -29,7 +30,14 @@ export class TrainingScene implements Scene {
     const seed = Math.floor(game.time * 60) + 1;
     this.training = new Training(faction, seed);
     const { match } = this.training;
-    this.view = new WorldView(match.world, match.stage.theme, seed, [false, false]);
+    this.view = new WorldView(
+      match.world,
+      match.stage.theme,
+      seed,
+      [false, false],
+      1,
+      placeOf(match.stage),
+    );
     this.view.snap(VIEW);
     this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
     for (const f of match.world.fighters) preloadHero(heroFor(f.faction, false, f.build.weapon));

@@ -1,11 +1,17 @@
 import { makeBody, moveBody, touchesHazard } from './body';
 import {
   applyChoice,
+  computeStats,
   describeChoice,
   fuses,
+  melds,
+  needsSlot,
+  placeFor,
   newBuild,
   rollChoices,
-  swears,
+  rollRelics,
+  unionsOf,
+  weakestSlot,
   xpNeeded,
   type Build,
   type Choice,
@@ -13,35 +19,49 @@ import {
 } from './build';
 import { openBag, stepBag, type BagView } from './bag';
 import { ENEMY_TEAM, depthDamage, enrage, newEnemy } from './enemies';
-import type { Enemy, EnemyKind, Fighter } from './entities';
+import type { Enemy, EnemyKind, Fighter, Gear } from './entities';
 import { newFighter, refreshStats, setState } from './fighter';
-import { describeItem, rarityOf, sell, tidy } from './items';
+import { gearInReach } from './gear';
+import { describeItem, gainItem, hasRoom, rarityOf, sell, tidy, worthOf, type Item } from './items';
 import { STREAK, STREAK_NAMES, Streak } from './streak';
 import { T, TILE, TileMap } from './tilemap';
 import { imbue, pickTraits } from './traits';
 import { World } from './world';
 import { ENEMIES, bossName } from '../content/enemies';
 import { otherFaction, type Faction } from '../content/factions';
-import { FORMS } from '../content/forms';
-import { AFFIXES, affixText } from '../content/weapons';
+import { SKILLS, isFused, topRank, type SkillId } from '../content/skills';
+import { AFFIXES, affixText, rollWeapon } from '../content/weapons';
 import { FORGED_ARMS } from '../content/forge';
 import { TRAITS, type Trait } from '../content/traits';
-import { RELICS, oathOf } from '../content/upgrades';
+import { RELICS } from '../content/upgrades';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../content/rooms';
 import { B } from '../core/buttons';
 import { clamp } from '../core/math';
 import { Rng } from '../core/rng';
 
-export type RoomType = 'skill' | 'passive' | 'weapon' | 'elite' | 'rest' | 'shop' | 'boss';
+/**
+ * What a door leads to. `spell` and `altar` end with a chest of cards. Behind `arms` and `relic`
+ * waits an elite who carries one, and behind `horde` a crowd with full pockets.
+ */
+export type RoomType = 'spell' | 'altar' | 'arms' | 'relic' | 'horde' | 'rest' | 'shop' | 'boss';
 
 export const ROOM_LABELS: Record<RoomType, string> = {
-  skill: 'Skill',
-  passive: 'Blessing',
-  weapon: 'Weapon',
-  elite: 'Elite: relic',
+  spell: 'New spell',
+  altar: 'Altar',
+  arms: 'Armed elite',
+  relic: 'Relic bearer',
+  horde: 'Horde',
   rest: 'Rest',
   shop: 'Shop',
   boss: 'Boss',
+};
+
+/** Said on the way in, the first time a door of that kind is taken. */
+export const ROOM_HINTS: Partial<Record<RoomType, string>> = {
+  altar: 'Its chest deepens or fuses the spells you know',
+  arms: 'The elite drops the weapon it carries',
+  relic: 'The elite drops the relic it wears',
+  horde: 'Many foes, much gold, and one of them carries something',
 };
 
 /** Surprises that a normal room can hold. */
@@ -65,6 +85,11 @@ const THIEF_LOOT = 8;
 const INVADER_FROM = 4;
 const INVADER_DELAY = 200;
 const INVADER_LOOT = 6;
+
+/** Chances that somebody in a room carries something to wear, and what a Miser's Purse adds. */
+const CARRIES = { common: 0.2, champion: 0.55, purse: 0.18 } as const;
+/** How many more foes come in a horde, and what each is worth in coins. */
+const HORDE = { more: 1.7, loot: 1.6, health: 0.7 } as const;
 
 export interface Portal {
   x: number;
@@ -95,15 +120,15 @@ export interface Refill {
 }
 
 /** What each shelf of a shop holds, from left to right. */
-const SHELVES: readonly (ChoicePool | 'heal')[] = ['heal', 'passive', 'skill', 'weapon', 'relic'];
+const SHELVES: readonly (ChoicePool | 'heal')[] = ['heal', 'spell', 'altar', 'weapon', 'relic'];
 
 /** Prices in a shop. Things with a rarity cost more the better they are. */
 const PRICE = {
   heal: 25,
-  passive: 60,
-  mastery: 60,
-  skill: 85,
-  form: 130,
+  learn: 60,
+  rank: 75,
+  union: 90,
+  coins: 30,
   weapon: [55, 80, 115, 155],
   relic: [70, 95, 125, 165],
   refill: 25,
@@ -112,7 +137,6 @@ const PRICE = {
 
 export function priceOf(c: Choice): number {
   if (c.kind === 'weapon' || c.kind === 'relic') return PRICE[c.kind][rarityOf(c)];
-  if (c.kind === 'skill' && c.form) return PRICE.form;
   return PRICE[c.kind];
 }
 
@@ -120,6 +144,8 @@ export interface Pick {
   pool: ChoicePool;
   cards: Choice[];
   sel: number;
+  /** The slot pointed at while a new spell is told whose place to take, or null before that. */
+  swap: number | null;
   /** Frames since it opened. Input is ignored at first, to stop accidents. */
   t: number;
 }
@@ -142,9 +168,16 @@ const PICK_LOCK = 24;
 
 /** Lets the computer take one of these cards, and put its things in order afterwards. */
 export function takeCard(b: Build, cards: readonly Choice[], rng: Rng): Choice {
-  // It would not throw an evolved skill away for a fresh one.
-  const good = cards.filter((c) => c.kind !== 'skill' || !c.replaces || !b.skills[c.slot]?.form);
-  const card = good.find((c) => swears(c, b) || fuses(c, b)) ?? rng.pick(good);
+  // It would not throw a fused spell away for a fresh one.
+  const lost = (c: Choice): boolean =>
+    c.kind === 'learn' &&
+    needsSlot(b, c) &&
+    !melds(b, c.id, placeFor(b, c.id)) &&
+    (isFused(b.skills[weakestSlot(b)]!.id) || rng.chance(0.6));
+  const good = cards.filter((c) => !lost(c));
+  const pool = good.length ? good : cards;
+  const card =
+    pool.find((c) => c.kind === 'union') ?? pool.find((c) => fuses(c, b)) ?? rng.pick(pool);
   applyChoice(b, card);
   tidy(b);
   return card;
@@ -205,7 +238,7 @@ export const bossAfter = (side: Faction, met: number): [Faction, 0 | 1] => [
   met % 2 ? 1 : 0,
 ];
 /** Extra health of bosses in later hunts, so that their trophies have to be earned. */
-const SEASONED = 1.75;
+const SEASONED = 1.5;
 /** The room of a later hunt that holds two bosses at once, and the share of health each has. */
 const PAIR = { room: 15, health: 0.8 } as const;
 
@@ -242,7 +275,7 @@ export class RunSession {
   fighter!: Fighter;
   readonly build: Build;
   room = 0;
-  type: RoomType = 'skill';
+  type: RoomType = 'spell';
   cleared = false;
   twist: Twist | null = null;
   /** How the twist of this room turned out, once it has. */
@@ -270,12 +303,14 @@ export class RunSession {
   dealt = 0;
   readonly streak: Streak;
   private taught = false;
+  /** Doors whose hint has been given. */
+  private readonly told = new Set<RoomType>();
   /** Health and blows landed a frame ago, to notice a wound or a hit. */
   private last = { hp: 0, hits: 0 };
   /** Traits of the bosses met in this phase, so that none comes twice. */
   private readonly ordeals: Trait[] = [];
   private queue: ChoicePool[] = [];
-  private nextRoom: RoomType = 'skill';
+  private nextRoom: RoomType = 'spell';
   private prevInput = 0;
   private readonly rooms: Rng;
   private readonly loot: Rng;
@@ -301,8 +336,8 @@ export class RunSession {
     // same rooms whatever cards they pick.
     this.rooms = new Rng(seed);
     this.loot = new Rng(seed ^ 0x5bd1e995 ^ (slot * 7919));
-    this.enter('skill');
-    if (!carry) this.queue.push('skill');
+    this.enter('spell');
+    if (!carry) this.queue.push('spell');
   }
 
   /** Rooms gone through in this phase, counting the current one. */
@@ -314,6 +349,9 @@ export class RunSession {
   get prompt(): { x: number; y: number; text: string } | null {
     const f = this.fighter;
     if (f.state === 'dead' || !f.grounded) return null;
+    const gear = this.reach;
+    if (gear)
+      return { x: gear.body.x, y: gear.body.y - 40, text: gear.full ? 'Bag is full' : 'Take' };
     for (const p of this.portals)
       if (Math.abs(p.x - f.x) < 16) return { x: p.x, y: p.y - 58, text: 'Enter' };
     for (const s of this.shop)
@@ -321,6 +359,11 @@ export class RunSession {
     if (this.refill && Math.abs(this.refill.x - f.x) < 16)
       return { x: this.refill.x, y: this.refill.y - 58, text: 'New goods' };
     return null;
+  }
+
+  /** Something on the ground that the player stands over. */
+  get reach(): Gear | null {
+    return gearInReach(this.world);
   }
 
   private enter(type: RoomType, forced?: Twist): void {
@@ -340,6 +383,7 @@ export class RunSession {
     const rng = this.rooms.fork();
     const depth = this.room;
     const quiet = type === 'rest' || type === 'shop';
+    const led = type === 'arms' || type === 'relic';
     const layout =
       type === 'boss'
         ? buildBossRoom()
@@ -356,9 +400,8 @@ export class RunSession {
       f.tally = old.tally;
       f.hitCount = old.hitCount;
       f.input = old.input;
-      f.rage = old.rage;
-      f.rageLevel = old.rageLevel;
-      f.rageForm = old.rageForm;
+      f.pact = old.pact;
+      f.pactRank = old.pactRank;
     }
     world.fighters.push(f);
     this.world = world;
@@ -371,14 +414,16 @@ export class RunSession {
     this.layoutExit = layout;
     if (type === 'boss') this.guard(layout, rng, depth);
     else if (!quiet) {
-      // The first room of a phase and elite rooms are left as they are.
-      const plain = type !== 'elite' && this.visited > 1;
+      // The first room of a phase and those of a bearer or a horde are left as they are.
+      const plain = !led && type !== 'horde' && this.visited > 1;
       if (forced) this.twist = forced;
       else if (plain && rng.chance(TWIST_CHANCE))
         this.twist = rng.pick(
           (Object.keys(TWISTS) as Twist[]).filter((t) => t !== 'invader' || depth >= INVADER_FROM),
         );
-      this.populate(layout, rng, depth, type === 'elite');
+      this.populate(layout, rng, depth, led);
+      this.equipFoes(type);
+      this.hint(type);
     } else {
       if (type === 'rest') {
         this.fighter.hp = this.fighter.stats.maxHp;
@@ -391,6 +436,53 @@ export class RunSession {
 
   private layoutExit!: RoomLayout;
 
+  private hint(type: RoomType): void {
+    const text = ROOM_HINTS[type];
+    if (!text || this.later || this.told.has(type)) return;
+    this.told.add(type);
+    this.news = { title: ROOM_LABELS[type], text, t: 0 };
+  }
+
+  /** Something to wear, no less rare than `least`. */
+  private find(kind: Item['kind'], least = 0): Item | null {
+    const { build, loot, room } = this;
+    if (kind === 'weapon')
+      return { kind, weapon: rollWeapon(loot, room, this.faction, undefined, least) };
+    const around = this.world.enemies.flatMap((e) => e.carries);
+    const avoid = around.flatMap((i) => (i.kind === 'relic' ? [i.id] : []));
+    const [id] = rollRelics(build, loot, room, 1, least, avoid);
+    // Whoever has them all gets another weapon instead.
+    return id ? { kind, id } : this.find('weapon', least);
+  }
+
+  private give(e: Enemy | undefined, kind: Item['kind'], least = 0): void {
+    const item = e && this.find(kind, least);
+    if (item) e.carries.push(item);
+  }
+
+  /** Decides who in the room carries something. It drops when they fall. */
+  private equipFoes(type: RoomType): void {
+    const { world, loot, build } = this;
+    const any = (): Item['kind'] => (loot.chance(0.5) ? 'weapon' : 'relic');
+    const purse = this.fighter.stats.relics.includes('purse') ? CARRIES.purse : 0;
+    const elites = world.enemies.filter((e) => e.elite);
+    if (type === 'arms' || type === 'relic') {
+      // An early one is never a let-down, and later on they carry better things.
+      const least = this.room >= 8 ? 2 : 1;
+      this.give(elites[0], type === 'arms' ? 'weapon' : 'relic', least);
+      if (loot.chance(purse)) this.give(elites[1], any());
+      return;
+    }
+    for (const e of elites) if (loot.chance(CARRIES.champion + purse)) this.give(e, any());
+    for (const e of world.enemies) if (e.thief > 0) this.give(e, 'relic', 1);
+    const common = world.enemies.filter((e) => !e.elite && e.thief === 0 && !e.small);
+    if (common.length && (type === 'horde' || loot.chance(CARRIES.common + purse)))
+      this.give(loot.pick(common), any());
+    // The very first hunt shows early on that foes drop things.
+    if (!this.later && this.visited === 2 && !build.relics.length && !build.bag.length)
+      if (!world.enemies.some((e) => e.carries.length)) this.give(loot.pick(common), 'relic');
+  }
+
   /** Places the boss of a room. In later hunts it has a trait, and the third one is a pair. */
   private guard(layout: RoomLayout, rng: Rng, depth: number): void {
     const { world, build, faction } = this;
@@ -401,11 +493,18 @@ export class RunSession {
       world.enemies.push(e);
       return e;
     };
+    const spoils = (e: Enemy): void => {
+      this.give(e, 'relic', 2);
+      this.give(e, 'weapon', this.later ? 2 : 1);
+    };
     const short = (e: Enemy): string[] => bossName(e.faction, e.variant).split(', ');
     if (this.later && this.visited === PAIR.room) {
       const v = build.met++ % 2 ? 1 : 0;
       const pair = [add(faction, v, at.x), add(otherFaction(faction), v, at.x - 7 * TILE)];
-      for (const e of pair) e.hp = e.maxHp *= PAIR.health;
+      for (const e of pair) {
+        e.hp = e.maxHp *= PAIR.health;
+        spoils(e);
+      }
       this.news = {
         title: pair.map((e) => short(e)[0]).join(' and '),
         text: 'They strike in turn. When one falls, the other rages.',
@@ -418,6 +517,7 @@ export class RunSession {
       imbue(boss, pickTraits(rng, 'boss', 1, this.ordeals));
       this.ordeals.push(...boss.traits);
     }
+    spoils(boss);
     const [title, rank] = short(boss);
     const traits = boss.traits.map((t) => ` ${TRAITS[t].name}: ${TRAITS[t].text}.`);
     this.news = {
@@ -429,6 +529,7 @@ export class RunSession {
 
   private populate(layout: RoomLayout, rng: Rng, depth: number, elite: boolean): void {
     const { world } = this;
+    const horde = this.type === 'horde';
     const pool = (Object.keys(ENEMIES) as EnemyKind[]).filter(
       (k) => ENEMIES[k].from <= depth && (ENEMIES[k].side ?? this.faction) === this.faction,
     );
@@ -436,6 +537,7 @@ export class RunSession {
     const ground = rng.shuffle(layout.ground);
     const air = rng.shuffle(layout.air);
     let count = Math.min(4 + Math.floor(depth * 0.7), 10);
+    if (horde) count = Math.round(count * HORDE.more);
     if (this.twist === 'ambush') {
       this.ambush = Math.ceil(count * 0.5);
       count = Math.ceil(count * 0.6);
@@ -445,7 +547,7 @@ export class RunSession {
       count = Math.ceil(count * 0.5);
     }
     // Elites keep to their own rooms at first. Deeper down, one may lead any pack.
-    const champion = this.twist !== 'invader' && rng.chance(championChance(depth));
+    const champion = this.twist !== 'invader' && !horde && rng.chance(championChance(depth));
     let elites = elite ? 2 : champion ? 1 : 0;
     const taken: Trait[] = [];
     for (let i = 0; i < count; i++) {
@@ -465,6 +567,11 @@ export class RunSession {
       }
       world.enemies.push(e);
     }
+    if (horde)
+      for (const e of world.enemies) {
+        e.hp = e.maxHp *= HORDE.health;
+        e.loot = HORDE.loot;
+      }
     if (this.twist === 'cursed')
       for (const e of world.enemies) {
         e.dmg *= 1.3;
@@ -489,6 +596,7 @@ export class RunSession {
     const knight = newEnemy(world, 'invader', side, at.x, at.y, room);
     knight.loot = INVADER_LOOT;
     knight.facing = f.x > at.x ? 1 : -1;
+    this.give(knight, 'weapon', 2);
     world.enemies.push(knight);
     this.invader = knight;
     this.invaded = 0;
@@ -566,11 +674,9 @@ export class RunSession {
     const { exitX, floor } = this.layoutExit;
     this.world.vacuum = true;
     const pools: Partial<Record<RoomType, ChoicePool[]>> = {
-      skill: ['skill'],
-      passive: ['passive'],
-      weapon: ['weapon'],
-      elite: ['relic'],
-      boss: ['relic', this.evolved ? 'passive' : 'skill'],
+      spell: ['spell'],
+      altar: ['altar'],
+      boss: ['altar'],
     };
     const pool = pools[this.type];
     if (pool) this.chest = { x: exitX + 3 * TILE, y: floor, open: false, pools: pool };
@@ -579,24 +685,28 @@ export class RunSession {
     this.world.emit('clear', exitX, floor);
   }
 
-  /** Nothing is left to learn once both skills have evolved. */
-  private get evolved(): boolean {
-    return this.build.skills.every((s) => s?.form);
+  /** Whether an altar would have anything to offer. */
+  private get teachable(): boolean {
+    const { skills } = this.build;
+    return unionsOf(this.build).length > 0 || skills.some((s) => s && s.rank < topRank(s.id));
   }
 
   private doors(): RoomType[] {
-    const skill = this.evolved ? 'elite' : 'skill';
     // Counted from the start of this phase, so both players meet as many however deep they are.
     if ((this.visited + 1) % BOSS_EVERY === 0) return ['boss'];
     // Coins saved from the last round are worth nothing without somewhere to spend them.
-    if (this.start > 0 && this.visited === 1 && this.build.coins >= 50) return ['shop', skill];
-    const pool: RoomType[] = [skill, 'passive', 'weapon', skill, 'passive'];
-    if (this.room >= 2) pool.push('elite', 'elite');
-    if (this.room >= 2 && this.type !== 'shop' && this.build.coins >= 50) pool.push('shop', 'shop');
+    if (this.start > 0 && this.visited === 1 && this.build.coins >= 50) return ['shop', 'spell'];
+    const learn: RoomType[] = this.teachable ? ['spell', 'altar', 'altar'] : ['spell'];
+    const fight: RoomType[] = this.room >= 2 ? ['arms', 'relic', 'horde'] : ['horde'];
+    // One door teaches and the other pays, as often as not.
+    const a = this.loot.pick(learn);
+    const pool: RoomType[] = [...fight, ...fight, ...learn];
+    if (this.room >= 2 && this.type !== 'shop' && this.build.coins >= 50)
+      pool.push('shop', 'shop', 'shop');
     if (this.fighter.hp < this.fighter.stats.maxHp * 0.6 && this.type !== 'rest')
-      pool.push('rest', 'rest');
-    const a = this.loot.pick(pool);
-    return [a, this.loot.pick(pool.filter((t) => t !== a))];
+      pool.push('rest', 'rest', 'rest');
+    const b = this.loot.pick(pool.filter((t) => t !== a));
+    return this.loot.chance(0.5) ? [a, b] : [b, a];
   }
 
   update(input: number): void {
@@ -622,6 +732,7 @@ export class RunSession {
         pool,
         cards: rollChoices(this.build, pool, this.loot, this.room),
         sel: 1,
+        swap: null,
         t: 0,
       };
       return;
@@ -663,7 +774,47 @@ export class RunSession {
       world.emit('chest', this.chest.x, this.chest.y);
     }
     this.reclaim();
+    this.gather();
     if (pressed & B.Up && fighter.grounded && fighter.state === 'free') this.interact();
+  }
+
+  /** Relics are picked up by walking over them. Weapons wait to be asked for. */
+  private gather(): void {
+    const g = this.reach;
+    if (!g) return;
+    g.full = !hasRoom(this.build, g.item);
+    if (g.item.kind === 'relic' && !g.full) this.collect(g);
+  }
+
+  /** Puts something from the ground on, or in the bag. */
+  private collect(g: Gear): void {
+    const { build, fighter: f, world } = this;
+    const before = build.weapon;
+    const coins = build.coins;
+    g.dead = true;
+    gainItem(build, g.item);
+    const { title, text } = describeItem(g.item);
+    const worn =
+      g.item.kind === 'weapon' ? build.weapon !== before : build.relics.includes(g.item.id);
+    if (build.coins > coins)
+      this.news = { title, text: `Sold for ${build.coins - coins} coins`, t: 0 };
+    else this.news = { title, text: worn ? text : 'In the bag', t: 0 };
+    refreshStats(f, 'run');
+    f.hp = Math.min(f.hp, f.stats.maxHp);
+    world.emit('gearpick', g.body.x, g.body.y - 8, { id: f.id, n: rarityOf(g.item) });
+    // More than it can carry: something has to go.
+    if (build.spill) this.bag = openBag();
+  }
+
+  /** Whatever still lies around comes along through the door, as far as there is room. */
+  private sweep(): void {
+    for (const g of this.world.gear) {
+      if (hasRoom(this.build, g.item)) gainItem(this.build, g.item);
+      else this.build.coins += worthOf(g.item);
+      g.dead = true;
+    }
+    this.world.gear = [];
+    refreshStats(this.fighter, 'run');
   }
 
   /** Walking over a lost purse picks it up. */
@@ -677,8 +828,16 @@ export class RunSession {
 
   private interact(): void {
     const { fighter: f, world } = this;
+    const gear = this.reach;
+    if (gear) {
+      // With enemies about there is no time to sort out a full bag.
+      if (gear.full && world.enemies.length > 0) world.emit('deny', gear.body.x, gear.body.y - 20);
+      else this.collect(gear);
+      return;
+    }
     const door = this.portals.find((p) => Math.abs(p.x - f.x) < 16);
     if (door) {
+      this.sweep();
       this.nextRoom = door.type;
       this.fade = 28;
       world.emit('door', door.x, door.y - 20);
@@ -709,20 +868,20 @@ export class RunSession {
   }
 
   private take(c: Choice): void {
-    const oath = swears(c, this.build) && c.kind === 'passive' ? oathOf(c.id) : null;
     applyChoice(this.build, c);
-    if (oath) {
-      this.boast(`Oath of ${oath.name}`, oath.text);
-    } else if (c.kind === 'skill' && c.form) {
-      const { name, text } = FORMS[c.id][c.form - 1];
-      this.boast(name, text);
-    }
+    if (c.kind === 'union') this.unveil(c.union.makes);
     if (c.kind === 'weapon' && this.build.weapon !== c.weapon)
       this.news = { title: 'In the bag', text: 'The weapon in your hand is rarer', t: 0 };
     if (c.kind === 'heal') this.fighter.hp = this.fighter.stats.maxHp;
     refreshStats(this.fighter, 'run');
-    // More than it can carry: something has to go.
     if (this.build.spill) this.bag = openBag();
+  }
+
+  /** Two spells have become one. */
+  private unveil(id: SkillId): void {
+    const slot = this.build.skills.findIndex((s) => s?.id === id);
+    this.fighter.cd[slot] = 0;
+    this.boast(SKILLS[id].name, SKILLS[id].text);
   }
 
   private boast(title: string, text: string): void {
@@ -732,8 +891,13 @@ export class RunSession {
 
   /** Called when phase 1 runs out: settles any card still being chosen. */
   finish(): void {
-    if (this.pick) this.take(this.pick.cards[this.pick.sel]);
+    if (this.pick) {
+      const { cards, sel, swap } = this.pick;
+      const card = cards[sel];
+      this.take(card.kind === 'learn' && swap !== null ? { ...card, slot: swap } : card);
+    }
     this.pick = null;
+    this.sweep();
     this.closeBag();
   }
 
@@ -749,7 +913,10 @@ export class RunSession {
     if (done === 'close') this.closeBag();
     else if (done) {
       const { x, y } = this.fighter;
-      if (typeof done === 'object') {
+      if (typeof done === 'object' && 'union' in done) {
+        this.closeBag();
+        this.unveil(done.union);
+      } else if (typeof done === 'object') {
         const { title } = describeItem(done.made);
         const { made, trait } = done;
         this.closeBag();
@@ -767,14 +934,28 @@ export class RunSession {
     p.t++;
     if (p.t < PICK_LOCK) return;
     const move = (pressed & B.Right ? 1 : 0) - (pressed & B.Left ? 1 : 0);
-    if (move !== 0) p.sel = (p.sel + move + p.cards.length) % p.cards.length;
-    if (pressed & (B.Attack | B.Jump)) {
-      this.take(p.cards[p.sel]);
-      this.pick = null;
-      // The press that chose the card must not also swing the weapon.
-      this.fighter.input = 0xffff;
-      this.world.emit('levelup', this.fighter.x, this.fighter.y - 12, { tag: 'pick' });
+    const { skills } = this.build;
+    if (p.swap === null) {
+      if (move !== 0) p.sel = (p.sel + move + p.cards.length) % p.cards.length;
+    } else {
+      if (move !== 0) p.swap = (p.swap + move + skills.length) % skills.length;
+      if (pressed & (B.Heavy | B.Dash | B.Up)) p.swap = null;
     }
+    if (!(pressed & (B.Attack | B.Jump))) return;
+    let card = p.cards[p.sel];
+    if (card.kind === 'learn' && needsSlot(this.build, card)) {
+      // Every slot is taken: first it has to be said which spell goes.
+      if (p.swap === null) {
+        p.swap = placeFor(this.build, card.id);
+        return;
+      }
+      card = { ...card, slot: p.swap };
+    }
+    this.take(card);
+    this.pick = null;
+    // The press that chose the card must not also swing the weapon.
+    this.fighter.input = 0xffff;
+    this.world.emit('levelup', this.fighter.x, this.fighter.y - 12, { tag: 'pick' });
   }
 
   private readEvents(): void {
@@ -864,6 +1045,9 @@ export class RunSession {
     f.marks = null;
     f.ward = 0;
     f.aegis = 0;
+    f.debt = 0;
+    f.bind = null;
+    f.tow = null;
     f.skill = null;
     setState(f, 'dead');
     // Half the purse stays behind, somewhere it can be reached. An older one is gone for good.
@@ -926,7 +1110,7 @@ export class RivalRun {
     this.build = newBuild(faction);
     this.rng = new Rng(seed ^ 0x9e3779b9);
     this.due = RIVAL_PICKS[difficulty];
-    this.gain('skill');
+    this.gain('spell');
   }
 
   get visited(): number {
@@ -951,9 +1135,11 @@ export class RivalRun {
   /** `progress` runs from 0 to 1 over the phase. */
   update(progress: number): void {
     const goal = this.before + Math.floor(progress * this.due);
-    const cycle: ChoicePool[] = ['level', 'skill', 'level', 'weapon', 'relic'];
+    // Weapons and relics stand for what fell from the foes it would have met.
+    const cycle: ChoicePool[] = ['level', 'altar', 'weapon', 'level', 'relic', 'spell'];
     while (this.taken < goal) {
-      this.build.coins += Math.round(RIVAL_SAVES.base + RIVAL_SAVES.room * this.room);
+      const { greed } = computeStats(this.build);
+      this.build.coins += Math.round((RIVAL_SAVES.base + RIVAL_SAVES.room * this.room) * greed);
       this.gain(cycle[this.taken % cycle.length]);
       this.saved = this.build.coins;
       this.taken++;
@@ -961,13 +1147,14 @@ export class RivalRun {
       // Every boss it has gone past.
       if (this.later) this.build.trophies = Math.floor((this.visited - 1) / BOSS_EVERY);
       // Levels come from experience, as they do for a person, so they slow down over time.
-      this.build.xp += RIVAL_XP;
+      this.build.xp += RIVAL_XP * greed;
       while (this.build.xp >= xpNeeded(this.build.level))
         this.build.xp -= xpNeeded(this.build.level++);
     }
   }
 
   private gain(pool: ChoicePool): void {
-    takeCard(this.build, rollChoices(this.build, pool, this.rng, this.room), this.rng);
+    const cards = rollChoices(this.build, pool, this.rng, this.room);
+    if (cards.length) takeCard(this.build, cards, this.rng);
   }
 }

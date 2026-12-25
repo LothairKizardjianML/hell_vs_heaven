@@ -11,6 +11,7 @@ export const PAD_ACTIONS = [
   'Block',
   'Skill1',
   'Skill2',
+  'Skill3',
   'Bag',
 ] as const;
 export type PadAction = (typeof PAD_ACTIONS)[number];
@@ -20,6 +21,8 @@ export type PadBindings = Record<PadAction, number[]>;
 export interface Settings {
   music: number;
   sfx: number;
+  /** Wind, fire, water and whatever else a place is full of. */
+  ambience: number;
   shake: boolean;
   /** Controller vibration. */
   rumble: boolean;
@@ -38,9 +41,10 @@ export const DEFAULT_PAD: PadBindings = {
   Attack: [2],
   Heavy: [3],
   Dash: [1],
-  Block: [6, 7],
+  Block: [6],
   Skill1: [4],
   Skill2: [5],
+  Skill3: [7],
   Bag: [8],
 };
 
@@ -56,6 +60,7 @@ export const DEFAULT_KEYS: [Bindings, Bindings] = [
     Dash: 'ShiftLeft',
     Skill1: 'KeyR',
     Skill2: 'KeyT',
+    Skill3: 'KeyY',
     Block: 'KeyE',
     Bag: 'KeyQ',
   },
@@ -70,8 +75,9 @@ export const DEFAULT_KEYS: [Bindings, Bindings] = [
     Dash: 'KeyJ',
     Skill1: 'KeyI',
     Skill2: 'KeyO',
+    Skill3: 'KeyP',
     Block: 'KeyU',
-    Bag: 'KeyP',
+    Bag: 'BracketLeft',
   },
 ];
 
@@ -80,6 +86,7 @@ const KEY = 'hell-vs-heaven';
 const defaults = (): Settings => ({
   music: 0.5,
   sfx: 0.7,
+  ambience: 0.6,
   shake: true,
   rumble: true,
   trained: false,
@@ -88,9 +95,14 @@ const defaults = (): Settings => ({
   pad: structuredClone(DEFAULT_PAD),
 });
 
+/** Keys for buttons that are newer than a save, where their own is taken already. */
+const SPARE: Partial<Record<ButtonName, readonly string[]>> = {
+  Skill3: ['BracketLeft', 'KeyH', 'Semicolon', 'Digit0'],
+};
+
 /**
- * Fills in buttons that older saves do not know. A default that the player already
- * uses for something else stays empty, so one key never does two things.
+ * Fills in buttons that older saves do not know. Where the player uses the default for something
+ * else, a spare key takes its place, or none, so that one key never does two things.
  */
 export function mergeKeys(
   saved: readonly (Partial<Bindings> | undefined)[] = [],
@@ -101,11 +113,27 @@ export function mergeKeys(
     for (const b of BUTTON_NAMES) {
       const key = saved[i]?.[b];
       if (key !== undefined) out[b] = key;
-      else if (used.has(out[b])) out[b] = '';
+      else if (used.has(out[b])) out[b] = SPARE[b]?.find((k) => !used.has(k)) ?? '';
+      if (key === undefined && out[b]) used.add(out[b]);
     }
     return out;
   };
   return [fill(0), fill(1)];
+}
+
+/** Does the same for controllers. A new action takes its button from one that has another left. */
+export function mergePad(saved: Partial<PadBindings> = {}): PadBindings {
+  const out = { ...structuredClone(DEFAULT_PAD), ...structuredClone(saved) };
+  for (const a of PAD_ACTIONS) {
+    if (saved[a]) continue;
+    for (const o of PAD_ACTIONS) {
+      if (o === a || !out[a].some((n) => out[o].includes(n))) continue;
+      const rest = out[o].filter((n) => !out[a].includes(n));
+      if (rest.length) out[o] = rest;
+      else out[a] = out[a].filter((n) => !out[o].includes(n));
+    }
+  }
+  return out;
 }
 
 function load(): Settings {
@@ -115,12 +143,13 @@ function load(): Settings {
     return {
       music: saved.music ?? base.music,
       sfx: saved.sfx ?? base.sfx,
+      ambience: saved.ambience ?? base.ambience,
       shake: saved.shake ?? base.shake,
       rumble: saved.rumble ?? base.rumble,
       trained: saved.trained ?? base.trained,
       shortHunts: saved.shortHunts ?? base.shortHunts,
       keys: mergeKeys(saved.keys),
-      pad: { ...base.pad, ...saved.pad },
+      pad: mergePad(saved.pad),
     };
   } catch {
     // Storage can be blocked or hold something unreadable. Defaults always work.

@@ -8,7 +8,7 @@ import {
   linkArt,
   panArt,
 } from '../art/fixtures';
-import { DENSITY, css, mix, paste, silhouette } from '../art/pixels';
+import { DENSITY, mix, paste, silhouette } from '../art/pixels';
 import { glow } from '../art/terrain';
 import { FACTIONS } from '../content/factions';
 import { STAGE_FLOOR, type StageSpec } from '../content/stages';
@@ -17,11 +17,10 @@ import { BELL, bellReady, type Bell } from '../sim/bell';
 import type { Scales } from '../sim/scales';
 import { TILE } from '../sim/tilemap';
 import type { World } from '../sim/world';
+import { ring, snap } from './strokes';
 import { rect } from './ui';
 
 type G = CanvasRenderingContext2D;
-
-const snap = (v: number): number => Math.round(v * DENSITY) / DENSITY;
 
 /** Height of the beam above the pans at rest, and of the knot where each chain parts. */
 const CHAIN = 150;
@@ -90,20 +89,12 @@ function drawBell(g: G, b: Bell, time: number): void {
   if (b.due > 0) {
     // Shows how far it will reach, and closes in on the moment it tolls.
     const k = b.due / BELL.delay;
-    g.lineWidth = 1.5;
-    g.strokeStyle = css(color);
-    g.globalAlpha = 0.75;
-    ring(g, b.x, b.y, BELL.reach);
+    g.globalAlpha = 0.7;
+    ring(g, b.x, b.y, BELL.reach, 1, color);
     g.globalAlpha = 0.9 * (1 - k);
-    ring(g, b.x, b.y, 22 + (BELL.reach - 22) * k);
+    ring(g, b.x, b.y, 22 + (BELL.reach - 22) * k, 1.5, color);
     g.globalAlpha = 1;
   }
-}
-
-function ring(g: G, x: number, y: number, r: number): void {
-  g.beginPath();
-  g.arc(x, y, r, 0, Math.PI * 2);
-  g.stroke();
 }
 
 /** What stands behind the ground. */
@@ -124,15 +115,14 @@ export const WAVE = 16;
 export function drawWave(g: G, wave: { x: number; y: number; age: number; color: number }): void {
   const t = clamp(wave.age / WAVE, 0, 1);
   const r = BELL.reach * (1 - (1 - t) ** 2.4);
-  g.globalCompositeOperation = 'lighter';
+  g.globalCompositeOperation = 'screen';
   for (const [width, c, a] of [
-    [14, wave.color, 0.35],
-    [5, mix(wave.color, 0xffffff, 0.6), 0.8],
-  ] as const) {
-    g.lineWidth = width * (1 - t * 0.6);
-    g.strokeStyle = css(c);
+    [16, wave.color, 0.3],
+    [7, mix(wave.color, 0xffffff, 0.4), 0.55],
+    [2.5, 0xffffff, 0.9],
+  ]) {
     g.globalAlpha = a * (1 - t);
-    ring(g, wave.x, wave.y, r);
+    ring(g, wave.x, wave.y, r, width * (1 - t * 0.6), c);
   }
   g.globalAlpha = 1;
   g.globalCompositeOperation = 'source-over';

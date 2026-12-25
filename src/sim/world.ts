@@ -1,5 +1,6 @@
 import { boxOf, makeBody, moveBody } from './body';
 import { Contact, SHIELD, applyHit, heal, isPerfect } from './combat';
+import { stepGear } from './gear';
 import { stepEnemy } from './enemies';
 import type {
   Enemy,
@@ -8,11 +9,13 @@ import type {
   Fighter,
   GameEvent,
   GameEventType,
+  Gear,
   Hit,
   Pickup,
   PickupKind,
   Shot,
   ShotKind,
+  Thing,
   Zone,
   ZoneKind,
 } from './entities';
@@ -21,6 +24,7 @@ import { bellBox, stepBell, strikeBell, type Bell } from './bell';
 import { findPlanks, stepPlanks, type Plank } from './planks';
 import { stepScales, type Scales } from './scales';
 import { soulBox, stepSoul, strikeSoul, type Soul } from './soul';
+import { stepThings, stopShot, strikeThings } from './things';
 import { T, TILE, type TileMap } from './tilemap';
 import { overlaps, type Box } from '../core/math';
 import type { Decree } from '../content/decrees';
@@ -38,6 +42,12 @@ export interface Ledge {
 /** Radians per frame. */
 const ORBIT_SPEED = 0.11;
 
+/** How far above holy ground shots still hang in its light. */
+const STILL_ABOVE = 40;
+
+/** Frames that a patient shot can wait for a foe. */
+const PATIENCE = 420;
+
 /** Shield strength that each pulse of holy ground gives back. */
 const MEND = 4;
 
@@ -49,6 +59,10 @@ export class World {
   shots: Shot[] = [];
   zones: Zone[] = [];
   pickups: Pickup[] = [];
+  /** What spells have set down or let loose. */
+  things: Thing[] = [];
+  /** Weapons and relics lying on the ground. */
+  gear: Gear[] = [];
   /** Foes that fell lately, oldest first. */
   fallen: Fallen[] = [];
   ledges: Ledge[] = [];
@@ -60,6 +74,8 @@ export class World {
   bell: Bell | null = null;
   /** The rule of this duel, if there is one. */
   decree: Decree | null = null;
+  /** What is to happen a few frames from now. */
+  private later: { at: number; run: () => void }[] = [];
   /** Set once a room is cleared: every pickup flies to the player. */
   vacuum = false;
   private nextId = 1;
@@ -104,6 +120,11 @@ export class World {
     for (const f of this.fighters) if (f.team !== team && f.state !== 'dead') yield f;
   }
 
+  /** Runs something `frames` from now. */
+  after(frames: number, run: () => void): void {
+    this.later.push({ at: this.frame + frames, run });
+  }
+
   /** Closest living foe of `team` to a point, within `range`. */
   nearestFoe(team: number, x: number, y: number, range: number, facing = 0): Entity | null {
     let best: Entity | null = null;
@@ -134,6 +155,7 @@ export class World {
       if (touches(soulBox(this.soul)) && strikeSoul(this, box, hit)) struck.add(id);
     }
     if (this.bell && touches(bellBox(this.bell))) strikeBell(this, box, hit);
+    strikeThings(this, box, team, hit, struck, touches);
     let best = Contact.Miss;
     for (const e of [...this.foes(team)]) {
       if (struck.has(e.id) || !overlaps(box, boxOf(e)) || !touches(boxOf(e))) continue;
@@ -176,6 +198,8 @@ export class World {
       orbit: null,
       again: 0,
       wait: 0,
+      patient: false,
+      split: false,
       end: null,
       struck: new Set(),
       dead: false,
@@ -209,6 +233,7 @@ export class World {
       heal: 0,
       follow: 0,
       escort: false,
+      still: false,
       end: null,
       team,
       hit,
@@ -228,6 +253,38 @@ export class World {
     this.emit('explode', x, y, { n: r, tag: hit.element });
   }
 
+  /** Whether a shot is caught in holy ground of the other side, where it can hardly move. */
+  private hangs(s: Shot): boolean {
+    return this.zones.some(
+      (z) =>
+        z.still &&
+        z.team !== s.team &&
+        Math.abs(s.x - z.x) < z.w / 2 &&
+        s.y < z.y + 4 &&
+        s.y > z.y - z.h - STILL_ABOVE,
+    );
+  }
+
+  /** Whether fire of a team is burning inside a box. */
+  burnsIn(team: number, box: Box): boolean {
+    return (
+      this.zones.some(
+        (z) =>
+          z.team === team &&
+          z.age > z.delay &&
+          (z.hit.burns || z.kind === 'blast') &&
+          overlaps(box, { x: z.x - z.w / 2, y: z.y - z.h, w: z.w, h: z.h }),
+      ) ||
+      this.shots.some(
+        (s) =>
+          s.team === team &&
+          s.hit.burns &&
+          s.kind !== 'pot' &&
+          overlaps(box, { x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }),
+      )
+    );
+  }
+
   drop(kind: PickupKind, x: number, y: number, value: number): void {
     const body = makeBody(x, y, 8, 8);
     body.vx = this.rng.range(-2, 2);
@@ -240,13 +297,18 @@ export class World {
     this.fighters.forEach((f, i) => stepFighter(this, f, inputs[i] ?? 0));
     for (const e of this.enemies) stepEnemy(this, e);
     this.enemies = this.enemies.filter((e) => !e.dead);
+    const due = this.later.filter((l) => l.at <= this.frame);
+    this.later = this.later.filter((l) => l.at > this.frame);
+    for (const l of due) l.run();
     stepSoul(this);
     stepPlanks(this);
     stepScales(this);
     stepBell(this);
+    stepThings(this);
     this.stepShots();
     this.stepZones();
     this.stepPickups();
+    stepGear(this);
   }
 
   private stepShots(): void {
@@ -279,8 +341,9 @@ export class World {
           if (s.age > half && d < 14) s.dead = true;
         }
       }
-      s.x += s.vx;
-      s.y += s.vy;
+      const k = this.hangs(s) ? 0.1 : 1;
+      s.x += s.vx * k;
+      s.y += s.vy * k;
 
       if (s.kind === 'shock') {
         // Shockwaves hug the floor and stop at walls and edges.
@@ -295,7 +358,8 @@ export class World {
       if (!s.dead) {
         s.hit.dir = Math.sign(s.vx) || 1;
         const box = { x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 };
-        if (!this.reflect(s, box) && this.strike(box, s.team, s.hit, s.struck) && !s.pierce)
+        if (stopShot(this, s, box)) s.dead = true;
+        else if (!this.reflect(s, box) && this.strike(box, s.team, s.hit, s.struck) && !s.pierce)
           s.dead = true;
       }
       if (s.age >= s.life) s.dead = true;
@@ -321,6 +385,12 @@ export class World {
     if (--s.wait > 0) return;
     const speed = Math.hypot(s.vx, s.vy);
     const foe = this.nearestFoe(s.team, s.x, s.y, 250, owner.facing);
+    // A patient one stays at its owner's side until there is somebody to fly at.
+    if (!foe && s.patient && s.age++ < PATIENCE) {
+      s.wait = 1;
+      return;
+    }
+    s.age = 0;
     if (foe) {
       const dx = foe.x - s.x;
       const dy = foe.y - foe.h / 2 - s.y;
@@ -341,18 +411,24 @@ export class World {
       const mirror = f.state === 'dash' && f.stats.relics.includes('mirror');
       const perfect = isPerfect(f) && !s.hit.pull;
       if (f.aegis <= 0 && !mirror && !perfect) continue;
-      s.team = f.team;
-      s.hit = { ...s.hit, attacker: f, pull: false };
-      s.vx *= -1.2;
-      s.vy *= -1.2;
-      s.returns = false;
-      s.orbit = null;
-      s.age = 0;
-      s.struck.clear();
-      this.emit('reflect', s.x, s.y, { id: f.id });
+      if (f.aegis > 0) f.caught++;
+      this.turn(s, f);
       return true;
     }
     return false;
+  }
+
+  /** Sends a shot back where it came from, in the name of `f`. */
+  turn(s: Shot, f: Fighter): void {
+    s.team = f.team;
+    s.hit = { ...s.hit, attacker: f, pull: false };
+    s.vx *= -1.2;
+    s.vy *= -1.2;
+    s.returns = false;
+    s.orbit = null;
+    s.age = 0;
+    s.struck.clear();
+    this.emit('reflect', s.x, s.y, { id: f.id });
   }
 
   private stepZones(): void {
@@ -382,6 +458,7 @@ export class World {
         if (strikeSoul(this, box, z.hit)) z.struck.set(id, Infinity);
       }
       strikeBell(this, box, z.hit);
+      if (z.age === z.delay + 1) strikeThings(this, box, z.team, z.hit, new Set());
       for (const e of [...this.foes(z.team)]) {
         const next = z.struck.get(e.id);
         if (next !== undefined && (z.every === 0 || z.age < next)) continue;

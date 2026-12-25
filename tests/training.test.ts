@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { B } from '../src/core/buttons';
+import { ROW } from '../src/sim/bag';
 import { LESSONS, Training, fillButtons } from '../src/sim/training';
 
 /** Plays a lesson with simple inputs and reports how many frames it took. */
@@ -36,14 +37,16 @@ function solve(t: Training, limit = 60 * 40): number {
       const close = Math.abs(sx) < 16;
       const go = sx > 0 ? B.Right : B.Left;
       input = close ? (me.grounded && i % 30 < 12 ? B.Jump : B.Up | (tap ? B.Attack : 0)) : go;
-    } else if (title === 'Skill') input = tap ? B.Skill1 : 0;
+    } else if (title === 'Cast a spell') input = tap ? B.Skill1 : 0;
+    else if (title === 'Cast what you made')
+      input = Math.abs(dx) < 70 ? face | (tap ? B.Skill1 : 0) : side;
     else if (title === 'Three marks')
       input = Math.abs(dx) < 90 ? face | (tap ? B.Skill1 : 0) : side;
     else if (title === 'Eruption') {
       if (dummy.burn) input = walk | (near && i % 30 < 4 ? face | B.Heavy : 0);
       else input = Math.abs(dx) > 100 ? side : face | (tap ? B.Skill1 : 0);
-    } else if (title === 'Fuse two items')
-      input = !tap ? 0 : !t.bag ? B.Bag : t.bag.row < 2 ? B.Down : B.Attack;
+    } else if (title.startsWith('Fuse two'))
+      input = !tap ? 0 : !t.bag ? B.Bag : t.bag.row < ROW.forge ? B.Down : B.Attack;
     else if (title === 'Rising uppercut')
       input = me.grounded ? (tap ? B.Jump : 0) : B.Up | (tap ? B.Heavy : 0);
     else if (title === 'Glide') input = me.vy > 0.5 || i % 14 < 8 ? B.Jump : 0;

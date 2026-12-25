@@ -1,31 +1,30 @@
-import type { SkillId } from '../src/content/skills';
 import { B } from '../src/core/buttons';
 import type { Rng } from '../src/core/rng';
-import { fuses } from '../src/sim/build';
+import type { FusionId, SpellId } from '../src/content/skills';
+import {
+  fuses,
+  melds,
+  needsSlot,
+  placeFor,
+  unionsOf,
+  type Build,
+  type Choice,
+} from '../src/sim/build';
+import { ROW, forgeRows } from '../src/sim/bag';
 import type { Enemy } from '../src/sim/entities';
 import { reachOf } from '../src/sim/fighter';
-import { fusionsOf } from '../src/sim/items';
+import { UNION_PRICE } from '../src/sim/items';
 import type { RunSession } from '../src/sim/run';
+import { fits, holdOf, isHeld, ownBait, pressOf, steerSpell } from '../src/sim/spellcraft';
 import { T, TILE } from '../src/sim/tilemap';
 
 /** Share of its blows that are heavy ones. */
 const HEAVY = 0.25;
+/** Frames after which it lets something on the ground go. */
+const PATIENCE = 420;
 
-/** How near a foe has to be for each skill: sideways, above and below. */
-const RANGE: Record<SkillId, readonly [number, number, number]> = {
-  firebolt: [110, 60, 60],
-  rush: [90, 30, 30],
-  meteor: [110, 60, 60],
-  chain: [140, 24, 24],
-  eruption: [90, 50, 30],
-  bloodpact: [110, 60, 60],
-  lance: [110, 60, 60],
-  ascend: [30, 90, 10],
-  judgment: [110, 60, 60],
-  halo: [110, 26, 26],
-  aegis: [50, 50, 50],
-  sanctuary: [50, 30, 30],
-};
+/** What a new spell would fuse into at once. */
+const fusesAt = (b: Build, id: SpellId): FusionId | null => melds(b, id, placeFor(b, id));
 
 /** Plays phase 1 with the same buttons a person has: sensibly, but without finesse. */
 export class Bot {
@@ -34,6 +33,12 @@ export class Bot {
   private detour = 0;
   private detourDir = 1;
   private guard = 0;
+  /** Frames left to fall for, after it has let itself drop through a floor. */
+  private sink = 0;
+  /** Frames spent on the way to each thing on the ground. */
+  private readonly sought = new Map<number, number>();
+  /** Frames left to hold a spell for. */
+  private pour = 0;
   private judged = new Set<number>();
   private t = 0;
   /** Frames spent getting nowhere, to tell slow rooms from a bot that lost its way. */
@@ -49,19 +54,23 @@ export class Bot {
     const beat = this.t % 8 < 3;
     if (s.pick) {
       if (s.pick.t < 60 || !beat) return 0;
-      // Takes what completes a fusion, or else the first card.
-      const best = Math.max(
-        0,
-        s.pick.cards.findIndex((c) => fuses(c, s.build)),
-      );
+      if (s.pick.swap !== null) return B.Attack;
+      // Takes what completes a fusion, or else the first card that costs it no spell.
+      const { cards } = s.pick;
+      const melds = (c: Choice): boolean => c.kind === 'learn' && fusesAt(s.build, c.id) !== null;
+      const free = cards.findIndex((c) => !needsSlot(s.build, c) || melds(c));
+      const fusing = cards.findIndex((c) => fuses(c, s.build));
+      const best = Math.max(0, fusing >= 0 ? fusing : free);
       return s.pick.sel === best ? B.Attack : B.Right;
     }
-    const all = fusionsOf(s.build);
-    const wanted = all.findIndex((f) => f.price <= s.build.coins);
+    const all = forgeRows(s.build);
+    const wanted = all.findIndex(
+      (f) => (f.kind === 'union' ? UNION_PRICE : f.fusion.price) <= s.build.coins,
+    );
     const ready = wanted >= 0;
     if (s.bag) {
       if (!beat) return 0;
-      if (ready) return s.bag.row === wanted + 2 ? B.Attack : B.Down;
+      if (ready) return s.bag.row === wanted + ROW.forge ? B.Attack : B.Down;
       return B.Bag;
     }
     const f = s.fighter;
@@ -73,6 +82,13 @@ export class Bot {
     if (s.grave) return this.walk(s, s.grave.x, s.grave.y, beat);
     // The last foe can fall a frame before the room counts as cleared.
     if (!s.cleared) return s.world.enemies.length > 0 ? this.hunt(s, beat) : 0;
+    // Anything on the ground is worth the walk, as long as there is room for it.
+    const gear = s.world.gear.find((o) => !o.full && (this.sought.get(o.id) ?? 0) < PATIENCE);
+    if (gear) {
+      this.sought.set(gear.id, (this.sought.get(gear.id) ?? 0) + 1);
+      if (s.reach === gear && f.grounded) return beat ? B.Up : 0;
+      return this.walk(s, gear.body.x, gear.body.y, beat);
+    }
     if (s.chest && !s.chest.open) return this.walk(s, s.chest.x, s.chest.y, beat);
     const item = s.shop.find(
       (i) =>
@@ -89,6 +105,7 @@ export class Bot {
       refill ??
       (f.hp < f.stats.maxHp * 0.4 ? door('rest') : undefined) ??
       (s.build.coins >= 100 ? door('shop') : undefined) ??
+      (unionsOf(s.build).length ? door('altar') : undefined) ??
       s.portals[0];
     if (Math.abs(goal.x - f.x) < 9 && f.grounded) return beat ? B.Up : 0;
     return this.walk(s, goal.x, goal.y, beat);
@@ -118,16 +135,21 @@ export class Bot {
 
     const toward = dx > 0 ? B.Right : B.Left;
     if (f.dive > 0) return toward;
-    for (const i of [0, 1] as const) {
-      const skill = f.build.skills[i];
-      // Dives back down from Ascension, a little toward the foe.
-      if (skill?.id === 'ascend' && f.perch > 0 && !f.grounded && f.vy > -3 && dy > -30)
-        if (Math.abs(dx) < 60) return beat ? toward | (i === 0 ? B.Skill1 : B.Skill2) : toward;
-      if (!skill || f.cd[i] > 0 || !beat) continue;
-      const [reach, above, below] = RANGE[skill.id];
-      if (Math.abs(dx) < reach && dy > -above && dy < below)
-        return toward | (i === 0 ? B.Skill1 : B.Skill2);
-    }
+    if (f.bind) return beat ? B.Attack : 0;
+    if (isHeld(f) && this.pour-- > 0) return steerSpell(f, e);
+    // What it sees of the fight: a blow about to land, wounds, and any ground ahead.
+    const see = {
+      struck: e.state === 'windup' && near && e.t > 12,
+      hurt: f.hp < f.stats.maxHp * 0.7,
+      room: () => true,
+    };
+    if (beat && f.state === 'free')
+      for (let i = 0; i < f.build.skills.length; i++)
+        if (fits(s.world, f, e, i, see)) {
+          this.pour = holdOf(f, i);
+          return pressOf(f, e, i);
+        }
+    if (ownBait(s.world, f, e, reachOf(f))) return beat ? B.Attack | toward : toward;
     const reach = reachOf(f) + e.w / 2 + 4;
     if (Math.abs(dx) < reach && Math.abs(dy) < 26) {
       if (Math.abs(dx) > 5 && Math.sign(dx) !== f.facing) return toward;
@@ -139,7 +161,7 @@ export class Bot {
     if (stomps && !f.grounded && f.vy > -2 && dy > 14 && Math.abs(dx) < 40)
       return beat ? B.Down | toward : toward;
     // So do extra wings, and the feather, which needs only to see a foe.
-    if (f.build.passives.wings && !f.grounded && f.jumpsLeft > 0 && f.vy > 0)
+    if (f.stats.relics.includes('wing') && !f.grounded && f.jumpsLeft > 0 && f.vy > 0)
       if (dy > 0 && dy < 36 && Math.abs(dx) < 24) return beat ? B.Jump | toward : toward;
     if (f.stats.relics.includes('feather') && !f.grounded && f.dashesLeft > 0 && f.dashCd <= 0)
       if (Math.abs(dx) < 170 && Math.abs(dx) > 40 && Math.abs(dy) < 60) return B.Dash | toward;
@@ -180,7 +202,14 @@ export class Bot {
     if (f.grounded && y > f.y + 24 && Math.abs(x - f.x) < 60 && this.t % 60 < 20)
       return B.Down | move;
     // A closed alcove can only be left through its thin floor.
-    if (f.grounded && this.detour > 0 && this.t % 40 < 8) return B.Down;
+    if (this.sink > 0 && !f.grounded) {
+      this.sink--;
+      return move;
+    }
+    if (f.grounded && this.detour > 0 && this.t % 40 < 8) {
+      this.sink = 16;
+      return B.Down;
+    }
     // Holds jump to rise, lets go near the top, then uses the air jump.
     const jump = f.grounded
       ? wall || gap || climb

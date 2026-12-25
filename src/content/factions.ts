@@ -35,7 +35,7 @@ export const FACTIONS: Record<Faction, FactionSpec> = {
     motto: 'Fall once. Rise forever.',
     trait: 'Grace',
     traitText:
-      'Skills mark foes. The third mark smites them and veils you. Marks of the slain fly on. One more air jump, and hold jump to glide.',
+      'Spells mark foes. The third mark smites them and veils you. Marks of the slain fly on. One more air jump, and hold jump to glide.',
     color: 0xe4bc5c,
     pale: 0xf8ecc8,
     dark: 0x3c3220,

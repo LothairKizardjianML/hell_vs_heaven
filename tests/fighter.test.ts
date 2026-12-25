@@ -133,15 +133,17 @@ describe('fighter attacks', () => {
     expect(f.hp).toBeLessThan(10 + f.stats.maxHp * 0.1);
   });
 
-  it('prolongs Blood Pact with weapon hits, up to a limit', () => {
-    const left = (start: number, swing: boolean): number => {
+  it('prolongs Blood Pact with weapon hits at its last rank, up to a limit', () => {
+    const left = (start: number, swing: boolean, rank = 3): number => {
       const { w, f } = flatWorld('arena');
       w.fighters.push(newFighter(w, 1, newBuild('heaven'), f.x + 26, 160));
-      f.rage = start;
+      f.pact = start;
+      f.pactRank = rank;
       for (let i = 0; i < 20; i++) w.step([swing && i < 2 ? B.Attack : 0, 0]);
-      return f.rage;
+      return f.pact;
     };
     expect(left(200, true)).toBeGreaterThan(left(200, false) + 20);
+    expect(left(200, true, 1)).toBeLessThanOrEqual(left(200, false));
     expect(left(480, true)).toBeLessThanOrEqual(480);
   });
 

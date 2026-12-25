@@ -1,7 +1,6 @@
 import { text } from '../art/font';
 import { drawAhead } from '../art/sprites';
-import type { TrackId } from '../audio/music';
-import { music } from '../audio/music';
+import { music, type TrackId } from '../audio/conductor';
 import type { Faction } from '../content/factions';
 import type { Input } from '../input/input';
 import type { Difficulty } from '../sim/run';

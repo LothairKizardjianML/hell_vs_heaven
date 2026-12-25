@@ -1,193 +1,3 @@
-import type { Faction } from './factions';
-
-export type PassiveId =
-  | 'might'
-  | 'vigor'
-  | 'swift'
-  | 'precision'
-  | 'leech'
-  | 'haste'
-  | 'wings'
-  | 'guard'
-  | 'brand'
-  | 'force'
-  | 'dashing'
-  | 'fortune';
-
-export interface PassiveSpec {
-  id: PassiveId;
-  name: Record<Faction, string>;
-  max: number;
-  /** One text, or one for each side where they differ. */
-  text: string | Record<Faction, string>;
-}
-
-const passives: PassiveSpec[] = [
-  { id: 'might', name: { hell: 'Wrath', heaven: 'Zeal' }, max: 5, text: '+12% damage' },
-  {
-    id: 'vigor',
-    name: { hell: 'Thick Hide', heaven: 'Divine Vigor' },
-    max: 5,
-    text: '+20 health, harder to launch',
-  },
-  {
-    id: 'swift',
-    name: { hell: 'Hellhound Legs', heaven: 'Tailwind' },
-    max: 4,
-    text: '+7% move speed',
-  },
-  {
-    id: 'precision',
-    name: { hell: 'Cruelty', heaven: 'Insight' },
-    max: 5,
-    text: '+7% crit chance',
-  },
-  {
-    id: 'leech',
-    name: { hell: 'Blood Feast', heaven: 'Communion' },
-    max: 4,
-    text: '+3% lifesteal',
-  },
-  {
-    id: 'haste',
-    name: { hell: 'Impatience', heaven: 'Devotion' },
-    max: 5,
-    text: '-8% skill cooldowns',
-  },
-  {
-    id: 'wings',
-    name: { hell: 'Bat Wings', heaven: 'Third Wing' },
-    max: 2,
-    text: '+1 air jump. Air jumps strike foes below',
-  },
-  {
-    id: 'guard',
-    name: { hell: 'Bone Plate', heaven: 'Blessed Mail' },
-    max: 5,
-    text: '-7% damage taken',
-  },
-  {
-    id: 'brand',
-    name: { hell: 'Hellbrand', heaven: 'Holy Mark' },
-    max: 3,
-    text: {
-      hell: 'Weapon hits burn. More ranks burn hotter',
-      heaven: 'Weapon hits mark foes. More ranks, harsher verdicts',
-    },
-  },
-  {
-    id: 'force',
-    name: { hell: 'Brutality', heaven: 'Smiting' },
-    max: 5,
-    text: '+8% launch power. Thrown monsters crash harder',
-  },
-  {
-    id: 'dashing',
-    name: { hell: 'Smokestep', heaven: 'Lightstep' },
-    max: 3,
-    text: '-18% dash cooldown, dash cuts foes',
-  },
-  {
-    id: 'fortune',
-    name: { hell: 'Greed', heaven: 'Providence' },
-    max: 3,
-    text: '+30% coins and experience',
-  },
-];
-
-export const PASSIVES = Object.fromEntries(passives.map((p) => [p.id, p])) as Record<
-  PassiveId,
-  PassiveSpec
->;
-export const PASSIVE_IDS = passives.map((p) => p.id);
-
-export const passiveText = (id: PassiveId, f: Faction): string => {
-  const { text } = PASSIVES[id];
-  return typeof text === 'string' ? text : text[f];
-};
-
-export type OathId = 'execution' | 'contagion' | 'bulwark' | 'phantom' | 'skyfall' | 'hunger';
-
-export interface OathSpec {
-  id: OathId;
-  name: string;
-  text: string;
-  /** The two passives it takes, and how many ranks of each. */
-  needs: readonly [readonly [PassiveId, number], readonly [PassiveId, number]];
-}
-
-/** Powers sworn by themselves once two passives that belong together are owned. */
-export const OATHS: readonly OathSpec[] = [
-  {
-    id: 'execution',
-    name: 'Execution',
-    text: 'Critical hits deal 25% more damage.',
-    needs: [
-      ['might', 2],
-      ['precision', 2],
-    ],
-  },
-  {
-    id: 'contagion',
-    name: 'Contagion',
-    text: 'Your hits deal 10% more to burning or marked foes.',
-    needs: [
-      ['leech', 2],
-      ['brand', 1],
-    ],
-  },
-  {
-    id: 'bulwark',
-    name: 'Bulwark',
-    text: 'Your shield loses 40% less. Blocked blows hurt back.',
-    needs: [
-      ['vigor', 2],
-      ['guard', 2],
-    ],
-  },
-  {
-    id: 'phantom',
-    name: 'Phantom',
-    text: 'The first weapon hit within 1s of a dash deals +40%.',
-    needs: [
-      ['swift', 2],
-      ['dashing', 1],
-    ],
-  },
-  {
-    id: 'skyfall',
-    name: 'Skyfall',
-    text: 'Weapon hits in the air deal +25%.',
-    needs: [
-      ['wings', 1],
-      ['force', 2],
-    ],
-  },
-  {
-    id: 'hunger',
-    name: 'Hunger',
-    text: 'Skill hits take 0.4s off your cooldowns.',
-    needs: [
-      ['haste', 2],
-      ['fortune', 1],
-    ],
-  },
-];
-
-/** The oath a passive belongs to. */
-export const oathOf = (id: PassiveId): OathSpec =>
-  OATHS.find((o) => o.needs.some(([p]) => p === id))!;
-
-/** Small upgrades without a limit, offered once a pool of cards runs dry. */
-export type MasteryId = 'power' | 'body' | 'focus';
-
-export const MASTERIES: Record<MasteryId, { name: string; text: string; icon: PassiveId }> = {
-  power: { name: 'Mastery of Power', text: '+3% damage', icon: 'might' },
-  body: { name: 'Mastery of Body', text: '+8 health, a bit harder to launch', icon: 'vigor' },
-  focus: { name: 'Mastery of Focus', text: '-2% skill cooldowns', icon: 'haste' },
-};
-export const MASTERY_IDS = Object.keys(MASTERIES) as MasteryId[];
-
 export type RelicId =
   | 'ember'
   | 'horn'
@@ -201,10 +11,28 @@ export type RelicId =
   | 'feather'
   | 'titan'
   | 'glass'
+  | 'spurs'
+  | 'wing'
+  | 'heart'
+  | 'plate'
+  | 'die'
+  | 'purse'
+  | 'smoke'
+  | 'quill'
   | ForgedRelicId;
 
 /** Made of two relics. Each does what both of them did, and a little more. */
-export type ForgedRelicId = 'cataclysm' | 'crown' | 'moth' | 'choir' | 'lasthour' | 'colossus';
+export type ForgedRelicId =
+  | 'cataclysm'
+  | 'crown'
+  | 'moth'
+  | 'choir'
+  | 'lasthour'
+  | 'colossus'
+  | 'palehorse'
+  | 'keep'
+  | 'raven'
+  | 'gambler';
 
 export interface RelicSpec {
   id: RelicId;
@@ -264,6 +92,44 @@ const relics: RelicSpec[] = [
   },
   { id: 'glass', name: 'Glass Idol', rarity: 3, text: '+30% damage dealt, +15% damage taken.' },
   {
+    id: 'spurs',
+    name: "Rider's Spurs",
+    rarity: 1,
+    text: '+8% move speed. Blows struck at a run deal +25%.',
+  },
+  {
+    id: 'wing',
+    name: 'Torn Wing',
+    rarity: 1,
+    text: '+1 air jump. Air jumps strike foes below.',
+  },
+  { id: 'heart', name: 'Ox Heart', rarity: 1, text: '+45 health, harder to launch.' },
+  {
+    id: 'plate',
+    name: 'Bone Plate',
+    rarity: 1,
+    text: '-12% damage taken. Your shield loses 40% less.',
+  },
+  {
+    id: 'die',
+    name: 'Loaded Die',
+    rarity: 2,
+    text: '+15% crit chance. Critical hits deal 25% more.',
+  },
+  {
+    id: 'purse',
+    name: "Miser's Purse",
+    rarity: 0,
+    text: '+40% coins. The slain leave things behind more often.',
+  },
+  {
+    id: 'smoke',
+    name: 'Smoke Vial',
+    rarity: 2,
+    text: 'Dashes come back sooner and cut foes. The first blow after one deals +40%.',
+  },
+  { id: 'quill', name: 'Black Quill', rarity: 2, text: '-15% spell cooldowns.' },
+  {
     id: 'cataclysm',
     name: 'Cataclysm Core',
     rarity: 4,
@@ -295,7 +161,7 @@ const relics: RelicSpec[] = [
     id: 'lasthour',
     name: 'The Last Hour',
     rarity: 4,
-    text: 'Heavy hits cut cooldowns, and deal +50% after you are hit. -10% skill cooldowns.',
+    text: 'Heavy hits cut cooldowns, and deal +50% after you are hit. -10% spell cooldowns.',
     of: ['horn', 'hourglass'],
   },
   {
@@ -304,6 +170,34 @@ const relics: RelicSpec[] = [
     rarity: 4,
     text: '+45% damage dealt, harder to launch, a bit slower. +7% damage taken.',
     of: ['titan', 'glass'],
+  },
+  {
+    id: 'palehorse',
+    name: 'Pale Horse',
+    rarity: 4,
+    text: '+12% move speed. Dashes cut foes and come back sooner. Harder blows at a run and after a dash.',
+    of: ['spurs', 'smoke'],
+  },
+  {
+    id: 'keep',
+    name: 'Walking Keep',
+    rarity: 4,
+    text: '+70 health, -18% damage taken, harder to launch. Your shield loses 40% less.',
+    of: ['heart', 'plate'],
+  },
+  {
+    id: 'raven',
+    name: "Raven's Will",
+    rarity: 4,
+    text: '-22% spell cooldowns. +1 air jump, and air jumps strike foes below.',
+    of: ['wing', 'quill'],
+  },
+  {
+    id: 'gambler',
+    name: "Gambler's Skull",
+    rarity: 4,
+    text: '+22% crit chance, critical hits deal 25% more. +40% coins, and more is left behind.',
+    of: ['purse', 'die'],
   },
 ];
 
