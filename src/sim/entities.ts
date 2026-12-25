@@ -102,6 +102,9 @@ export interface Fighter extends Combatant {
   skillLevel: number;
   /** How the skill being cast has evolved, or 0. */
   skillForm: Form | 0;
+  /** Frames left in which Ascension can be followed by a dive, and the level of a dive under way. */
+  perch: number;
+  dive: number;
   /** Frames left before each slot is ready, and the full length for the HUD. */
   cd: [number, number];
   cdMax: [number, number];
@@ -342,6 +345,7 @@ export type GameEventType =
   | 'jump'
   | 'airjump'
   | 'gust'
+  | 'dive'
   | 'land'
   | 'dash'
   | 'swing'

@@ -115,8 +115,12 @@ export class Bot {
     }
 
     const toward = dx > 0 ? B.Right : B.Left;
+    if (f.dive > 0) return toward;
     for (const i of [0, 1] as const) {
       const skill = f.build.skills[i];
+      // Dives back down from Ascension, a little toward the foe.
+      if (skill?.id === 'ascend' && f.perch > 0 && !f.grounded && f.vy > -3 && dy > -30)
+        if (Math.abs(dx) < 60) return beat ? toward | (i === 0 ? B.Skill1 : B.Skill2) : toward;
       if (!skill || f.cd[i] > 0 || !beat) continue;
       const [reach, above, below] = RANGE[skill.id];
       if (Math.abs(dx) < reach && dy > -above && dy < below)

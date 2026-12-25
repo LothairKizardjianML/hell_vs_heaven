@@ -258,6 +258,7 @@ export class WorldView {
       every &&
       (f.state === 'dash' ||
         (f.state === 'skill' && (f.skill === 'rush' || f.skill === 'ascend')) ||
+        f.dive > 0 ||
         fast)
     )
       this.ghosts.push({
@@ -278,7 +279,7 @@ export class WorldView {
         life: [10, 24],
         size: [2, 5],
       });
-    if (f.state === 'skill' && f.skill === 'ascend')
+    if ((f.state === 'skill' && f.skill === 'ascend') || f.dive > 0)
       this.parts.burst(f.x, f.y - 4, {
         n: 3,
         colors: HOLY,
@@ -725,6 +726,11 @@ export class WorldView {
         if (to) this.flights.push({ x: e.x, y: e.y, to, n: e.n, age: 0 });
         return;
       }
+      case 'dive':
+        this.body(e.id).sy = 1.3;
+        say('dive');
+        parts.burst(e.x, e.y, { n: 14, colors: own, speed: [1, 3.4], life: [10, 22] });
+        return;
       case 'gust': {
         // Wind rolls down and outward from under the wings: down for Heaven, ash for Hell.
         const holy = e.tag === 'heaven';

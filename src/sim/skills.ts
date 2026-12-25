@@ -54,6 +54,21 @@ function fan(f: Fighter, n: number, spread: number, each: (vx: number, vy: numbe
   }
 }
 
+/** Frames from the start of Ascension in which it can turn into a dive. */
+const PERCH = 80;
+
+/** A dive from Ascension takes along whoever it meets on its way down. */
+export function diveStrike(w: World, f: Fighter, level: number): void {
+  const b = boxOf(f);
+  const box = { x: b.x - 12, y: b.y - 6, w: b.w + 24, h: b.h + 22 };
+  w.strike(box, f.team, hit(f, 7 * skillPower(level), 270, 7, 0.012), f.struck);
+}
+
+/** Where a dive from Ascension comes down. */
+export function diveBurst(w: World, f: Fighter, level: number): void {
+  w.blast(f.x, f.y - 14, 52, f.team, hit(f, 16 * skillPower(level), 58, 4, 0.022));
+}
+
 const countFor = (level: number): number => (level >= 5 ? 3 : level >= 3 ? 2 : 1);
 
 /** Where a skill from the sky should land: on foes first, else ahead. */
@@ -377,6 +392,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
       }
       f.invuln = Math.max(f.invuln, 9);
       f.vy = level >= 5 ? -10.5 : -9.4;
+      f.perch = PERCH;
       w.emit('shoot', f.x, f.y - 12, { tag: 'holy' });
     },
     during(w, f, level, form) {
@@ -526,7 +542,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
         y,
         form === 1 ? 84 : level >= 3 ? 128 : 92,
         44,
-        hit(f, 5 * k * (form === 2 ? 2.4 : 1), 80, 0, 0, { soft: true }),
+        hit(f, 7 * k * (form === 2 ? 1.9 : 1), 80, 0, 0, { soft: true }),
         {
           life: (level >= 4 ? 5 : 4) * 60,
           every: form === 1 ? 50 : 30,

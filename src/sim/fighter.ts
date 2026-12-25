@@ -7,7 +7,7 @@ import { arenaStats, computeStats, type Build } from './build';
 import { Contact, SHIELD, applyHit, breakShield, heal, stepStatus } from './combat';
 import { DECREE } from './decrees';
 import type { Fighter, FighterState, Hit } from './entities';
-import { SKILL_CASTS } from './skills';
+import { SKILL_CASTS, diveBurst, diveStrike } from './skills';
 import type { Mode, World } from './world';
 import { MOVES, type Move, type MoveId } from '../content/weapons';
 import { SKILLS } from '../content/skills';
@@ -92,6 +92,8 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     skill: null,
     skillLevel: 1,
     skillForm: 0,
+    perch: 0,
+    dive: 0,
     cd: [0, 0],
     cdMax: [1, 1],
     stun: 0,
@@ -162,6 +164,10 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   if (f.invuln > 0) f.invuln--;
   if (f.flash > 0) f.flash--;
   if (f.dashCd > 0) f.dashCd--;
+  if (f.perch > 0) f.perch--;
+  // Whatever breaks the fall ends the dive.
+  if (!f.fastFall) f.dive = 0;
+  if (f.dive > 0) diveStrike(w, f, f.dive);
   if (f.ledgeCd > 0) f.ledgeCd--;
   const haste = (f.surge > 0 ? SOUL.haste : 1) + (w.decree === 'haste' ? DECREE.haste : 0);
   if (f.surge > 0) f.surge--;
@@ -245,6 +251,13 @@ function land(w: World, f: Fighter, wasGrounded: boolean, fell: number): void {
   if (wasGrounded) return;
   const hard = f.fastFall;
   f.fastFall = false;
+  f.perch = 0;
+  if (hard && f.dive > 0) {
+    diveBurst(w, f, f.dive);
+    f.lag = DIVE.lag[w.mode];
+    setState(f, 'lag');
+  }
+  f.dive = 0;
   if (fell > 2) w.emit('land', f.x, f.y, { n: fell, id: f.id });
   const slamming = f.state === 'attack' && f.move === 'slam' && f.moveT >= currentMove(f).startup;
   if (slamming || (hard && f.stats.relics.includes('boots'))) {
@@ -691,6 +704,24 @@ function onConnect(w: World, f: Fighter, m: Move): void {
   }
 }
 
+/** Turns the fall after Ascension into a dive, if there is ground to dive to. */
+function startDive(w: World, f: Fighter, level: number, key: 'skill1' | 'skill2'): void {
+  if (f.grounded || w.map.floorBelow(f.x, f.y, DIVE.depth) === null) return;
+  f.buf[key] = 0;
+  f.perch = 0;
+  f.dive = level;
+  f.fastFall = true;
+  f.struck.clear();
+  f.vx = axisX(f) * DIVE.drift;
+  w.emit('dive', f.x, f.y - f.h / 2, { id: f.id, tag: f.faction });
+}
+
+/**
+ * How many tiles down a dive looks for ground, its drift, and the pause after it lands. In a duel
+ * that is long enough to be punished for a miss.
+ */
+export const DIVE = { depth: 16, drift: 2.4, lag: { run: 9, arena: 24 } } as const;
+
 function trySkill(w: World, f: Fighter): boolean {
   for (const slot of [0, 1] as const) {
     const key = slot === 0 ? 'skill1' : 'skill2';
@@ -700,7 +731,10 @@ function trySkill(w: World, f: Fighter): boolean {
       f.buf[key] = 0;
       continue;
     }
-    if (f.cd[slot] > 0) continue;
+    if (f.cd[slot] > 0) {
+      if (s.id === 'ascend' && f.perch > 0) startDive(w, f, s.level, key);
+      continue;
+    }
     f.buf[key] = 0;
     const dir = axisX(f);
     if (dir !== 0) f.facing = dir;

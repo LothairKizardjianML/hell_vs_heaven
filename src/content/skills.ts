@@ -110,10 +110,10 @@ const list: SkillSpec[] = [
     id: 'ascend',
     faction: 'heaven',
     name: 'Ascension',
-    cooldown: 4.5,
+    cooldown: 4.2,
     cast: 4,
-    total: 30,
-    text: 'Soar upward, striking all in your path. Great for getting back.',
+    total: 25,
+    text: 'Soar upward, striking all in your path. Press again to dive, dragging foes down into a burst of light.',
     upgrades: ['+25% damage', 'Bursts into feathers', '+25% damage', 'Higher, bigger burst'],
   },
   {

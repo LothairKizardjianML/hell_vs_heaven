@@ -541,6 +541,13 @@ export class CpuBrain {
     const level = Math.abs(dy) < 30;
     for (const i of [0, 1] as const) {
       const s = me.build.skills[i];
+      // What went up comes down on whoever is below.
+      if (s?.id === 'ascend' && me.perch > 0 && !me.grounded && me.vy > -3) {
+        if (dist < 44 && dy > -24 && this.rng.chance(this.skill.attack)) {
+          this.tap = i === 0 ? B.Skill1 : B.Skill2;
+          return true;
+        }
+      }
       if (!s || me.cd[i] > 0) continue;
       const good =
         this.suits(me, s.id, s.form, dist, dy) ??

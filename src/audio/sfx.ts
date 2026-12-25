@@ -245,6 +245,10 @@ const SOUNDS = {
   select: (v) => v.notes([660, 990], 0.05, 0.12, 'square', 0.07),
   back: (v) => v.notes([500, 330], 0.05, 0.1, 'square', 0.06),
   tick: (v) => v.tone({ from: 1000, time: 0.05, vol: 0.12 }),
+  dive: (v) =>
+    v
+      .hiss({ time: 0.22, filter: 'bandpass', from: 2600, to: 500, vol: 0.3 })
+      .tone({ type: 'sine', from: 980, to: 260, time: 0.2, vol: 0.16 }),
   clash: (v) =>
     v
       .hiss({ time: 0.16, filter: 'lowpass', from: 2200, to: 180, vol: 0.5 })
