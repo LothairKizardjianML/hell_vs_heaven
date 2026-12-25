@@ -62,7 +62,7 @@ const HEAVEN: readonly Dress[] = [
 ];
 
 /** How each weapon is carried: what a player sees most of the time. */
-const STANCES: Record<WeaponClass, Stance> = {
+export const STANCES: Record<WeaponClass, Stance> = {
   hellfang: { af: -4, ef: 52, wp: -24, lean: 9 },
   scythe: { af: 26, ef: 62, wp: 62, lean: 8 },
   maul: { af: 30, ef: 96, wp: 128, lean: 5, two: 0 },
