@@ -1,6 +1,7 @@
 import { along, joints, type Joints, type Pt } from '../art/figure';
 import { makeCanvas, type Sprite } from '../art/pixels';
 import { ANIMS, LOOPING, PLANTED, type AnimId, type Pose } from '../art/poses';
+import { later } from '../art/sprites';
 import { css, type G } from './brush';
 import { Chain } from './chain';
 import { CONTOUR, bake, fineFor, flatten, type Doll, type Mood, type Tex } from './doll';
@@ -148,7 +149,7 @@ export class Puppet {
   /** Says which moment of which gesture to show next. */
   play(anim: AnimId, t: number): void {
     const again = !LOOPING.has(anim) && t < this.at - 0.2;
-    this.fresh = anim !== this.anim || again;
+    this.fresh ||= anim !== this.anim || again;
     this.anim = anim;
     this.at = t;
   }
@@ -323,7 +324,8 @@ export class Puppet {
   /** Moves on to the time of `s` and draws the figure. `flat` paints all of it in one colour. */
   draw(g: G, s: Stand, flat?: number): void {
     const dt = Number.isNaN(this.clock) ? 0 : Math.max(0, Math.min(0.05, s.time - this.clock));
-    this.clock = s.time;
+    // Afterimages are taken a little ahead of the picture.
+    this.clock = Number.isNaN(this.clock) ? s.time : Math.max(this.clock, s.time);
     const p = this.pose(dt);
     const planted = PLANTED.has(this.anim);
     const bones = this.doll as never;
@@ -422,7 +424,7 @@ export class Puppet {
 
   /** The figure as it stands now, in one colour, to be left behind as an afterimage. */
   echo(s: Stand, color: number, k = 3): Sprite {
-    const [w, h, ox, oy] = [110, 100, 55, 76];
+    const [w, h, ox, oy] = [132, 132, 66, 79];
     const img = makeCanvas(w * k, h * k);
     const g = img.getContext('2d')!;
     g.setTransform(k, 0, 0, k, (ox - s.x) * k, (oy - s.y) * k);
@@ -438,11 +440,13 @@ export class Puppet {
   }
 }
 
-/** Everything a doll needs is painted now rather than in the middle of a fight. */
-export function dress(doll: Doll, k: number): void {
-  const w = wardrobe(doll, fineFor(k));
-  for (const key of ['chest', 'hips', 'head:calm', 'head:shut', 'head:fierce', 'head:hurt'])
-    w.get(key, false);
-  for (const key of [...Object.keys(doll.limbs), 'weapon'])
-    for (const far of [false, true]) w.get(key, far);
+/** Has all that a doll needs at a size painted soon, rather than in the middle of a fight. */
+export function dress(doll: Doll, scale: number): void {
+  const w = wardrobe(doll, fineFor(scale));
+  const single = ['chest', 'hips', 'halo', 'head:calm', 'head:shut', 'head:fierce', 'head:hurt'];
+  const pairs = [...Object.keys(doll.limbs), 'weapon'];
+  later([
+    ...single.map((key) => () => void w.get(key, false)),
+    ...pairs.flatMap((key) => [false, true].map((far) => () => void w.get(key, far))),
+  ]);
 }

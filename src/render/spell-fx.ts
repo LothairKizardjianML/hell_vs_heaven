@@ -1,3 +1,4 @@
+import type { Motion, Shown } from './troupe';
 import { FxLayer, type RampId } from './fx-layer';
 import type { Particles } from './particles';
 import { flame, shotArt } from '../art/fx';
@@ -77,8 +78,8 @@ export interface Stage {
   fx: FxLayer;
   parts: Particles;
   kick(n: number): void;
-  /** The picture of a fighter as they would stand or strike. */
-  pose(f: Fighter, state: 'idle' | 'light' | 'heavy', k: number): Sprite;
+  /** Draws someone who takes after a fighter, as they would stand or strike. */
+  twin(g: CanvasRenderingContext2D, id: number, of: Fighter, now: Motion, how: Shown): void;
 }
 
 /** Draws everything that spells put into the world, and what falls from foes. */
@@ -364,23 +365,23 @@ export class SpellFx {
         this.star(g, t.x, mid, 5 + Math.sin(time * 5 + t.id), alpha);
         break;
       case 'likeness': {
-        const s = this.stage.pose(t.owner, 'idle', time * 0.8);
+        const now: Motion = { anim: 'idle', t: time * 0.8 };
         this.shine(g, t.x, mid, 32, 0xffe9a0, 0.5);
-        this.put(g, s, t.x, t.y, { facing, alpha: 0.78 * alpha });
-        this.put(g, { ...s, img: silhouette(s.img, '#fff0b8') }, t.x, t.y, {
-          facing,
-          alpha: 0.3 + 0.14 * Math.sin(time * 6),
-        });
+        const at = { x: t.x, y: t.y, facing, floor: t.y };
+        this.stage.twin(g, t.id, t.owner, now, { ...at, alpha: 0.78 * alpha });
+        const gleam = 0.3 + 0.14 * Math.sin(time * 6);
+        this.stage.twin(g, t.id, t.owner, now, { ...at, alpha: gleam, flat: 0xfff0b8 });
         break;
       }
       case 'second': {
         const busy = t.state !== '' && t.st < 22;
-        const pose = !busy ? 'idle' : t.state === 'crushes' ? 'heavy' : 'light';
-        const s = this.stage.pose(t.owner, pose, busy ? t.st / 22 : time * 0.8);
-        const pale = { ...s, img: silhouette(s.img, '#ffe9b0') };
+        const now: Motion = busy
+          ? { anim: t.state === 'crushes' ? 'heavy' : 'light1', t: t.st / 22 }
+          : { anim: 'idle', t: time * 0.8 };
+        const at = { x: t.x, y: t.y, facing };
         this.shine(g, t.x, mid, 30, 0xffe9a0, 0.4);
-        this.put(g, s, t.x, t.y, { facing, alpha: 0.55 * alpha });
-        this.put(g, pale, t.x, t.y, { facing, alpha: 0.42 });
+        this.stage.twin(g, t.id, t.owner, now, { ...at, alpha: 0.55 * alpha });
+        this.stage.twin(g, t.id, t.owner, now, { ...at, alpha: 0.42, flat: 0xffe9b0 });
         break;
       }
       case 'cherub':

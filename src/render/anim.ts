@@ -6,21 +6,22 @@ import {
   chargerFrame,
   diggerFrame,
   flyerFrame,
-  heroFor,
   hopperFrame,
-  LOOPING,
   prepare,
   rigFrame,
 } from '../art/sprites';
 import type { Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
 import { SKILLS } from '../content/skills';
-import { clamp } from '../core/math';
-import { MOVES, starter, type Weapon } from '../content/weapons';
+import { MOVES, starter } from '../content/weapons';
+import { heroDoll } from '../puppet/cast';
+import type { Doll } from '../puppet/doll';
+import { dress } from '../puppet/puppet';
 import { INVADER_WINDUP, PRAYER } from '../sim/enemies';
 import type { Enemy, Fighter } from '../sim/entities';
 import { SMALL } from '../sim/traits';
 import { lordSprite } from './lords';
+import type { Motion } from './troupe';
 
 /** How spells are cast, for those that are not simply thrown. */
 const SKILL_ANIM: Partial<Record<SkillId, AnimId>> = {
@@ -55,6 +56,9 @@ const SKILL_ANIM: Partial<Record<SkillId, AnimId>> = {
   secondself: 'raise',
   smallchoir: 'raise',
 };
+/** Pixels to a unit that the world is painted at on a large screen. */
+export const FILM = 4;
+
 /** Those who bare themselves stand with open arms. */
 const BARED: readonly SkillId[] = ['spite', 'deadman', 'emptyrobe'];
 
@@ -65,10 +69,9 @@ export function swingTime(t: number, startup: number, active: number, total: num
   return 0.56 + (0.44 * (t - startup - active)) / Math.max(1, total - startup - active);
 }
 
-/** `stride` counts distance walked, so that feet match the ground. */
-export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: number): Sprite {
-  const look = heroFor(f.faction, alt, f.build.weapon);
-  const loop = (id: AnimId, t: number): Sprite => rigFrame(look, id, t, LOOPING.has(id));
+/** What a fighter is doing. `stride` counts distance walked, so that feet match the ground. */
+export function fighterMotion(f: Fighter, stride: number, time: number): Motion {
+  const loop = (anim: AnimId, t: number): Motion => ({ anim, t });
   switch (f.state) {
     case 'attack': {
       const m = MOVES[f.moveCls][f.move];
@@ -105,19 +108,8 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
   }
 }
 
-/** A fighter as they would stand, or a moment of their swing, for whatever takes after them. */
-export function poseSprite(
-  f: Fighter,
-  alt: boolean,
-  state: 'idle' | 'light' | 'heavy',
-  k: number,
-): Sprite {
-  const look = heroFor(f.faction, alt, f.build.weapon);
-  if (state === 'idle') return rigFrame(look, 'idle', k, true);
-  return rigFrame(look, state === 'heavy' ? 'heavy' : 'light1', clamp(k, 0, 1), false);
-}
-
-const invaderArm = (f: Faction): Weapon => ({ ...starter(f), rarity: 2 });
+/** Invaders wear the second colours of their side. */
+export const invaderDoll = (f: Faction): Doll => heroDoll(f, true, { ...starter(f), rarity: 2 });
 
 /** Gets the foes of one side ready while the first room is still calm. */
 export function prepareFoes(faction: Faction): void {
@@ -126,15 +118,7 @@ export function prepareFoes(faction: Faction): void {
   prepare(FOES.caster[faction], [...common, faction === 'heaven' ? 'shoot' : 'cast']);
   prepare(FOES.brute[faction], [...common, 'heavy']);
   if (faction === 'heaven') prepare(FOES.mourner.heaven, [...common, 'raise', 'cast']);
-  prepare(heroFor(faction, true, invaderArm(faction)), [
-    ...common,
-    'light1',
-    'light2',
-    'heavy',
-    'stab',
-    'jump',
-    'fall',
-  ]);
+  dress(invaderDoll(faction), FILM);
 }
 
 /** When an invader's second cut comes, as in the simulation. */
@@ -202,33 +186,8 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
               : 0.5;
       return hopperFrame(e.faction, squash, time, size);
     }
-    case 'invader': {
-      const look = heroFor(e.faction, true, invaderArm(e.faction));
-      const thrust = e.pattern === 'thrust';
-      const swing: AnimId = thrust ? 'stab' : e.pattern === 'crush' ? 'heavy' : 'light1';
-      const pace = [
-        INVADER_WINDUP[e.pattern],
-        thrust ? 12 : 6,
-        thrust ? 18 : 16,
-        e.pattern === 'crush' ? 42 : 30,
-      ] as const;
-      if (e.state === 'strike' && e.pattern === 'combo') {
-        // Two cuts: the second is raised out of the end of the first.
-        const second = e.t > SECOND_CUT - 5;
-        const k = e.t < SECOND_CUT ? 0.36 : foeTime('strike', e.t - SECOND_CUT, pace);
-        return rig(look, second ? 'light2' : swing, second ? k : foeTime('strike', e.t, pace));
-      }
-      if (e.state === 'recover' && e.pattern === 'combo')
-        return rig(look, 'light2', foeTime(e.state, e.t, pace));
-      if (e.state === 'windup' || e.state === 'strike' || e.state === 'recover')
-        return rig(look, swing, foeTime(e.state, e.t, pace));
-      if (e.state === 'guard') return rig(look, 'light1', 0.12);
-      if (e.state === 'stun') return rig(look, 'hurt', time * 4, true);
-      if (!e.grounded) return rig(look, e.vy < 0 ? 'jump' : 'fall', 0, e.vy >= 0);
-      return Math.abs(e.vx) > 0.15
-        ? rig(look, 'run', stride / 40, true)
-        : rig(look, 'idle', time * 0.8, true);
-    }
+    case 'invader':
+      throw new Error('Invaders are painted, not carved.');
     default: {
       const look = FOES[e.kind][e.faction];
       const bow = e.kind === 'caster' && e.faction === 'heaven';
@@ -256,4 +215,31 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
         : rig(look, 'idle', time * 0.8, true);
     }
   }
+}
+
+/** What an invader is doing. They fight like champions, only slower. */
+export function invaderMotion(e: Enemy, stride: number, time: number): Motion {
+  const say = (anim: AnimId, t: number): Motion => ({ anim, t });
+  const thrust = e.pattern === 'thrust';
+  const swing: AnimId = thrust ? 'stab' : e.pattern === 'crush' ? 'heavy' : 'light1';
+  const pace = [
+    INVADER_WINDUP[e.pattern],
+    thrust ? 12 : 6,
+    thrust ? 18 : 16,
+    e.pattern === 'crush' ? 42 : 30,
+  ] as const;
+  if (e.state === 'strike' && e.pattern === 'combo') {
+    // Two cuts: the second is raised out of the end of the first.
+    const second = e.t > SECOND_CUT - 5;
+    const k = e.t < SECOND_CUT ? 0.36 : foeTime('strike', e.t - SECOND_CUT, pace);
+    return say(second ? 'light2' : swing, second ? k : foeTime('strike', e.t, pace));
+  }
+  if (e.state === 'recover' && e.pattern === 'combo')
+    return say('light2', foeTime(e.state, e.t, pace));
+  if (e.state === 'windup' || e.state === 'strike' || e.state === 'recover')
+    return say(swing, foeTime(e.state, e.t, pace));
+  if (e.state === 'guard') return say('light1', 0.12);
+  if (e.state === 'stun') return say('hurt', time * 4);
+  if (!e.grounded) return say(e.vy < 0 ? 'jump' : 'fall', time * 3);
+  return Math.abs(e.vx) > 0.15 ? say('run', stride / 40) : say('idle', time * 0.8);
 }

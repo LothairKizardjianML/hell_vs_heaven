@@ -1,6 +1,8 @@
+import { heroDoll } from '../puppet/cast';
+import { dress } from '../puppet/puppet';
+import { FILM } from '../render/anim';
 import { placeOf } from '../art/place';
 import { paragraph, text } from '../art/font';
-import { heroFor, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { FACTIONS, type Faction } from '../content/factions';
 import { settings, saveSettings } from '../core/settings';
@@ -44,7 +46,7 @@ export class TrainingScene implements Scene {
       () => game.go(() => new TitleScene(game)),
       () => this.training.match.world.fighters[0].build.weapon.cls,
     );
-    for (const f of match.world.fighters) preloadHero(heroFor(f.faction, false, f.build.weapon));
+    for (const f of match.world.fighters) dress(heroDoll(f.faction, false, f.build.weapon), FILM);
     game.input.solo = true;
     game.track('arena');
     settings.trained = true;
@@ -73,7 +75,7 @@ export class TrainingScene implements Scene {
       const y = (dummy.y - dummy.h - 24 - cam.y) * cam.zoom;
       text(g, '!', x, y - 8, { align: 'center', scale: 3, color: 0xffd040, edge: 0x7a1010 });
     }
-    drawArenaHud(g, match, game.input, ['You', 'Dummy'], [false, false], game.time, true);
+    drawArenaHud(g, match, game.input, ['You', 'Dummy'], [false, false], true);
 
     const color = FACTIONS[match.world.fighters[0].faction].color;
     panel(g, 130, 8, 380, 62, color, true, 0.88);

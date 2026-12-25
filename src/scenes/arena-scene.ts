@@ -1,6 +1,8 @@
+import { heroDoll } from '../puppet/cast';
+import { dress } from '../puppet/puppet';
+import { FILM } from '../render/anim';
 import { placeOf } from '../art/place';
 import { text } from '../art/font';
-import { heroFor, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
@@ -62,7 +64,7 @@ export class ArenaScene implements Scene {
       () => game.go(() => new TitleScene(game)),
       () => this.builds[0].weapon.cls,
     );
-    builds.forEach((b, i) => preloadHero(heroFor(b.faction, this.alts[i], b.weapon)));
+    builds.forEach((b, i) => dress(heroDoll(b.faction, this.alts[i], b.weapon), FILM));
     game.input.solo = config.solo;
     game.track(decider ? 'last' : 'arena');
   }
@@ -105,7 +107,7 @@ export class ArenaScene implements Scene {
     const { match, view, game } = this;
     view.draw(g, VIEW);
     this.tags(g);
-    drawArenaHud(g, match, game.input, this.names, this.alts, game.time, this.config.solo);
+    drawArenaHud(g, match, game.input, this.names, this.alts, this.config.solo);
 
     if (match.t < COUNTDOWN) {
       const n = 3 - Math.floor((match.t - 20) / 60);

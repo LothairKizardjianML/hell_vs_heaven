@@ -1,5 +1,6 @@
 import { openBank } from './audio/bank';
 import { setVolume, unlockAudio } from './audio/engine';
+import { beat } from './core/beat';
 import { settings } from './core/settings';
 import { Input } from './input/input';
 import { showGallery } from './render/gallery';
@@ -46,9 +47,12 @@ function start(): void {
     behind = Math.min(behind + now - last, 100);
     last = now;
     while (behind >= STEP) {
+      beat.n++;
       game.update();
+
       behind -= STEP;
     }
+    beat.part = behind / STEP;
     g.setTransform(scale, 0, 0, scale, 0, 0);
     g.imageSmoothingEnabled = false;
     game.draw(g);

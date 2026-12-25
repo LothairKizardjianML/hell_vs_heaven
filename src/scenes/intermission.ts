@@ -1,6 +1,6 @@
+import { heroDoll } from '../puppet/cast';
 import { text } from '../art/font';
 import { drawPlace, huntPlace, paintAhead } from '../art/place';
-import { heroFor } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { DECREES } from '../content/decrees';
 import { FACTIONS, realmOf } from '../content/factions';
@@ -130,9 +130,9 @@ export class IntermissionScene implements Scene {
       const x = i ? 344 : 56;
       panel(g, x, 76, 240, 150, f.color, i === this.winner);
       const won = i === this.winner;
-      const look = heroFor(b.faction, i === 1 && same, b.weapon);
+      const look = heroDoll(b.faction, i === 1 && same, b.weapon);
       const cx = x + (i ? 180 : 60);
-      drawChampion(g, look, won ? 'win' : 'crouch', time * 0.8, cx, 212, 3, i === 1);
+      drawChampion(g, look, won ? 'win' : 'crouch', cx, 212, 3, i === 1);
       // Near the edge, clear of whatever the champion swings.
       const tx = x + (i ? 44 : 196);
       text(g, this.name(i), tx, 88, { align: 'center' });

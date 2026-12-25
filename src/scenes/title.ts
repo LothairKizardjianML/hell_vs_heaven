@@ -1,9 +1,9 @@
+import { heroDoll } from '../puppet/cast';
 import { text } from '../art/font';
-import type { Body } from '../art/heroes';
+import type { Doll } from '../puppet/doll';
 import { logo, type Logo } from '../art/logo';
 import { DENSITY, paste, silhouette } from '../art/pixels';
 import { drawPlace, paintAhead } from '../art/place';
-import { heroFor } from '../art/sprites';
 import { drawTerrain, type Terrain } from '../art/terrain';
 import { play } from '../audio/sfx';
 import { band, drawChampion, menuList, rect } from '../render/ui';
@@ -162,18 +162,18 @@ export class TitleScene implements Scene {
   }
 
   /** The two champions, face to face where the road broke. */
-  private ledge(g: CanvasRenderingContext2D, time: number): void {
+  private ledge(g: CanvasRenderingContext2D): void {
     const { img, reach, more } = road();
     if (!reach(0, GROUND[0].length * TILE, 3)) more();
     g.drawImage(img, ROAD_X, 0, img.width / DENSITY, img.height / DENSITY);
-    const look = (side: Faction, cls: WeaponClass): Body =>
-      heroFor(side, false, { cls, rarity: 1, affixes: [] });
-    drawChampion(g, look('hell', 'scythe'), 'idle', time * 0.6, 92, FLOOR * TILE, 2.5);
+    const look = (side: Faction, cls: WeaponClass): Doll =>
+      heroDoll(side, false, { cls, rarity: 1, affixes: [] });
+    drawChampion(g, look('hell', 'scythe'), 'idle', 92, FLOOR * TILE, 2.5);
     drawChampion(
       g,
       look('heaven', 'lance'),
       'idle',
-      time * 0.6 + 0.4,
+
       548,
       FLOOR * TILE,
       2.5,
@@ -185,7 +185,7 @@ export class TitleScene implements Scene {
     const { time } = this.game;
     drawPlace(g, 'gate', Math.sin(time * 0.11) * 16, 10, SCREEN_W, SCREEN_H, time);
     rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x140c18, 0.24);
-    this.ledge(g, time);
+    this.ledge(g);
     this.parts.draw(g);
     g.drawImage(vignette(), 0, 0, SCREEN_W, SCREEN_H);
 

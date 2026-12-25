@@ -46,7 +46,10 @@ import { clamp, lerp } from '../core/math';
 import type { Enemy, Entity, Fighter, GameEvent, Zone } from '../sim/entities';
 import { DOOR_LABELS, type Chest, type Grave, type Portal, type ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
-import { ELITE, enemySprite, fighterSprite, poseSprite } from './anim';
+import { ELITE, enemySprite, fighterMotion, invaderDoll, invaderMotion } from './anim';
+import { Troupe, type Shown } from './troupe';
+import { heroDoll } from '../puppet/cast';
+import { Between, Glide } from '../core/beat';
 import { SPELL_EVENTS, SpellFx } from './spell-fx';
 import { blaze, omens, thrown, wonders } from './lord-fx';
 import { moundSprite } from '../art/sprites';
@@ -76,7 +79,7 @@ interface Ghost {
   y: number;
   facing: number;
   age: number;
-  color: string;
+  color?: string;
 }
 
 interface Popup {
@@ -163,6 +166,13 @@ export class WorldView {
   private flashes: { color: string; k: number }[] = [];
   /** Everything is drawn here first, at one size of pixel, and then shown as large as the camera wants. */
   private readonly film = makeCanvas(1, 1);
+  /** Pixels of the film to a unit. */
+  private fine = DENSITY;
+  private readonly troupe = new Troupe();
+  private readonly between = new Between();
+  private readonly glide = new Glide();
+  /** The clock and the zoom one step ago. */
+  private was = { time: 0, zoom: 1 };
   /** Darkness over a room of the hunt until the part in sight is painted, then lifting. */
   private curtain: number;
   /** A cone of light where someone was knocked out. */
@@ -193,7 +203,10 @@ export class WorldView {
       fx: this.fx,
       parts: this.parts,
       kick: (n) => this.kick(n),
-      pose: (f, state, k) => poseSprite(f, alt[f.slot], state, k),
+      twin: (g, id, of, now, how) => {
+        this.troupe.move(`twin${id}`, heroDoll(of.faction, alt[of.slot], of.build.weapon), now);
+        this.troupe.draw(g, `twin${id}`, 1, this.time, how);
+      },
     });
   }
 
@@ -206,6 +219,7 @@ export class WorldView {
   /** Puts the camera on its target at once. */
   snap(view: View): void {
     this.follow(view, 1);
+    this.was.zoom = this.cam.zoom;
   }
 
   private follow(view: View, k: number): void {
@@ -240,6 +254,9 @@ export class WorldView {
 
   step(view: View): void {
     const { world } = this;
+    this.between.step();
+    this.troupe.step();
+    this.was = { time: this.time, zoom: this.cam.zoom };
     this.time += 1 / 60;
     this.terrain.more();
     this.follow(view, 0.11);
@@ -254,7 +271,12 @@ export class WorldView {
       const b = this.body(e.id);
       if (e.hitstop === 0) b.stride += Math.abs(e.vx);
       // A thrown foe leaves a trail for as long as it can knock others over.
-      if (e.hurler && Math.hypot(e.vx, e.vy) > HURL.min && world.frame % 2 === 0)
+      const flies = e.hurler && Math.hypot(e.vx, e.vy) > HURL.min && world.frame % 2 === 0;
+      if (e.kind === 'invader') {
+        const now = invaderMotion(e, b.stride, this.time);
+        this.troupe.move(`${e.id}`, invaderDoll(e.faction), now);
+        if (flies) this.echo(e, this.stand(e), 0xffe0a8, 1);
+      } else if (flies)
         this.ghosts.push({
           s: enemySprite(e, b.stride, this.time),
           x: e.x,
@@ -284,6 +306,23 @@ export class WorldView {
     this.kos = this.kos.filter((k) => k.age < 50);
     for (const f of this.flashes) f.k *= 0.82;
     this.flashes = this.flashes.filter((f) => f.k > 0.03);
+    this.glide.mark([
+      this.cam,
+      ...world.fighters,
+      ...world.enemies,
+      ...world.shots,
+      ...world.pickups.map((p) => p.body),
+    ]);
+  }
+
+  /** How a painted figure stands: its feet, its side, and whether there is ground for its cloth. */
+  private stand(e: Entity & { facing: number }): Shown {
+    return { x: e.x, y: e.y, facing: e.facing, floor: e.grounded ? e.y : undefined };
+  }
+
+  private echo(e: Entity, how: Shown, color: number, age: number): void {
+    const s = this.troupe.echo(`${e.id}`, this.time, how, color);
+    if (s) this.ghosts.push({ s, x: e.x, y: e.y, facing: 1, age });
   }
 
   private animate(f: Fighter): void {
@@ -292,6 +331,8 @@ export class WorldView {
     b.sy += (1 - b.sy) * 0.22;
     const fast = f.state === 'stun' && Math.hypot(f.vx, f.vy) > 6.5;
     b.spin = fast ? b.spin + 0.36 * -f.facing : 0;
+    const doll = heroDoll(f.faction, this.alt[f.slot], f.build.weapon);
+    this.troupe.move(`${f.id}`, doll, fighterMotion(f, b.stride, this.time));
     const every = this.world.frame % 2 === 0;
     if (
       every &&
@@ -300,14 +341,7 @@ export class WorldView {
         f.dive > 0 ||
         fast)
     )
-      this.ghosts.push({
-        s: fighterSprite(f, this.alt[f.slot], b.stride, this.time),
-        x: f.x,
-        y: f.y,
-        facing: f.facing,
-        age: 0,
-        color: f.faction === 'hell' ? '#ff6a2a' : '#ffe9a0',
-      });
+      this.echo(f, this.stand(f), f.faction === 'hell' ? 0xff6a2a : 0xffe9a0, 0);
     const colors = f.faction === 'hell' ? FIRE : HOLY;
     if (f.state === 'skill' && f.skill === 'rush')
       this.parts.burst(f.x, f.y - 13, {
@@ -1082,16 +1116,16 @@ export class WorldView {
     }
   }
 
-  /** Readies the film for a view, with one unit of the world at two of its pixels. */
+  /** Readies the film for a view. */
   private expose(w: number, h: number, camX: number, camY: number): CanvasRenderingContext2D {
     const { film } = this;
-    const [pw, ph] = [Math.ceil(w * DENSITY) + 4, Math.ceil(h * DENSITY) + 4];
+    const [pw, ph] = [Math.ceil(w * this.fine) + 4, Math.ceil(h * this.fine) + 4];
     if (film.width < pw || film.height < ph) {
       film.width = Math.max(film.width, pw);
       film.height = Math.max(film.height, ph);
     }
     const g = film.getContext('2d')!;
-    g.setTransform(DENSITY, 0, 0, DENSITY, 0, 0);
+    g.setTransform(this.fine, 0, 0, this.fine, 0, 0);
     g.imageSmoothingEnabled = false;
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
@@ -1103,7 +1137,21 @@ export class WorldView {
     return g;
   }
 
+  /** Shows the world where it is between its last two steps. */
   draw(screen: CanvasRenderingContext2D, view: View, props?: Props): void {
+    const { k } = this.between;
+    const { time, cam, was } = this;
+    const { zoom } = cam;
+    // Carved things stay sharp at any whole multiple of the size they were made at.
+    this.fine = DENSITY * Math.max(1, Math.ceil(screen.getTransform().a / DENSITY));
+    this.time = lerp(was.time, time, k);
+    cam.zoom = lerp(was.zoom, zoom, k);
+    this.glide.show(k, () => this.picture(screen, view, k, props));
+    this.time = time;
+    cam.zoom = zoom;
+  }
+
+  private picture(screen: CanvasRenderingContext2D, view: View, part: number, props?: Props): void {
     const { cam, world, terrain } = this;
     // Painting it at once would stop the game, which the other player would notice.
     const ms = this.curtain === 1 ? ROOM_MS : Infinity;
@@ -1145,14 +1193,14 @@ export class WorldView {
     this.spells.back(g);
     const lords = world.enemies.filter((e) => e.kind === 'boss');
     for (const e of lords) omens(g, world, e, this.time);
-    for (const e of world.enemies) this.enemy(g, e);
+    for (const e of world.enemies) this.enemy(g, e, part);
     this.passing(g);
     for (const s of this.ghosts) {
       g.globalAlpha = 0.5 * (1 - s.age / 14);
       this.put(g, s.s, s.x, s.y, s.facing, 1, 1, 0, s.color);
       g.globalAlpha = 1;
     }
-    for (const f of world.fighters) this.fighter(g, f);
+    for (const f of world.fighters) this.fighter(g, f, part);
     if (world.soul) this.soul(g, world.soul);
     for (const s of world.shots) if (!this.spells.shot(g, s)) this.shot(g, s);
     for (const e of lords) wonders(g, world, e, this.time);
@@ -1196,8 +1244,13 @@ export class WorldView {
     w: number,
     h: number,
   ): void {
-    const k = DENSITY;
-    g.drawImage(this.film, x * k, y * k, w * k, h * k, view.x, view.y, view.w, view.h);
+    const k = this.fine;
+    // At rest every pixel of the film falls on one of the screen. Any other zoom is smoothed.
+    const plain = Math.abs(w - view.w) < 0.01;
+    const at = (v: number): number => (plain ? Math.round(v * k) : v * k);
+    g.imageSmoothingEnabled = !plain;
+    g.drawImage(this.film, at(x), at(y), w * k, h * k, view.x, view.y, view.w, view.h);
+    g.imageSmoothingEnabled = false;
     g.drawImage(vignette(), view.x, view.y, view.w, view.h);
     for (const f of this.flashes) {
       g.globalAlpha = f.k;
@@ -1284,10 +1337,9 @@ export class WorldView {
     g.restore();
   }
 
-  private fighter(g: CanvasRenderingContext2D, f: Fighter): void {
+  private fighter(g: CanvasRenderingContext2D, f: Fighter, part: number): void {
     if (f.state === 'dead') return;
     const b = this.body(f.id);
-    const s = fighterSprite(f, this.alt[f.slot], b.stride, this.time);
     // Trembles while frozen by a hit.
     const jig =
       f.hitstop > 0 && f.state === 'stun'
@@ -1307,18 +1359,16 @@ export class WorldView {
       f.state !== 'stun' &&
       Math.floor(this.world.frame / 3) % 2 === 0;
     if (f.state === 'attack') this.trail(g, f, false);
-    g.globalAlpha = blink ? 0.45 : 1;
-    this.put(
-      g,
-      f.flash > 2 ? { ...s, img: silhouette(s.img) } : s,
-      f.x + jig,
-      f.y,
-      f.facing,
-      2 - b.sy,
-      b.sy,
-      b.spin,
-    );
-    g.globalAlpha = 1;
+    const how = this.stand(f);
+    this.troupe.draw(g, `${f.id}`, part, this.time, {
+      ...how,
+      x: how.x + jig,
+      sx: 2 - b.sy,
+      sy: b.sy,
+      spin: b.spin,
+      alpha: blink ? 0.45 : 1,
+      flat: f.flash > 2 ? 0xffffff : undefined,
+    });
     if (f.state === 'attack') this.trail(g, f, true);
     if (f.state === 'shield') this.bubble(g, f);
     if (f.ward > 0) this.veil(g, f);
@@ -1517,10 +1567,10 @@ export class WorldView {
     g.restore();
   }
 
-  private enemy(g: CanvasRenderingContext2D, e: Enemy): void {
+  private enemy(g: CanvasRenderingContext2D, e: Enemy, part: number): void {
     if (e.state === 'under') return this.furrow(g, e);
     const b = this.body(e.id);
-    const s = enemySprite(e, b.stride, this.time);
+    const s = e.kind === 'invader' ? null : enemySprite(e, b.stride, this.time);
     const scale = e.elite ? ELITE : e.small ? SMALL : 1;
     const traits = e.traits.map((t) => TRAITS[t]);
     const guarded = shelteredBy(this.world, e) !== undefined;
@@ -1573,7 +1623,7 @@ export class WorldView {
           : 0;
     if (e.kind === 'digger' && e.state === 'windup') this.grave(g, e);
     if (e.kind === 'mourner' && e.state === 'windup' && e.pattern === 'raise') this.prayer(g, e);
-    if (e.raised) {
+    if (e.raised && s) {
       // Not quite here, and worth nothing.
       g.globalAlpha *= 0.8;
       this.put(g, outline(s, 0xfbeab0), e.x + jig, e.y, e.facing);
@@ -1596,12 +1646,23 @@ export class WorldView {
         e.facing,
       );
     // The rim names the trait at a glance. Allies of a herald wear its colour.
+    let rimmed: number | undefined;
     const rims = guarded ? [TRAITS.herald] : traits;
     if (rims.length > 0) {
       const rim = rims[Math.floor(this.time * 1.5) % rims.length].color;
-      this.put(g, outline(s, rim), e.x + jig, e.y, e.facing);
+      if (s) this.put(g, outline(s, rim), e.x + jig, e.y, e.facing);
+      else rimmed = rim;
     }
-    this.put(g, e.flash > 2 ? { ...s, img: silhouette(s.img) } : s, e.x + jig, e.y, e.facing);
+    if (s)
+      this.put(g, e.flash > 2 ? { ...s, img: silhouette(s.img) } : s, e.x + jig, e.y, e.facing);
+    else
+      this.troupe.draw(g, `${e.id}`, part, this.time, {
+        ...this.stand(e),
+        x: e.x + jig,
+        size: scale,
+        flat: e.flash > 2 ? 0xffffff : undefined,
+        rim: rimmed,
+      });
     if (rise < 1) g.restore();
     g.globalAlpha = 1;
     if (e.kind === 'digger' && e.grounded && (rise < 1 || e.pattern === 'open'))

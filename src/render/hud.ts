@@ -1,6 +1,6 @@
 import { LINE, measure, paragraph, text, wrap } from '../art/font';
 import { mix } from '../art/pixels';
-import { heroFor } from '../art/sprites';
+import { heroDoll } from '../puppet/cast';
 import { bossName } from '../content/bosses';
 import { ENEMIES } from '../content/enemies';
 import { DECREES, type Decree } from '../content/decrees';
@@ -409,7 +409,6 @@ export function drawArenaHud(
   input: Input,
   names: [string, string],
   alts: [boolean, boolean],
-  time: number,
   solo: boolean,
 ): void {
   m.world.fighters.forEach((f, i) => {
@@ -423,8 +422,8 @@ export function drawArenaHud(
     g.beginPath();
     g.rect(x + 1, y - 30, 48, 75);
     g.clip();
-    const look = heroFor(f.faction, alts[i], f.build.weapon);
-    drawChampion(g, look, 'idle', time * 0.8, x + 22, y + 66, 1.75);
+    const look = heroDoll(f.faction, alts[i], f.build.weapon);
+    drawChampion(g, look, 'idle', x + 22, y + 66, 1.75);
     g.restore();
     text(g, names[i], x + 50, y + 5, { color: fac.pale });
     const p = Math.round(f.percent);

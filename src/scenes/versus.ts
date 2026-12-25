@@ -1,6 +1,8 @@
+import { heroDoll } from '../puppet/cast';
+import { dress } from '../puppet/puppet';
+import { FILM } from '../render/anim';
 import { paragraph, text } from '../art/font';
 import { drawPlace, paintAhead, placeOf } from '../art/place';
-import { heroFor, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
@@ -45,7 +47,7 @@ export class VersusScene implements Scene {
     game.input.solo = config.solo;
     game.track('menu');
     paintAhead(placeOf(STAGES[this.stage]));
-    builds.forEach((b, i) => preloadHero(heroFor(b.faction, this.alt(i), b.weapon)));
+    builds.forEach((b, i) => dress(heroDoll(b.faction, this.alt(i), b.weapon), FILM));
   }
 
   private alt(i: number): boolean {
@@ -74,7 +76,7 @@ export class VersusScene implements Scene {
     drawPlace(g, placeOf(stage), Math.sin(time * 0.15) * 30, 0, SCREEN_W, SCREEN_H, time);
     rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0708, 0.34);
     band(g, 320, 6, 250, 172, 0x0a0708, 0.7, false);
-    for (const i of [0, 1] as const) this.side(g, i, time);
+    for (const i of [0, 1] as const) this.side(g, i);
     // The two letters fall into place and make the picture ring.
     const drop = this.t < 14 ? -((1 - this.t / 14) ** 2) * 160 : 0;
     const ring = this.t >= 14 && this.t < 26 ? Math.sin(this.t * 2.6) * (26 - this.t) * 0.25 : 0;
@@ -130,15 +132,15 @@ export class VersusScene implements Scene {
       });
   }
 
-  private side(g: CanvasRenderingContext2D, i: 0 | 1, time: number): void {
+  private side(g: CanvasRenderingContext2D, i: 0 | 1): void {
     const b = this.builds[i];
     const f = FACTIONS[b.faction];
     const slide = (1 - easeOut(clamp(this.t / 24, 0, 1))) * 320 * (i ? 1 : -1);
     const x = (i ? 368 : 16) + slide;
     const w = 256;
     panel(g, x, 16, w, 262, f.color, false, 0.86);
-    const look = heroFor(b.faction, this.alt(i), b.weapon);
-    drawChampion(g, look, 'idle', time * 0.8, x + (i ? w - 52 : 52), 112, 2, i === 1);
+    const look = heroDoll(b.faction, this.alt(i), b.weapon);
+    drawChampion(g, look, 'idle', x + (i ? w - 52 : 52), 112, 2, i === 1);
     // Beside the far edge of the panel, clear of whatever the champion swings.
     const tx = x + (i ? 12 : w - 12);
     const align = i ? 'left' : 'right';

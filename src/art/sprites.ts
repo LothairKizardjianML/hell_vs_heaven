@@ -167,6 +167,11 @@ export function prepareLords(ids: readonly BeastId[]): void {
   }
 }
 
+/** Has pieces painted before they are needed, where a worker cannot help. */
+export function later(jobs: readonly (() => void)[]): void {
+  ahead = [...jobs, ...ahead];
+}
+
 /** Draws waiting frames until `ms` milliseconds have gone by. */
 export function drawAhead(ms: number): void {
   const end = performance.now() + ms;
