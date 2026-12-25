@@ -56,6 +56,18 @@ export const ROOM_LABELS: Record<RoomType, string> = {
   boss: 'Boss',
 };
 
+/** Written over a door: what one gets behind it, in a word or two. */
+export const DOOR_LABELS: Record<RoomType, string> = {
+  spell: 'New spell',
+  altar: 'Empower',
+  arms: 'Weapon',
+  relic: 'Relic',
+  horde: 'Gold',
+  rest: 'Heal',
+  shop: 'Shop',
+  boss: 'Boss',
+};
+
 /** Said on the way in, the first time a door of that kind is taken. */
 export const ROOM_HINTS: Partial<Record<RoomType, string>> = {
   altar: 'Its chest deepens or fuses the spells you know',

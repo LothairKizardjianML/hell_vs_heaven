@@ -44,7 +44,7 @@ import { TILE } from '../sim/tilemap';
 import { settings } from '../core/settings';
 import { clamp, lerp } from '../core/math';
 import type { Enemy, Entity, Fighter, GameEvent, Zone } from '../sim/entities';
-import type { Chest, Grave, Portal, ShopItem } from '../sim/run';
+import { DOOR_LABELS, type Chest, type Grave, type Portal, type ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
 import { ELITE, enemySprite, fighterSprite, poseSprite } from './anim';
 import { SPELL_EVENTS, SpellFx } from './spell-fx';
@@ -1139,6 +1139,11 @@ export class WorldView {
         alpha: clamp((46 - p.age) / 14, 0, 1),
       });
     }
+    for (const d of props?.portals ?? [])
+      text(g, DOOR_LABELS[d.type], d.x, d.y - 88, {
+        align: 'center',
+        color: mix(roomColor[d.type], 0xffffff, 0.55),
+      });
     if (props?.prompt) {
       const { x, y, text: t } = props.prompt;
       const bob = Math.sin(this.time * 6) * 1.5;

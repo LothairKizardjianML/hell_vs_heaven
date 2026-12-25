@@ -1,5 +1,5 @@
 /**
- * Pictures that take long are made by two helpers in the background, so that the game never stops
+ * Pictures that take long are made by helpers in the background, so that the game never stops
  * for one. What they need is only its name: they know how to draw everything.
  */
 
@@ -27,7 +27,8 @@ export interface Job {
   done(answer: Answer): void;
 }
 
-const HELPERS = 2;
+/** One core stays free for the game, and one for whatever shows it. */
+const HELPERS = Math.max(1, Math.min(2, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2));
 let helpers: { worker: Worker; job: Job | null }[] | null = null;
 let queue: Job[] = [];
 const known = new Set<string>();
