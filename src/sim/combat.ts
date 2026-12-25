@@ -370,6 +370,24 @@ function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
   t.grounded = false;
 }
 
+/**
+ * Foes thrown at this speed knock others over, for as long as they keep up the least of it. Damage
+ * follows speed, so launch power counts in a hunt as well.
+ */
+export const HURL = {
+  start: 3,
+  min: 2.2,
+  dmg: 3.6,
+  /** Heavy hits throw farther. */
+  heavy: 1.7,
+  /** What the thrown one keeps of its speed after a clash, and what it hands on. */
+  keep: 0.45,
+  pass: 0.75,
+  /** Speed that breaks a foe against a wall, and how long that dazes it. */
+  wall: 2.6,
+  daze: 14,
+} as const;
+
 function staggerEnemy(t: Enemy, hit: Hit, kb: number, dmg: number): void {
   t.poise += dmg * (hit.heavy ? 1.6 : 1);
   const limit =
@@ -380,7 +398,7 @@ function staggerEnemy(t: Enemy, hit: Hit, kb: number, dmg: number): void {
         : 0;
   if (t.poise < limit) return;
   t.poise = 0;
-  const speed = (hit.base * kb) / t.mass;
+  const speed = (hit.base * kb * (hit.heavy ? HURL.heavy : 1)) / t.mass;
   let dir = hit.dir;
   if (hit.pull && hit.attacker) {
     dir = Math.sign(hit.attacker.x - t.x) || 1;
@@ -394,6 +412,10 @@ function staggerEnemy(t: Enemy, hit: Hit, kb: number, dmg: number): void {
   t.state = 'stun';
   t.t = 0;
   t.stun = t.kind === 'boss' ? 34 : Math.floor(12 + speed * 3);
+  // Its own attack is over, so the list of those it struck can serve the throw.
+  t.struck.clear();
+  t.hurler =
+    Math.hypot(t.vx, t.vy) >= HURL.start && hit.attacker?.type === 'fighter' ? hit.attacker : null;
 }
 
 function onHitEffects(

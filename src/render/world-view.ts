@@ -26,7 +26,7 @@ import { drawTerrain, glow, plankArt, type Terrain, type Theme } from '../art/te
 import { FACTIONS } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
 import { MOVES } from '../content/weapons';
-import { SHIELD, isPerfect } from '../sim/combat';
+import { HURL, SHIELD, isPerfect } from '../sim/combat';
 import { PLANK, type Plank } from '../sim/planks';
 import { PIVOT } from '../sim/swing';
 import { TILE } from '../sim/tilemap';
@@ -45,6 +45,7 @@ const SOUL_DUST = [0xffffff, 0xc8e4ff, 0x70a8ff];
 export const HOLY = [0xfffdf0, 0xfbeab0, 0xf0cc70, 0xc8983c];
 /** Clods of a grave, and what glows between them. */
 const EARTH = [0x40302c, 0x70584a, 0x2c2020, 0xc8481a];
+const BRUISE = [0xffffff, 0xfaead0, 0xecbc7c, 0xb8804c];
 const GOLD_DUST = [0xffffff, 0xffe070, 0xf0b030];
 const GRUDGE = [0xffffff, 0xffd050, 0xff5030];
 const WOOD = [0xb08858, 0x7c5a3a, 0x4a3626];
@@ -213,6 +214,16 @@ export class WorldView {
     for (const e of world.enemies) {
       const b = this.body(e.id);
       if (e.hitstop === 0) b.stride += Math.abs(e.vx);
+      // A thrown foe leaves a trail for as long as it can knock others over.
+      if (e.hurler && Math.hypot(e.vx, e.vy) > HURL.min && world.frame % 2 === 0)
+        this.ghosts.push({
+          s: enemySprite(e, b.stride, this.time),
+          x: e.x,
+          y: e.y,
+          facing: e.facing,
+          age: 1,
+          color: '#ffe0a8',
+        });
     }
     this.ambient(view);
     this.loops();
@@ -714,6 +725,27 @@ export class WorldView {
         if (to) this.flights.push({ x: e.x, y: e.y, to, n: e.n, age: 0 });
         return;
       }
+      case 'clash':
+        say('clash');
+        this.kick(2.5 + e.n * 0.6);
+        this.strike('bluntHit', e.x, e.y, 'steel', e.dir < 0);
+        parts.burst(e.x, e.y, { n: 12, colors: BRUISE, speed: [1.5, 4.5], life: [10, 24] });
+        return;
+      case 'slam':
+        say('slam');
+        this.kick(4 + e.n);
+        this.strike('bluntHit', e.x, e.y, 'steel', e.dir > 0);
+        parts.burst(e.x, e.y, {
+          n: 22,
+          colors: EARTH,
+          speed: [1, 4.5],
+          dir: e.dir > 0 ? Math.PI : 0,
+          spread: 1.2,
+          area: 8,
+          life: [16, 36],
+          size: [1, 4],
+        });
+        return;
       case 'pray':
         say('prayer');
         return;

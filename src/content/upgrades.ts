@@ -70,7 +70,12 @@ const passives: PassiveSpec[] = [
       heaven: 'Weapon hits mark foes. More ranks, harsher verdicts',
     },
   },
-  { id: 'force', name: { hell: 'Brutality', heaven: 'Smiting' }, max: 5, text: '+8% launch power' },
+  {
+    id: 'force',
+    name: { hell: 'Brutality', heaven: 'Smiting' },
+    max: 5,
+    text: '+8% launch power. Thrown monsters crash harder',
+  },
   {
     id: 'dashing',
     name: { hell: 'Smokestep', heaven: 'Lightstep' },

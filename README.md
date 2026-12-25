@@ -29,7 +29,8 @@ Then open the address it prints (http://localhost:5173).
    skills, blessings, weapons, relics, a shop or a rest. Some rooms hold a surprise: an
    ambush, cursed gold, a thief to catch, or a knight of the other side who comes to duel you. Elites
    carry one of eight traits, such as armour that only heavy hits break; later on they lead ordinary
-   packs too, and may have two. Each side has a foe of its own: the **Grave Maw** digs its way under
+   packs too, and may have two. Heavy hits throw monsters: a thrown one knocks over
+   whoever it meets and breaks against walls. Each side has a foe of its own: the **Grave Maw** digs its way under
    your feet, and the **Veiled Mourner** brings back the fallen unless a blow breaks its prayer. Every
    fifth room is one of two bosses. Two blessings that belong together swear an **oath**, a power of
    its own. Cards say which oath they lead to. Falling costs time, and half your coins stay where

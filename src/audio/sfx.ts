@@ -245,6 +245,15 @@ const SOUNDS = {
   select: (v) => v.notes([660, 990], 0.05, 0.12, 'square', 0.07),
   back: (v) => v.notes([500, 330], 0.05, 0.1, 'square', 0.06),
   tick: (v) => v.tone({ from: 1000, time: 0.05, vol: 0.12 }),
+  clash: (v) =>
+    v
+      .hiss({ time: 0.16, filter: 'lowpass', from: 2200, to: 180, vol: 0.5 })
+      .tone({ type: 'sine', from: 140, to: 52, time: 0.2, vol: 0.42 })
+      .tone({ type: 'triangle', from: 620, to: 240, time: 0.07, vol: 0.14 }),
+  slam: (v) =>
+    v
+      .hiss({ time: 0.4, filter: 'lowpass', from: 1300, to: 60, vol: 0.62 })
+      .tone({ type: 'sine', from: 104, to: 32, time: 0.36, vol: 0.5 }),
   dig: (v) =>
     v
       .hiss({ time: 0.22, filter: 'lowpass', from: 360, to: 90, vol: 0.4 })

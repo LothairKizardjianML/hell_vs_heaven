@@ -1,3 +1,4 @@
+import type { SkillId } from '../src/content/skills';
 import { B } from '../src/core/buttons';
 import type { Rng } from '../src/core/rng';
 import { fuses } from '../src/sim/build';
@@ -6,6 +7,22 @@ import { reachOf } from '../src/sim/fighter';
 import { forgePrice, fusionsOf } from '../src/sim/items';
 import type { RunSession } from '../src/sim/run';
 import { T, TILE } from '../src/sim/tilemap';
+
+/** How near a foe has to be for each skill: sideways, above and below. */
+const RANGE: Record<SkillId, readonly [number, number, number]> = {
+  firebolt: [110, 60, 60],
+  rush: [90, 30, 30],
+  meteor: [110, 60, 60],
+  chain: [140, 24, 24],
+  eruption: [90, 50, 30],
+  bloodpact: [110, 60, 60],
+  lance: [110, 60, 60],
+  ascend: [30, 90, 10],
+  judgment: [110, 60, 60],
+  halo: [110, 26, 26],
+  aegis: [50, 50, 50],
+  sanctuary: [50, 30, 30],
+};
 
 /** Plays phase 1 with the same buttons a person has: sensibly, but without finesse. */
 export class Bot {
@@ -95,9 +112,13 @@ export class Bot {
     }
 
     const toward = dx > 0 ? B.Right : B.Left;
-    for (const i of [0, 1] as const)
-      if (f.build.skills[i] && f.cd[i] === 0 && Math.abs(dx) < 110 && Math.abs(dy) < 60 && beat)
+    for (const i of [0, 1] as const) {
+      const skill = f.build.skills[i];
+      if (!skill || f.cd[i] > 0 || !beat) continue;
+      const [reach, above, below] = RANGE[skill.id];
+      if (Math.abs(dx) < reach && dy > -above && dy < below)
         return toward | (i === 0 ? B.Skill1 : B.Skill2);
+    }
     const reach = reachOf(f) + e.w / 2 + 4;
     if (Math.abs(dx) < reach && Math.abs(dy) < 26) {
       if (Math.abs(dx) > 5 && Math.sign(dx) !== f.facing) return toward;

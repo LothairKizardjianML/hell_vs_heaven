@@ -1,12 +1,12 @@
-import { groundAhead, makeBody, moveBody, touchesHazard } from './body';
-import { stepStatus } from './combat';
+import { boxOf, groundAhead, makeBody, moveBody, touchesHazard } from './body';
+import { HURL, applyHit, stepStatus } from './combat';
 import type { Enemy, EnemyKind, EnemyState, Fallen, Fighter, Hit } from './entities';
 import { T, TILE } from './tilemap';
 import { stepTraits } from './traits';
 import type { World } from './world';
 import { ENEMIES } from '../content/enemies';
 import type { Faction } from '../content/factions';
-import { approach, clamp } from '../core/math';
+import { approach, clamp, overlaps } from '../core/math';
 
 export const ENEMY_TEAM = 9;
 
@@ -70,6 +70,7 @@ export function newEnemy(
     aimX: 0,
     aimY: 0,
     phase: 1,
+    hurler: null,
     raised: false,
     dead: false,
   };
@@ -157,7 +158,9 @@ export function stepEnemy(w: World, e: Enemy): void {
   }
 
   if (flies) e.drop = 2;
+  const rush = e.vx;
   moveBody(w.map, e);
+  if (e.hurler) tumble(w, e, e.hurler, rush);
 
   // Whatever falls into lava climbs back out hurt.
   if (!flies && touchesHazard(w.map, e)) {
@@ -170,6 +173,51 @@ export function stepEnemy(w: World, e: Enemy): void {
   if (e.y > w.map.pxH + 60) {
     e.y = 4 * TILE;
     e.vy = 0;
+  }
+}
+
+/** A thrown foe knocks over whoever it meets, and breaks against walls. `rush` is its speed along x. */
+function tumble(w: World, e: Enemy, by: Fighter, rush: number): void {
+  if (e.state !== 'stun') {
+    e.hurler = null;
+    return;
+  }
+  const dir = Math.sign(rush) || 1;
+  const crash = (speed: number, more: Partial<Hit>): Hit => ({
+    dmg: speed * HURL.dmg,
+    angle: 40,
+    base: speed * HURL.pass,
+    growth: 0,
+    dir,
+    heavy: false,
+    source: 'proc',
+    element: 'none',
+    attacker: by,
+    ...more,
+  });
+  if (e.wall !== 0 && Math.abs(rush) >= HURL.wall) {
+    e.hurler = null;
+    e.stun += HURL.daze;
+    e.vx = -rush * 0.25;
+    w.emit('slam', e.x + (dir * e.w) / 2, e.y - e.h / 2, { n: Math.abs(rush), dir });
+    applyHit(w, e, crash(Math.abs(rush), { soft: true }), e.x, e.y - e.h / 2);
+    return;
+  }
+  const speed = Math.hypot(rush, e.vy);
+  if (speed < HURL.min) return;
+  for (const o of w.enemies) {
+    if (o === e || o.dead || o.state === 'under' || e.struck.has(o.id)) continue;
+    if (!overlaps(boxOf(e), boxOf(o))) continue;
+    const [x, y] = [(e.x + o.x) / 2, (e.y - e.h / 2 + o.y - o.h / 2) / 2];
+    if (!applyHit(w, o, crash(speed, {}), x, y)) continue;
+    w.emit('clash', x, y, { n: speed, dir });
+    e.struck.add(o.id);
+    // What was knocked over does not knock back.
+    o.struck.add(e.id);
+    e.vx *= HURL.keep;
+    e.hitstop = Math.max(e.hitstop, 4);
+    applyHit(w, e, crash(speed * 0.5, { soft: true }), x, y);
+    return;
   }
 }
 

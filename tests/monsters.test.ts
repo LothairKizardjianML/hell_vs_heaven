@@ -3,7 +3,7 @@ import { flatWorld, hold } from './helpers';
 import { ENEMIES } from '../src/content/enemies';
 import type { Faction } from '../src/content/factions';
 import { newBuild } from '../src/sim/build';
-import { applyHit } from '../src/sim/combat';
+import { HURL, applyHit } from '../src/sim/combat';
 import { DIG, PRAYER, newEnemy } from '../src/sim/enemies';
 import type { Enemy, EnemyKind, Fighter } from '../src/sim/entities';
 import { RunSession } from '../src/sim/run';
@@ -185,5 +185,77 @@ describe('the foes of each side', () => {
     expect(met.hell.has('mourner')).toBe(false);
     expect(met.heaven.has('mourner')).toBe(true);
     expect(met.heaven.has('digger')).toBe(false);
+  });
+});
+
+describe('thrown monsters', () => {
+  const heavy = (w: World, f: Fighter, e: Enemy, base = 5): void => {
+    applyHit(
+      w,
+      e,
+      {
+        dmg: 1,
+        angle: 25,
+        base,
+        growth: 0,
+        dir: 1,
+        heavy: true,
+        source: 'melee',
+        element: 'none',
+        attacker: f,
+      },
+      e.x,
+      e.y,
+    );
+  };
+  const pair = (gap: number) => {
+    const { w, f, e, add } = meet('grunt', 30);
+    const other = add('grunt', 30 + gap);
+    for (const o of [e, other]) {
+      o.rest = 9999;
+      o.hp = o.maxHp = 500;
+    }
+    return { w, f, e, other };
+  };
+
+  it('knock over those they meet, and are hurt by it themselves', () => {
+    const { w, f, e, other } = pair(45);
+    heavy(w, f, e);
+    const { hp } = e;
+    until(w, () => other.hp < 500, 60);
+    expect(other.state).toBe('stun');
+    expect(500 - other.hp).toBeGreaterThan(HURL.min * HURL.dmg);
+    expect(e.hp).toBeLessThan(hp);
+    expect(w.drain().filter((o) => o.type === 'clash')).toHaveLength(1);
+  });
+
+  it('do nothing to others after a light push', () => {
+    const { w, f, e, other } = pair(20);
+    heavy(w, f, e, 1);
+    hold(w, 0, 60);
+    expect(other.hp).toBe(500);
+  });
+
+  it('break against a wall and stay dazed for longer', () => {
+    const { w, f, e } = pair(300);
+    for (let y = 0; y < 10; y++) w.map.set(17, y, T.Solid);
+    heavy(w, f, e);
+    const { stun, hp } = e;
+    until(w, () => e.wall !== 0, 60);
+    expect(e.stun).toBe(stun + HURL.daze);
+    expect(e.hp).toBeLessThan(hp);
+    expect(w.drain().some((o) => o.type === 'slam')).toBe(true);
+  });
+
+  it('fly farther with more launch power, so that it is worth something in a hunt', () => {
+    const [plain, strong] = [1, 1.4].map((kb) => {
+      const { w, f, e } = pair(300);
+      f.stats = { ...f.stats, kb };
+      const { x } = e;
+      heavy(w, f, e);
+      hold(w, 0, 60);
+      return e.x - x;
+    });
+    expect(strong).toBeGreaterThan(plain * 1.2);
   });
 });

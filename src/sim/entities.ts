@@ -205,6 +205,8 @@ export interface Enemy extends Combatant {
   aimX: number;
   aimY: number;
   phase: number;
+  /** Who threw it, for as long as it tumbles and can knock others over. */
+  hurler: Fighter | null;
   /** Brought back from the dead. Nothing is gained by killing it again. */
   raised: boolean;
   dead: boolean;
@@ -377,6 +379,8 @@ export type GameEventType =
   | 'claim'
   | 'dig'
   | 'pass'
+  | 'clash'
+  | 'slam'
   | 'pray'
   | 'raise'
   | 'bellhit'
