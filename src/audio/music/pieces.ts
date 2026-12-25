@@ -1,3 +1,4 @@
+import { BOSS_PIECES } from './bosses';
 import type { Piece } from './score';
 
 /**
@@ -293,123 +294,7 @@ const heaven: Piece = {
   ],
 };
 
-/** A lord of Hell. Eight beats that limp, three and three and two, and never stop. */
-const bossHell: Piece = {
-  bpm: 74,
-  meter: 4,
-  free: 0.12,
-  wait: 2.2,
-  chords: {
-    wake: 'C5 C5 C5 Db/C',
-    A: 'Cm Db/C Ab G Cm Fm Db G',
-    B: 'Fm Cm Db Ab Fm Cm Db G',
-  },
-  form: ['wake', 'A:horns', 'A:men', 'B:horns', 'wake', 'A:men+high', 'B:horns+high'],
-  again: 1,
-  parts: [
-    {
-      who: 'basses',
-      kind: 'bass',
-      gain: 1,
-      play: {
-        '*': 'mf r:.5 r:.25 r:.25 _:.5 r:.5 r:.25 r:.25 _:.5 r:.5 f:.5',
-        wake: 'p r:4',
-      },
-    },
-    {
-      who: 'taiko',
-      kind: 'drum',
-      gain: 0.55,
-      play: {
-        '*': 'X.....x.....X... X.....x.....X.xx',
-        wake: 'x.....o.........',
-      },
-    },
-    {
-      who: 'frame',
-      kind: 'drum',
-      gain: 0.6,
-      pan: 0.25,
-      heat: [0.3, 0.5],
-      play: { '*': '..o..xo..x.o..xo' },
-    },
-    {
-      who: 'men',
-      kind: 'pad',
-      gain: 0.75,
-      voices: 4,
-      around: 50,
-      play: { wake: 'p', A: 'mf', B: 'mf' },
-    },
-    {
-      who: 'horns',
-      kind: 'line',
-      role: 'horns',
-      gain: 1.5,
-      pan: 0.2,
-      play: {
-        A: "mf C3:3 Db3:.5 C3:.5 | Eb3:1.5 Db3:1.5 C3 | ' Ab2:3 Bb2 | B2:4 | ' f C3:3 Eb3 | F3:1.5 Ab3:1.5 F3 | ' Db3:1.5 F3:1.5 Eb3 | D3:4",
-        B: "f F3:1.5 G3:1.5 Ab3 | G3:3 Eb3 | ' F3:1.5 Db3:1.5 F3 | Eb3:4 | ' Ab3:1.5 G3:1.5 F3 | Eb3:3 C3 | ' Db3:1.5 Eb3:1.5 F3 | D3:4",
-      },
-    },
-    {
-      who: 'men',
-      kind: 'line',
-      role: 'men',
-      gain: 1.35,
-      shift: 0,
-      play: {
-        A: "f C4:3 Db4:.5 C4:.5 | Eb4:1.5 Db4:1.5 C4 | ' Ab3:3 Bb3 | B3:4 | ' C4:3 Eb4 | F4:1.5 Ab3:1.5 F3 | ' Db4:1.5 F4:1.5 Eb4 | D4:4",
-      },
-    },
-    {
-      who: 'anvil',
-      kind: 'drum',
-      gain: 1.2,
-      pan: -0.45,
-      heat: [0.45, 0.65],
-      play: { A: '......x......... ......x.......x.', B: '......x.....x...' },
-    },
-    {
-      who: 'strings',
-      kind: 'harp',
-      gain: 0.62,
-      shift: 1,
-      heat: [0.4, 0.62],
-      play: { A: 'mf 0010020100100210', B: 'mf 0020010200200120' },
-    },
-    {
-      who: 'women',
-      kind: 'pad',
-      role: 'high',
-      gain: 0.8,
-      voices: 3,
-      around: 70,
-      heat: [0.5, 0.75],
-      play: { A: 'mf', B: 'f' },
-    },
-    {
-      who: 'women',
-      kind: 'pad',
-      gain: 0.7,
-      voices: 3,
-      around: 67,
-      heat: [0.78, 0.86],
-      play: { A: 'f', B: 'f' },
-    },
-    {
-      who: 'tam',
-      kind: 'drum',
-      gain: 0.7,
-      play: {
-        wake: 'X_______________ ________________ ________________ ________________',
-        B: 'x_______________ ________________ ________________ ________________',
-      },
-    },
-  ],
-};
-
-/** A lord of Heaven. A dance for the dead, on an organ. */
+/** A lord of Heaven: Justicar, the First Blade. A dance for the dead, on an organ. */
 const bossHeaven: Piece = {
   bpm: 92,
   meter: 3,
@@ -738,7 +623,10 @@ export const PIECES = {
   menu: title,
   hell,
   heaven,
-  'boss.hell': bossHell,
+  ...BOSS_PIECES,
+  justicar: bossHeaven,
+  // Until every boss is asked for by its own name.
+  'boss.hell': BOSS_PIECES.moloch,
   'boss.heaven': bossHeaven,
   arena,
   last,

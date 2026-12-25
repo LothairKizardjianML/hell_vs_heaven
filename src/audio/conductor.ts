@@ -1,7 +1,8 @@
 import { Rng } from '../core/rng';
 import { hurry, pitchesOf } from './bank';
 import { getMixer, type Mixer } from './engine';
-import { LEAD, instrument, roundOf } from './music/instruments';
+import { LEAD, instrument, roundOf, type InstrumentId } from './music/instruments';
+import { into, touch } from './music/touch';
 import { PIECES, type TrackId } from './music/pieces';
 import { perform, presence, type Bar, type Note, type Part, type Piece } from './music/score';
 import { scenery, tendScenery } from './scenery';
@@ -26,6 +27,8 @@ interface Desk {
 /** A piece being played. */
 class Performance {
   private readonly out: GainNode;
+  /** What far players send to the hall. */
+  private readonly afar: GainNode;
   private readonly desks: Desk[];
   private readonly bars: Generator<Bar, never>;
   private readonly queue: { t: number; note: Note }[] = [];
@@ -44,12 +47,31 @@ class Performance {
     this.out = ctx.createGain();
     this.out.gain.value = piece.gain ?? 1;
     this.out.connect(m.band);
+    this.afar = ctx.createGain();
+    this.afar.gain.value = 1.5 * (piece.gain ?? 1);
+    this.afar.connect(m.stage);
+    if (piece.hall) {
+      const send = ctx.createGain();
+      send.gain.value = piece.hall;
+      this.out.connect(send).connect(m.stage);
+    }
     this.bars = perform(piece, new Rng(seed));
     this.barAt = from;
     this.desks = piece.parts.map((p) => {
       const level = ctx.createGain();
       level.gain.value = 0;
-      level.connect(this.out);
+      if (p.far) {
+        // Of somebody far away, the hall is all that arrives, and it has lost its edge.
+        const near = ctx.createGain();
+        near.gain.value = 1 - 0.86 * p.far;
+        const wall = ctx.createBiquadFilter();
+        wall.type = 'lowpass';
+        wall.frequency.value = 5200 - 3200 * p.far;
+        const echo = ctx.createGain();
+        echo.gain.value = p.far;
+        level.connect(near).connect(this.out);
+        level.connect(wall).connect(echo).connect(this.afar);
+      } else level.connect(this.out);
       const it = instrument(p.who);
       const seats = (it.wide ? [-0.42, 0.42] : [0]).map((side) => {
         const pan = ctx.createStereoPanner();
@@ -89,71 +111,92 @@ class Performance {
   }
 
   private play(p: Part, n: Note, t: number, d: Desk, heat: number): void {
+    if (!tuned(p.who)) return;
     const { ctx } = this.m;
     const it = instrument(p.who);
-    const known = pitchesOf(p.who);
-    if (!known || !tuned(p.who)) return;
-    let pitch = -1;
-    if (it.drum) pitch = it.pitches[Math.floor(Math.random() * it.pitches.length)];
-    else
-      for (const q of known.keys())
-        if (pitch < 0 || Math.abs(q - n.midi) < Math.abs(pitch - n.midi)) pitch = q;
-    const buffer = known.get(pitch)?.get();
-    if (!buffer) return;
-    const rate = it.drum ? 0.97 + Math.random() * 0.06 : Math.pow(2, (n.midi - pitch) / 12);
-    const force = Math.min(1, n.force * (0.82 + 0.3 * heat));
-    // Played softly, everything is not only quieter but darker.
-    const cut = it.soft * Math.pow(it.hard / it.soft, force) * Math.pow(2, (n.midi - 60) / 48);
-    const vol = Math.pow(force, 0.9);
-    const rise = Math.min(it.rise * (n.tied ? 0.7 : 1) * (1.25 - 0.5 * force), n.sec * 0.6);
+    const how = touch(p, n, heat);
+    const pitch = it.drum ? it.pitches[Math.floor(Math.random() * it.pitches.length)] : how.pitch;
+    const rate = it.drum ? 0.97 + Math.random() * 0.06 : how.rate;
     const end = t + n.sec;
+    const last = how.points.length - 1;
+    const when = (i: number): number => t + how.rise + ((n.sec - how.rise) * i) / Math.max(1, last);
     d.seats.forEach((seat, i) => {
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.playbackRate.value = rate * (d.seats.length > 1 ? 1 + (i ? 0.0016 : -0.0016) : 1);
+      const second = i > 0;
+      const start = into(n, second, Math.random());
+      const spread = d.seats.length > 1 ? 1 + (i ? 0.0016 : -0.0016) : 1;
       const low = ctx.createBiquadFilter();
       low.type = 'lowpass';
       low.Q.value = 0.4;
-      low.frequency.value = Math.min(18000, cut);
-      const g = ctx.createGain();
-      src.connect(low).connect(g).connect(seat);
-      g.gain.setValueAtTime(0, t);
-      if (it.round) {
-        src.loop = true;
-        src.loopStart = LEAD;
-        src.loopEnd = LEAD + roundOf(p.who);
-        g.gain.linearRampToValueAtTime(vol * 0.92, t + rise);
-        // A long note is never still.
-        if (n.sec > 1.2) {
-          g.gain.linearRampToValueAtTime(vol * 1.06, t + n.sec * 0.55);
-          g.gain.linearRampToValueAtTime(vol * 0.86, end);
-          low.frequency.setTargetAtTime(Math.min(18000, cut * 1.25), t + rise, n.sec * 0.3);
-        } else g.gain.setValueAtTime(vol * 0.92, end);
-        g.gain.setTargetAtTime(0, end, it.fade / 3);
-        // The second seat starts elsewhere, or both would be one.
-        const into = (n.tied ? 0.09 : 0) + (i ? LEAD + Math.random() * 1.5 : 0);
-        src.start(t, into);
-        src.stop(end + it.fade * 1.8);
-      } else {
-        g.gain.linearRampToValueAtTime(vol, t + 0.002);
-        if (!it.drum && n.sec + it.fade < buffer.duration)
-          g.gain.setTargetAtTime(0, end, it.fade / 2);
-        src.start(t);
-        src.stop(Math.min(t + buffer.duration / rate, end + it.fade * 5) + 0.05);
-      }
+      low.frequency.value = how.points[0].cut;
+      low.connect(seat);
+      if (last)
+        for (let k = 1; k <= last; k++)
+          low.frequency.linearRampToValueAtTime(how.points[k].cut, when(k));
+      how.who.forEach((who, layer) => {
+        const vol = (k: number): number => how.points[k].vol[layer];
+        if (how.points.every((_, k) => vol(k) < 0.004)) return;
+        const buffer = pitchesOf(who)?.get(pitch)?.get();
+        if (!buffer) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        const speed = src.playbackRate;
+        speed.value = rate * spread;
+        if (how.slide) {
+          speed.setValueAtTime(rate * spread * how.from, t);
+          speed.setValueAtTime(rate * spread * how.from, t + 0.05);
+          speed.exponentialRampToValueAtTime(rate * spread, t + 0.05 + how.slide);
+        }
+        const g = ctx.createGain();
+        src.connect(g).connect(low);
+        g.gain.setValueAtTime(0, t);
+        if (it.round) {
+          src.loop = true;
+          src.loopStart = LEAD;
+          src.loopEnd = LEAD + roundOf(who);
+          if (last) for (let k = 0; k <= last; k++) g.gain.linearRampToValueAtTime(vol(k), when(k));
+          else {
+            g.gain.linearRampToValueAtTime(vol(0) * 0.92, t + how.rise);
+            // A long note is never still.
+            if (n.sec > 1.2) {
+              g.gain.linearRampToValueAtTime(vol(0) * 1.06, t + n.sec * 0.55);
+              g.gain.linearRampToValueAtTime(vol(0) * 0.86, end);
+              if (!layer)
+                low.frequency.setTargetAtTime(
+                  Math.min(18000, how.points[0].cut * 1.25),
+                  t + how.rise,
+                  n.sec * 0.3,
+                );
+            } else g.gain.setValueAtTime(vol(0) * 0.92, end);
+          }
+          g.gain.setTargetAtTime(0, end, it.fade / 3);
+          // The second seat starts elsewhere, or both would be one.
+          src.start(t, start);
+          src.stop(end + it.fade * 1.8);
+        } else {
+          g.gain.linearRampToValueAtTime(vol(0), t + 0.002);
+          if (!it.drum && n.sec + it.fade < buffer.duration)
+            g.gain.setTargetAtTime(0, end, it.fade / 2);
+          src.start(t);
+          src.stop(Math.min(t + buffer.duration / rate, end + it.fade * 5) + 0.05);
+        }
+      });
     });
   }
 
   /** Lets the hall take the rest. */
   end(now: number, over: number): void {
-    this.out.gain.setTargetAtTime(0, now, over / 3);
-    window.setTimeout(() => this.out.disconnect(), (over * 3 + 1) * 1000);
+    for (const g of [this.out, this.afar]) {
+      g.gain.setTargetAtTime(0, now, over / 3);
+      window.setTimeout(() => g.disconnect(), (over * 3 + 1) * 1000);
+    }
   }
 }
 
 /** An instrument plays only once all of its notes are made. */
-const tuned = (who: Part['who']): boolean =>
-  pitchesOf(who)?.size === instrument(who).pitches.length;
+const tuned = (who: InstrumentId): boolean => {
+  const { loud, pitches } = instrument(who);
+  return pitchesOf(who)?.size === pitches.length && (!loud || tuned(loud as InstrumentId));
+};
 
 /** A piece begins with those who play when all is calm. The others join as soon as they can. */
 const ready = (piece: Piece): boolean => {
@@ -163,23 +206,29 @@ const ready = (piece: Piece): boolean => {
 
 let wanted: TrackId | null = null;
 let mute: ReadonlySet<number> | null = null;
-let playing: { id: TrackId; show: Performance } | null = null;
+let playing: { id: TrackId; piece: Piece; show: Performance } | null = null;
 let notBefore = 0;
 let timer = 0;
 
 /** What each listener thinks of the fight, and when it last said so. */
-const opinions = new Map<object, { k: number; at: number }>();
+const opinions = new Map<object, { k: number; at: number; late: TrackId | null }>();
 let warm = 0;
 let fixed: number | null = null;
+let fixedLate = false;
 
-/** Tells how hot the fight is, from 0 to 1. The hottest opinion counts. */
-export function heat(who: object, k: number): void {
-  opinions.set(who, { k, at: performance.now() });
+/**
+ * Tells how hot the fight is, from 0 to 1. The hottest opinion counts. `late` names the boss that has
+ * lost half its life, if there is one: its music has a second half, and that starts now.
+ */
+export function heat(who: object, k: number, late: TrackId | null = null): void {
+  opinions.set(who, { k, at: performance.now(), late });
 }
 
 /** Holds the heat where it is told, for the listening page. */
 export const fixHeat = (k: number | null): void => void (fixed = k);
 export const heatNow = (): number => warm;
+/** Goes to the second half of a piece, for the listening page. */
+export const fixLate = (on: boolean): void => void (fixedLate = on);
 
 function feel(now: number): number {
   let k = 0;
@@ -192,6 +241,23 @@ function feel(now: number): number {
   return warm;
 }
 
+const isLate = (id: TrackId): boolean =>
+  fixedLate || [...opinions.values()].some((o) => o.late === id);
+
+/** Asks for the instruments of a piece, those of its second half after the others. */
+function call(piece: Piece): void {
+  const who = (p: Piece): string[] => p.parts.map((q) => q.who);
+  if (piece.second) hurry('note', who(piece.second));
+  hurry('note', who(piece));
+}
+
+function begin(id: TrackId, piece: Piece, from: number): void {
+  const m = getMixer();
+  if (!m) return;
+  const seed = Math.floor(Math.random() * 1e9);
+  playing = { id, piece, show: new Performance(m, piece, from, seed, mute) };
+}
+
 function tick(): void {
   const m = getMixer();
   if (!m || m.ctx.state !== 'running') return;
@@ -199,21 +265,24 @@ function tick(): void {
   const k = feel(performance.now());
   tendDrones();
   tendScenery(now);
+  const whole: Piece | null = wanted && PIECES[wanted];
   if (wanted !== (playing?.id ?? null)) {
     if (playing) {
       playing.show.end(now, 1.6);
       playing = null;
-      notBefore = now + 1.1 + (wanted ? ((PIECES[wanted] as Piece).wait ?? 0) : 0);
+      notBefore = now + 1.1 + (whole?.wait ?? 0);
     }
-    if (wanted && !ready(PIECES[wanted]))
-      hurry(
-        'note',
-        PIECES[wanted].parts.map((p) => p.who),
-      );
-    else if (wanted && now >= notBefore) {
-      const seed = Math.floor(Math.random() * 1e9);
-      playing = { id: wanted, show: new Performance(m, PIECES[wanted], now + 0.15, seed, mute) };
+    if (wanted && whole) {
+      const piece = whole.second && isLate(wanted) ? whole.second : whole;
+      if (!ready(piece)) call(whole);
+      else if (now >= notBefore) begin(wanted, piece, now + 0.15);
     }
+  } else if (playing && whole?.second && playing.piece === whole && isLate(playing.id)) {
+    // It roars, everything stops, and what comes after the breath is another fight.
+    if (ready(whole.second)) {
+      playing.show.end(now, 0.5);
+      begin(playing.id, whole.second, now + (whole.second.wait ?? 1));
+    } else call(whole);
   }
   playing?.show.tick(now, k);
 }
@@ -231,6 +300,10 @@ export const music = {
   },
   get section(): string {
     return playing?.show.section ?? '';
+  },
+  /** Whether a boss has driven it into its second half. */
+  get late(): boolean {
+    return !!playing && playing.piece !== PIECES[playing.id];
   },
   get playing(): TrackId | null {
     return playing?.id ?? null;

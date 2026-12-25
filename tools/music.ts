@@ -9,19 +9,23 @@ import {
   type InstrumentId,
 } from '../src/audio/music/instruments';
 import { PIECES, type TrackId } from '../src/audio/music/pieces';
-import { perform, presence, type Piece } from '../src/audio/music/score';
+import { perform, presence, type Note, type Part, type Piece } from '../src/audio/music/score';
+import { into, touch } from '../src/audio/music/touch';
+import { echo } from '../src/audio/synth/halls';
 import { average, brightness, loudness } from '../src/audio/synth/measure';
-import { RATE, peak } from '../src/audio/synth/wave';
+import { RATE, gain, lay, peak, shape } from '../src/audio/synth/wave';
 import { wav } from './wav';
 
 /**
- * Plays music without a browser and writes it down, to be measured or listened to. The
- * hall is left out.
+ * Plays music without a browser and writes it down, to be measured or listened to.
  *
- *   npx vite-node tools/music.ts notes [outdir]
- *   npx vite-node tools/music.ts <piece> <heat> <seconds> [outdir]
+ *   npx vite-node tools/music.ts notes [outdir] [instrument]
+ *   npx vite-node tools/music.ts <piece> <heat> <seconds> [outdir] [name]
+ *
+ * `moloch+` is the second half of `moloch`. With a name, the file is brought to the loudness of a
+ * preview for a phone.
  */
-const [what = 'notes', a = '0', b = '40', c] = process.argv.slice(2);
+const [what = 'notes', a = '0', b = '40', c, d] = process.argv.slice(2);
 
 const baked = new Map<string, Float32Array>();
 const note = (id: InstrumentId, midi: number): Float32Array => {
@@ -36,6 +40,7 @@ if (what === 'notes') {
   if (dir) mkdirSync(dir, { recursive: true });
   let bytes = 0;
   for (const id of Object.keys(INSTRUMENTS) as InstrumentId[]) {
+    if (b !== '40' && !id.startsWith(b)) continue;
     const t = performance.now();
     const rows = instrument(id).pitches.map((p) => {
       const x = note(id, p);
@@ -54,74 +59,195 @@ if (what === 'notes') {
   }
   console.log(`${(bytes / 1e6).toFixed(0)} MB`);
 } else {
-  const id = what as TrackId;
-  const piece: Piece = PIECES[id];
+  // `moloch+` is the second half of `moloch`.
+  const id = what.replace('+', '') as TrackId;
+  const whole: Piece = PIECES[id];
+  const piece = what.endsWith('+') && whole.second ? whole.second : whole;
   const heat = Number(a);
   const sec = Number(b);
-  const n = Math.round(sec * RATE);
-  const L = new Float32Array(n);
-  const R = new Float32Array(n);
+  const n = Math.round((sec + 3) * RATE);
+  const [L, R, hallL, hallR] = Array.from({ length: 4 }, () => new Float32Array(n));
   // What each part does on its own, to see who is drowned.
   const alone = piece.parts.map(() => new Float32Array(n));
+  const all = piece.gain ?? 1;
+  const send = piece.hall ?? 0;
   let at = 0.1;
+  const rng = new Rng(11);
   const bars = perform(piece, new Rng(5));
+  const sections: string[] = [];
   while (at < sec) {
     const bar = bars.next().value;
+    if (!bar.n) sections.push(`${bar.section} ${at.toFixed(1)}`);
     for (const e of bar.notes) {
       const p = piece.parts[e.part];
-      const k = presence(p, heat) * p.gain;
-      if (k < 0.02) continue;
-      const it = instrument(p.who);
-      const pitch = it.drum
-        ? it.pitches[(Math.random() * it.pitches.length) | 0]
-        : it.pitches.reduce((q, r) => (Math.abs(r - e.midi) < Math.abs(q - e.midi) ? r : q));
-      const x = note(p.who, pitch);
-      const rate = it.drum ? 1 : Math.pow(2, (e.midi - pitch) / 12);
-      const force = Math.min(1, e.force * (0.82 + 0.3 * heat));
-      const cut = it.soft * Math.pow(it.hard / it.soft, force) * Math.pow(2, (e.midi - 60) / 48);
-      const vol = Math.pow(force, 0.9) * k * (piece.gain ?? 1);
-      const rise = it.round ? Math.min(it.rise * (1.25 - 0.5 * force), e.sec * 0.6) : 0.002;
+      const k = presence(p, heat) * p.gain * all;
+      if (k < 0.02 || at + e.at > sec) continue;
+      const x = play(p, e, heat, rng);
       const from = Math.round((at + e.at) * RATE);
-      const len = Math.round((e.sec + it.fade * 1.8) * RATE);
-      const [lead, round] = [LEAD * RATE, it.round ? roundOf(p.who) * RATE : 0];
-      const c0 = 1 - Math.exp((-2 * Math.PI * cut) / RATE);
-      const pan = p.pan ?? 0;
-      let [y1, y2] = [0, 0];
-      for (let i = 0; i < len; i++) {
-        let j = i * rate;
-        if (round && j >= lead + round) j = lead + ((j - lead) % round);
-        const q = j | 0;
-        if (q + 1 >= x.length || from + i >= n) break;
-        if (from + i < 0) continue;
-        const v = x[q] + (x[q + 1] - x[q]) * (j - q);
-        y1 += c0 * (v - y1);
-        y2 += c0 * (y1 - y2);
-        const t = i / RATE;
-        const g =
-          vol *
-          Math.min(1, t / rise) *
-          (t > e.sec && (it.round || !it.drum) ? Math.exp((-(t - e.sec) * 3) / it.fade) : 1);
-        alone[e.part][from + i] += y2 * g;
-        L[from + i] += y2 * g * Math.min(1, 1 - pan);
-        R[from + i] += y2 * g * Math.min(1, 1 + pan);
-      }
+      const far = p.far ?? 0;
+      x.forEach((mono, seat) => {
+        const pan = Math.max(
+          -0.8,
+          Math.min(0.8, (p.pan ?? 0) + (x.length > 1 ? (seat ? 0.42 : -0.42) : 0)),
+        );
+        const [gl, gr] = [Math.cos(((pan + 1) * Math.PI) / 4), Math.sin(((pan + 1) * Math.PI) / 4)];
+        const near = far ? 1 - 0.86 * far : 1;
+        // As in `conductor.ts`: far players reach the hall by a duller way.
+        const c = 1 - Math.exp((-2 * Math.PI * (5200 - 3200 * far)) / RATE);
+        let y = 0;
+        for (let i = 0; i < mono.length && from + i < n; i++) {
+          if (from + i < 0) continue;
+          const v = mono[i] * k;
+          y += c * (v - y);
+          alone[e.part][from + i] += v * near;
+          L[from + i] += v * near * gl;
+          R[from + i] += v * near * gr;
+          const h = v * near * send + (far ? y * far * 1.5 : 0);
+          hallL[from + i] += h * gl;
+          hallR[from + i] += h * gr;
+        }
+      });
     }
     at += bar.sec;
+  }
+  if (send || piece.parts.some((p) => p.far)) {
+    const [el, er] = echo('hall');
+    lay(L, convolve(hallL, el), 0, 0.5);
+    lay(R, convolve(hallR, er), 0, 0.5);
   }
   const mono = L.map((v, i) => (v + R[i]) / 2);
   const windows: string[] = [];
   for (let t = 0; t + 5 <= sec; t += 5)
     windows.push(average(mono.slice(t * RATE, (t + 5) * RATE)).toFixed(0));
   console.log(
-    `${id} heat ${heat}: average ${average(mono).toFixed(1)} dB, loudest 0.4 s ${loudness(mono, 0.4).toFixed(1)}, peak ${Math.max(peak(L), peak(R)).toFixed(2)}, centre ${Math.round(brightness(mono))} Hz`,
+    `${what} heat ${heat}: average ${average(mono).toFixed(1)} dB, loudest 0.4 s ${loudness(mono, 0.4).toFixed(1)}, peak ${Math.max(peak(L), peak(R)).toFixed(2)}, centre ${Math.round(brightness(mono))} Hz`,
   );
-  console.log('  each 5 s:', windows.join(' '));
+  console.log('  each 5 s:', windows.join(' '), '|', sections.join(', '));
   const parts = piece.parts.map((p, i) =>
-    peak(alone[i]) ? `${p.role ?? p.who}.${p.kind} ${loudness(alone[i], 1).toFixed(0)}` : '',
+    peak(alone[i])
+      ? `${p.role ? `${p.role}:` : ''}${p.who}.${p.kind} ${loudness(alone[i], 1).toFixed(0)}`
+      : '',
   );
   console.log('  loudest second of each part:', parts.filter(Boolean).join(', '));
   if (c) {
     mkdirSync(c, { recursive: true });
-    writeFileSync(`${c}/${id}-${heat}.wav`, wav(L, RATE, R));
+    // A preview is brought to one loudness. Phones have small speakers.
+    const k = d
+      ? Math.min(0.89 / Math.max(peak(L), peak(R)), Math.pow(10, (-17 - average(mono)) / 20))
+      : 1;
+    const end = (x: Float32Array): Float32Array =>
+      shape(gain(x, k), (t) => Math.min(1, Math.max(0, (sec + 3 - t) / 2.4)));
+    writeFileSync(`${c}/${d ?? `${what}-${heat}`}.wav`, wav(end(L), RATE, end(R)));
+  }
+}
+
+/** One note, for each of its seats, as `conductor.ts` plays it. */
+function play(p: Part, e: Note, heat: number, rng: Rng): Float32Array[] {
+  const it = instrument(p.who);
+  const how = touch(p, e, heat);
+  const pitch = it.drum ? it.pitches[Math.floor(rng.next() * it.pitches.length)] : how.pitch;
+  const base = it.drum ? rng.range(0.97, 1.03) : how.rate;
+  const rows = it.round && it.wide ? [-1, 1] : it.wide ? [-1, 1] : [0];
+  const last = how.points.length - 1;
+  const len = Math.ceil((e.sec + it.fade * (it.round ? 1.8 : 5)) * RATE);
+  return rows.map((side, seat) => {
+    const out = new Float32Array(len);
+    const start = into(e, seat > 0, rng.next()) * RATE;
+    how.who.forEach((who, layer) => {
+      if (how.points.every((q) => q.vol[layer] < 0.004)) return;
+      const x = note(who, pitch);
+      const [lead, round] = [LEAD * RATE, it.round ? roundOf(who) * RATE : 0];
+      let j = it.round ? start : 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / RATE;
+        const s = how.slide
+          ? Math.pow(how.from, 1 - Math.min(1, Math.max(0, (t - 0.05) / how.slide)))
+          : 1;
+        while (round && j >= lead + round) j -= round;
+        const q = j | 0;
+        if (q + 1 >= x.length && !round) break;
+        const next = q + 1 < x.length ? x[q + 1] : x[Math.round(lead)];
+        const v = x[q] + (next - x[q]) * (j - q);
+        j += base * s * (1 + side * 0.0016);
+        const u = Math.max(0, (t - how.rise) / Math.max(0.01, e.sec - how.rise)) * last;
+        const a = how.points[Math.min(last, u | 0)].vol[layer];
+        const b = how.points[Math.min(last, (u | 0) + 1)].vol[layer];
+        let g = a + (b - a) * Math.min(1, u - (u | 0));
+        if (it.round) {
+          g *= Math.min(1, t / how.rise);
+          if (!last && e.sec > 1.2)
+            g *=
+              t < e.sec * 0.55
+                ? 0.92 + (0.14 * t) / (e.sec * 0.55)
+                : 1.06 - 0.2 * Math.min(1, (t - e.sec * 0.55) / (e.sec * 0.45));
+          if (t > e.sec) g *= Math.exp((-(t - e.sec) * 3) / it.fade);
+        } else if (!it.drum && t > e.sec) g *= Math.exp((-(t - e.sec) * 2) / it.fade);
+        out[i] += v * g;
+      }
+    });
+    // Two gentle steps, as the browser's filter has.
+    let [y1, y2] = [0, 0];
+    for (let i = 0; i < len; i++) {
+      const u = Math.max(0, (i / RATE - how.rise) / Math.max(0.01, e.sec - how.rise)) * last;
+      const a = how.points[Math.min(last, u | 0)].cut;
+      const b = how.points[Math.min(last, (u | 0) + 1)].cut;
+      const w = 1 - Math.exp((-2 * Math.PI * (a + (b - a) * Math.min(1, u - (u | 0)))) / RATE);
+      y1 += w * (out[i] - y1);
+      y2 += w * (y1 - y2);
+      out[i] = y2;
+    }
+    return out;
+  });
+}
+
+/** Everything that `x` leaves behind in a hall. */
+function convolve(x: Float32Array, h: Float32Array): Float32Array {
+  let n = 1;
+  while (n < x.length + h.length) n *= 2;
+  // Two real signals fit into one complex transform.
+  const re = new Float64Array(n);
+  const im = new Float64Array(n);
+  re.set(x);
+  im.set(h);
+  turn(re, im, 1);
+  const [a, b] = [new Float64Array(n), new Float64Array(n)];
+  for (let i = 0; i < n; i++) {
+    const j = (n - i) % n;
+    const [xr, xi] = [(re[i] + re[j]) / 2, (im[i] - im[j]) / 2];
+    const [hr, hi] = [(im[i] + im[j]) / 2, (re[j] - re[i]) / 2];
+    a[i] = xr * hr - xi * hi;
+    b[i] = xr * hi + xi * hr;
+  }
+  turn(a, b, -1);
+  const out = new Float32Array(x.length);
+  for (let i = 0; i < out.length; i++) out[i] = a[i] / n;
+  return out;
+}
+
+function turn(re: Float64Array, im: Float64Array, way: number): void {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [re[i], re[j]] = [re[j], re[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  }
+  for (let size = 2; size <= n; size *= 2) {
+    const half = size / 2;
+    const cos = new Float64Array(half).map((_, k) => Math.cos((2 * Math.PI * k) / size));
+    const sin = new Float64Array(half).map((_, k) => -way * Math.sin((2 * Math.PI * k) / size));
+    for (let i = 0; i < n; i += size)
+      for (let k = 0; k < half; k++) {
+        const [p, q] = [i + k, i + k + half];
+        const tr = re[q] * cos[k] - im[q] * sin[k];
+        const ti = re[q] * sin[k] + im[q] * cos[k];
+        re[q] = re[p] - tr;
+        im[q] = im[p] - ti;
+        re[p] += tr;
+        im[p] += ti;
+      }
   }
 }

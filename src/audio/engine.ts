@@ -127,7 +127,8 @@ export function createMixer(ctx: AudioContext | OfflineAudioContext): Mixer {
     back: gain(1, volumes.sfx),
     world: gain(1, veils[1]),
     band: gain(1, veils[0]),
-    stage: gain(1, volumes.music),
+    // Leads nowhere until its hall stands.
+    stage: ctx.createGain(),
     halls: {},
     volumes,
     veils,
@@ -156,7 +157,6 @@ function raiseHalls(m: Mixer): void {
       if (id === 'hall') {
         out.gain.value = ECHO.music;
         out.connect(m.veils[0]);
-        m.stage.disconnect();
         m.stage.connect(room);
       } else {
         out.gain.value = ECHO.place;
@@ -205,6 +205,7 @@ export function duck(depth: number, hold: number, back = 0.8): void {
   if (now < hushedUntil && depth > 0.05) return;
   if (depth <= 0.05) hushedUntil = now + hold;
   dip(m.band, now, depth, hold, back);
+  dip(m.stage, now, depth, hold, back);
   dip(m.world, now, depth, hold * 0.7, back);
 }
 
