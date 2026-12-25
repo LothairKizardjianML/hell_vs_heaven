@@ -36,7 +36,16 @@ describe('reading', () => {
   });
 });
 
-for (const [name, piece] of Object.entries(PIECES) as [string, Piece][])
+const ALL = (Object.entries(PIECES) as [string, Piece][]).flatMap(([name, p]): [string, Piece][] =>
+  p.second
+    ? [
+        [name, p],
+        [`${name}, second half`, p.second],
+      ]
+    : [[name, p]],
+);
+
+for (const [name, piece] of ALL)
   describe(`piece ${name}`, () => {
     const played = bars(piece);
 
@@ -49,8 +58,8 @@ for (const [name, piece] of Object.entries(PIECES) as [string, Piece][])
           if (p.kind !== 'line' || !text) continue;
           const sum = text
             .split(/[\s|']+/)
-            .filter((t) => /^(_|[A-G][#b]?-?\d)(:|$)/.test(t))
-            .reduce((n, t) => n + Number(t.split(':')[1] ?? 1), 0);
+            .filter((t) => /^(_|~?[A-G][#b]?-?\d)(:|$|[<>])/.test(t))
+            .reduce((n, t) => n + parseFloat(t.split(':')[1] ?? '1'), 0);
           // A bell may leave the end of a section out, but nobody plays past it.
           expect(sum, `${section} ${p.who}`).toBeLessThanOrEqual(beats + 1e-6);
           if (p.role) expect(sum, `${section} ${p.who}`).toBeCloseTo(beats, 5);
@@ -94,8 +103,8 @@ for (const [name, piece] of Object.entries(PIECES) as [string, Piece][])
     it('has more to say when the fight gets hot', () => {
       const count = (heat: number): number =>
         piece.parts.filter((p) => presence(p, heat) > 0.5).length;
-      if (name === 'menu') return;
-      expect(count(0.9)).toBeGreaterThan(count(0));
+      // The second half of a boss is all heat from the start.
+      if (name !== 'menu' && !name.includes('second')) expect(count(0.9)).toBeGreaterThan(count(0));
       expect(count(0)).toBeGreaterThan(0);
     });
   });

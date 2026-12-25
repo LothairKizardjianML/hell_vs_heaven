@@ -7,7 +7,9 @@ import type { InstrumentId } from './instruments';
  * A melody is text. `D4:1.5` is a D held for one and a half beats, `_` is a rest, and one beat is
  * meant where no length is given. `|` is there for the eye. `'` is where a singer would breathe:
  * the notes between two of them are one phrase, and are played as one. `p` or `f` set how loud it
- * is from there on. Chords read `Dm:3 Eb/G:3`, and drums `X..x..o.`, from loud to barely there.
+ * is from there on. `D4:4<` grows over its length, `D4:4>` is struck and lets go, `D4:4<>` does both.
+ * `~D4` slides there from the note before. Chords read `Dm:3 Eb/G:3`, and drums `X..x..o.`, from loud
+ * to barely there.
  */
 export interface Part {
   who: InstrumentId;
@@ -23,6 +25,8 @@ export interface Part {
   role?: string;
   /** Octaves up or down. */
   shift?: number;
+  /** How far away it stands, from 0 to 1: little more than its echo is heard. */
+  far?: number;
   /** Pads: how many notes, and around which one. */
   voices?: number;
   around?: number;
@@ -47,7 +51,14 @@ export interface Piece {
   wait?: number;
   /** How freely time is treated: 0 marches, 1 breathes. */
   free: number;
+  /** Share that goes to the hall. The first pieces were written, and liked, without any. */
+  hall?: number;
+  /** What is played instead once a boss has lost half its life. */
+  second?: Piece;
 }
+
+/** How the strength of one note changes while it is held. */
+export type Swell = '<' | '>' | '<>';
 
 export interface Note {
   /** Seconds from the start of the bar. */
@@ -60,6 +71,9 @@ export interface Note {
   part: number;
   /** Runs on from the note before it, without a new start. */
   tied: boolean;
+  swell?: Swell;
+  /** Half steps between here and the note it slides from. */
+  slide?: number;
 }
 
 export interface Bar {
@@ -78,6 +92,15 @@ const FORCE: Record<string, number> = {
   f: 0.76,
   ff: 0.92,
 };
+
+/** The same tune in another key. */
+export const up = (text: string, by: number): string =>
+  text.replace(/[A-G][#b]?-?\d/g, (name) => nameOfPitch(midiOf(name) + by));
+const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const nameOfPitch = (midi: number): string => `${NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+/** The same chords in another key. */
+export const lift = (text: string, by: number): string =>
+  text.replace(/[A-G][#b]?/g, (name) => NAMES[(midiOf(`${name}0`) + by) % 12]);
 
 export function midiOf(name: string): number {
   const m = /^([A-G])([#b]?)(-?\d)$/.exec(name);
@@ -98,6 +121,9 @@ const QUALITY: Record<string, readonly number[]> = {
   sus2: [0, 2, 7],
   dim: [0, 3, 6],
   m9: [0, 3, 7, 14],
+  aug: [0, 4, 8],
+  dim7: [0, 3, 6, 9],
+  m7b5: [0, 3, 6, 10],
 };
 
 export interface Chord {
@@ -145,9 +171,11 @@ interface Written {
   midi: number;
   force: number;
   tied: boolean;
-  /** Seconds that this note comes early or late on purpose. */
-  lag?: number;
+  swell?: Swell;
+  slide?: number;
 }
+
+const NOTE = /^(~?)([A-G][#b]?-?\d|_)(?::([\d.]+))?(<>|<|>)?$/;
 
 function melody(text: string, shift: number): Written[] {
   const out: Written[] = [];
@@ -178,10 +206,18 @@ function melody(text: string, shift: number): Written[] {
     if (t === "'") close();
     else if (t in FORCE) force = FORCE[t];
     else {
-      const [name, l] = t.split(':');
-      const len = l ? Number(l) : 1;
-      if (name === '_') close();
-      else phrase.push({ beat, len, midi: midiOf(name) + shift * 12, force, tied: false });
+      const m = NOTE.exec(t);
+      if (!m) throw new Error(`Not a note: ${t}`);
+      const len = m[3] ? Number(m[3]) : 1;
+      if (m[2] === '_') close();
+      else {
+        const midi = midiOf(m[2]) + shift * 12;
+        const n: Written = { beat, len, midi, force, tied: false };
+        if (m[4]) n.swell = m[4] as Swell;
+        const before = phrase[phrase.length - 1];
+        if (m[1] && before && before.midi !== midi) n.slide = before.midi - midi;
+        phrase.push(n);
+      }
       beat += len;
     }
   }
@@ -189,9 +225,10 @@ function melody(text: string, shift: number): Written[] {
   return out;
 }
 
-/** Holds chords, each voice moving as little as it can. `text` says how loud. */
+/** Holds chords, each voice moving as little as it can. `text` says how loud, as in `mp` or `f<`. */
 function pad(text: string, chords: readonly Chord[], voices: number, around: number): Written[] {
-  const force = FORCE[text] ?? FORCE.mp;
+  const [, level, swell] = /^([mpf]+)(<>|<|>)?$/.exec(text) ?? [];
+  const force = FORCE[level] ?? FORCE.mp;
   const out: Written[] = [];
   let last: number[] = Array.from(
     { length: voices },
@@ -214,9 +251,10 @@ function pad(text: string, chords: readonly Chord[], voices: number, around: num
     next.forEach((midi, i) => {
       const before = held[i];
       // A voice that stays where it is does not breathe in again.
-      if (before && before.midi === midi && before.len < 9) before.len += c.len;
+      if (before && !swell && before.midi === midi && before.len < 9) before.len += c.len;
       else {
-        const n = { beat: c.at, len: c.len, midi, force, tied: false };
+        const n: Written = { beat: c.at, len: c.len, midi, force, tied: false };
+        if (swell) n.swell = swell as Swell;
         out.push(n);
         held[i] = n;
       }
@@ -392,6 +430,8 @@ export function* perform(piece: Piece, rng: Rng): Generator<Bar, never> {
           force: Math.min(1, n.force * mood * rng.range(0.9, 1.08)),
           part,
           tied: n.tied,
+          ...(n.swell && { swell: n.swell }),
+          ...(n.slide && { slide: n.slide }),
         });
       }
     });

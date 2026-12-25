@@ -402,12 +402,13 @@ function blow(e: GameEvent, w: World): Say[] {
   const deep = 1.08 - Math.min(0.2, e.n * 0.008);
   if (by) out.push({ id: armSound('blow', by.moveCls, e.heavy), vol: size, rate: deep });
   else if (t?.type === 'fighter' && e.tag !== 'none' && !w.enemies.length)
-    out.push({ id: `${matterOf(e.tag, 'hell')}.hit`, vol: size * 1.2 });
+    out.push({ id: `${matterOf(e.tag, 'hell')}.hit`, vol: size * 1.2, wet: 0 });
   else out.push({ id: armSound('blow', 'any', e.heavy), vol: size * 0.9, rate: deep });
   out.push({ id: first(`matter.${matterUnder(t)}`, 'matter.flesh'), vol: size, rate: deep });
   if (e.heavy) out.push({ id: 'blow.weight', vol: size });
   if (e.crit) out.push({ id: 'blow.crit' });
-  if (e.tag !== 'none' && by) out.push({ id: `${matterOf(e.tag, by.faction)}.hit`, vol: 0.8 });
+  if (e.tag !== 'none' && by)
+    out.push({ id: `${matterOf(e.tag, by.faction)}.hit`, vol: 0.8, wet: 0 });
   return out;
 }
 
