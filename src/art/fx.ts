@@ -1,10 +1,10 @@
 import { drawArm } from './arms';
 import { crescent, lick, lump, spike } from './bursts';
-import { Slab, type Tones } from './carve';
+import { Slab } from './carve';
 import { fire } from './light';
 import { dice } from './paint';
 import type { Sprite } from './pixels';
-import { T } from './tones';
+import { LIT, T } from './tones';
 import type { Faction } from '../content/factions';
 import { ULTIMATE } from '../content/weapons';
 import type { RoomType } from '../sim/run';
@@ -18,8 +18,7 @@ function once(key: string, make: () => Slab): Sprite {
   return s;
 }
 
-const FIRE: Tones = [0x2a0a0c, 0x6e1812, 0xb83a14, 0xf07a24, 0xffc060, 0xfff0c8];
-const HOLY: Tones = [0x3c2a10, 0x7c5a20, 0xc8983c, 0xf0cc70, 0xfbeab0, 0xfffdf0];
+const { hell: FIRE, heaven: HOLY } = LIT;
 
 export type SlashTint = 'ash' | 'steel' | 'fire' | 'holy';
 /** Dark to bright: the body of a sweep, its middle, and its edge. */

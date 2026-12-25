@@ -1,4 +1,5 @@
 import { FOES } from '../art/foes';
+import type { Body } from '../art/heroes';
 import type { Sprite } from '../art/pixels';
 import type { AnimId } from '../art/poses';
 import {
@@ -18,6 +19,7 @@ import type { MoveId, Weapon } from '../content/weapons';
 import { MOVES, starter } from '../content/weapons';
 import { INVADER_WINDUP, PRAYER } from '../sim/enemies';
 import type { Enemy, Fighter } from '../sim/entities';
+import { SMALL } from '../sim/traits';
 
 const MOVE_ANIM: Record<MoveId, AnimId> = {
   light1: 'light1',
@@ -171,7 +173,13 @@ function foeTime(
   return Math.min(1, from + ((1 - from) * t) / stand);
 }
 
+/** Elites stand out by a quarter. */
+export const ELITE = 1.25;
+
 export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
+  const size = e.elite ? ELITE : e.small ? SMALL : 1;
+  const rig = (look: Body, id: AnimId, t: number, loops = false): Sprite =>
+    rigFrame(look, id, t, loops, size);
   const beast =
     e.state === 'stun'
       ? 'hurt'
@@ -182,11 +190,11 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
           : 'move';
   switch (e.kind) {
     case 'charger':
-      return chargerFrame(e.faction, beast, e.state === 'strike' ? time * 3 : stride / 40);
+      return chargerFrame(e.faction, beast, e.state === 'strike' ? time * 3 : stride / 40, size);
     case 'digger':
-      return diggerFrame(beast, time * (e.state === 'windup' ? 3 : 0.7) + e.id * 0.3);
+      return diggerFrame(beast, time * (e.state === 'windup' ? 3 : 0.7) + e.id * 0.3, size);
     case 'flyer':
-      return flyerFrame(e.faction, beast, time * 1.6 + e.id * 0.3);
+      return flyerFrame(e.faction, beast, time * 1.6 + e.id * 0.3, size);
     case 'hopper': {
       const squash =
         e.state === 'windup'
@@ -196,7 +204,7 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
             : e.vy < 0
               ? 1
               : 0.5;
-      return hopperFrame(e.faction, squash, time);
+      return hopperFrame(e.faction, squash, time, size);
     }
     case 'invader': {
       const look = heroFor(e.faction, true, invaderArm(e.faction));
@@ -212,18 +220,18 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
         // Two cuts: the second is raised out of the end of the first.
         const second = e.t > SECOND_CUT - 5;
         const k = e.t < SECOND_CUT ? 0.36 : foeTime('strike', e.t - SECOND_CUT, pace);
-        return rigFrame(look, second ? 'light2' : swing, second ? k : foeTime('strike', e.t, pace));
+        return rig(look, second ? 'light2' : swing, second ? k : foeTime('strike', e.t, pace));
       }
       if (e.state === 'recover' && e.pattern === 'combo')
-        return rigFrame(look, 'light2', foeTime(e.state, e.t, pace));
+        return rig(look, 'light2', foeTime(e.state, e.t, pace));
       if (e.state === 'windup' || e.state === 'strike' || e.state === 'recover')
-        return rigFrame(look, swing, foeTime(e.state, e.t, pace));
-      if (e.state === 'guard') return rigFrame(look, 'light1', 0.12);
-      if (e.state === 'stun') return rigFrame(look, 'hurt', time * 4, true);
-      if (!e.grounded) return rigFrame(look, e.vy < 0 ? 'jump' : 'fall', 0, e.vy >= 0);
+        return rig(look, swing, foeTime(e.state, e.t, pace));
+      if (e.state === 'guard') return rig(look, 'light1', 0.12);
+      if (e.state === 'stun') return rig(look, 'hurt', time * 4, true);
+      if (!e.grounded) return rig(look, e.vy < 0 ? 'jump' : 'fall', 0, e.vy >= 0);
       return Math.abs(e.vx) > 0.15
-        ? rigFrame(look, 'run', stride / 40, true)
-        : rigFrame(look, 'idle', time * 0.8, true);
+        ? rig(look, 'run', stride / 40, true)
+        : rig(look, 'idle', time * 0.8, true);
     }
     default: {
       const look = FOES[e.kind === 'boss' && e.variant ? 'boss2' : e.kind][e.faction];
@@ -247,16 +255,11 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
           ? ([PRAYER.raise * 0.6, 0, 0, 30] as const)
           : PACE[e.kind];
       if (e.state === 'windup' || e.state === 'strike' || e.state === 'recover')
-        return rigFrame(look, swing, foeTime(e.state, e.t, pace));
-      if (e.state === 'stun') return rigFrame(look, 'hurt', time * 4, true);
+        return rig(look, swing, foeTime(e.state, e.t, pace));
+      if (e.state === 'stun') return rig(look, 'hurt', time * 4, true);
       return Math.abs(e.vx) > 0.15
-        ? rigFrame(
-            look,
-            'run',
-            stride / (e.kind === 'boss' ? 70 : e.kind === 'brute' ? 44 : 28),
-            true,
-          )
-        : rigFrame(look, 'idle', time * 0.8, true);
+        ? rig(look, 'run', stride / (e.kind === 'boss' ? 70 : e.kind === 'brute' ? 44 : 28), true)
+        : rig(look, 'idle', time * 0.8, true);
     }
   }
 }

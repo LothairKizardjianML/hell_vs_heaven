@@ -1,6 +1,6 @@
 import { MASTERIES } from '../content/upgrades';
 import { paragraph, text, tall } from '../art/font';
-import { icon, weaponArt, type IconId } from '../art/icons';
+import { ARM_SIZE, SIZE, icon, weaponArt, type IconId } from '../art/icons';
 import { css, mix, shade } from '../art/pixels';
 import { DECREES, type Decree } from '../content/decrees';
 import { FACTIONS, type Faction } from '../content/factions';
@@ -66,9 +66,12 @@ export function bar(
   if (h > 3) rect(g, x, y + h - 1, fill, 1, shade(color, 0.7));
 }
 
+/** Sizes that pictures are carved in. Others would blur the grid of pixels they all share. */
+const carved = (scale: number): number => Math.max(1, Math.round(scale * 2)) / 2;
+
 export function drawIcon(g: G, id: IconId, x: number, y: number, scale = 1): void {
-  const img = icon(id);
-  g.drawImage(img, Math.round(x), Math.round(y), img.width * scale, img.height * scale);
+  const k = carved(scale);
+  g.drawImage(icon(id, k), Math.round(x), Math.round(y), SIZE * k, SIZE * k);
 }
 
 /** Picks the picture that stands for a card. */
@@ -81,20 +84,16 @@ export function choiceArt(
   scale: number,
 ): void {
   if (c.kind === 'weapon') {
-    const img = weaponArt(c.weapon.cls, faction, c.weapon.rarity);
-    const s = scale * 0.75;
-    g.drawImage(
-      img,
-      Math.round(cx - (img.width * s) / 2),
-      Math.round(cy - (img.height * s) / 2),
-      img.width * s,
-      img.height * s,
-    );
+    const k = carved(scale * 0.8);
+    const s = ARM_SIZE * k;
+    const img = weaponArt(c.weapon.cls, faction, c.weapon.rarity, k);
+    g.drawImage(img, Math.round(cx - s / 2), Math.round(cy - s / 2), s, s);
     return;
   }
   const id: IconId =
     c.kind === 'heal' ? 'heal' : c.kind === 'mastery' ? MASTERIES[c.id].icon : c.id;
-  drawIcon(g, id, cx - 9 * scale, cy - 9 * scale, scale);
+  const k = carved(scale);
+  drawIcon(g, id, cx - (SIZE * k) / 2, cy - (SIZE * k) / 2, k);
 }
 
 /** The colour of an evolved skill. */

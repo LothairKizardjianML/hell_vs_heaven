@@ -1,6 +1,6 @@
 import { Slab, type Cut, type Tones } from './carve';
 import { dice, weather } from './paint';
-import type { Sprite } from './pixels';
+import { grade, mix, shade, type Sprite } from './pixels';
 import { T } from './tones';
 import type { Faction } from '../content/factions';
 
@@ -424,3 +424,57 @@ export function graveArt(side: Faction): Sprite {
     return s;
   });
 }
+
+/**
+ * The colours of an elite, torn by older wars, on a pole that stands on (0, 0) and flies backward.
+ * `t` counts tenths of a second.
+ */
+export function standard(color: number, tall: number, t: number): Sprite {
+  const i = ((Math.floor(t) % 8) + 8) % 8;
+  return once(`standard${color}|${tall}|${i}`, () => {
+    const s = new Slab(40, tall + 24, 30, tall + 16);
+    const c = dyed(color);
+    const wave = (x: number): number => Math.sin((i / 8) * Math.PI * 2 + x * 0.42) * x * 0.09;
+    const top: number[] = [];
+    const low: number[] = [];
+    // It hangs from the pole, and its far edge is in ribbons.
+    for (let x = 0; x <= 20; x += 2.5) {
+      top.push(-x, -tall + 2 + wave(x) + x * 0.06);
+      low.unshift(-x, -tall + 15 + wave(x + 2) - x * 0.2 + (x > 8 && (x / 2.5) % 2 ? -4 : 0));
+    }
+    s.carve([...top, ...low], c, { rim: 1, fall: [-1, 0.3, 0.05] });
+    for (const x of [5, 10, 14])
+      s.score([-x, -tall + 2.5 + wave(x), -x - 1, -tall + 13 + wave(x + 2)], c[2]);
+    // An eye without a lid, in thread that has lost its gold.
+    s.score(
+      [-4, -tall + 8 + wave(5), -7, -tall + 5.5 + wave(7), -10, -tall + 8 + wave(10)],
+      T.gilt[4],
+    );
+    s.score(
+      [-4, -tall + 8 + wave(5), -7, -tall + 10 + wave(7), -10, -tall + 8 + wave(10)],
+      T.gilt[3],
+    );
+    s.dots([-7, -tall + 7.5 + wave(7), -7, -tall + 8 + wave(7)], T.gilt[5]);
+    s.carve([-0.8, 0, -0.6, -tall, 0.6, -tall, 0.8, 0], T.wood, { rim: 0.6 });
+    s.carve([-1.2, -tall + 0.4, 0, -tall - 6, 1.2, -tall + 0.4], T.iron, {
+      as: 'ridge',
+      lift: 1,
+      top: 5,
+    });
+    s.ink(0x0b080b);
+    return s;
+  });
+}
+
+/** Old cloth in any colour. */
+const dyed = (c: number): Tones => {
+  const base = mix(grade(c), 0x4a3a34, 0.3);
+  return [
+    shade(base, 0.16),
+    shade(base, 0.34),
+    shade(base, 0.56),
+    shade(base, 0.82),
+    mix(base, 0xf0e0c0, 0.22),
+    mix(base, 0xfff4d8, 0.55),
+  ];
+};

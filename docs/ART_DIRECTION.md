@@ -71,4 +71,39 @@ Each has one landmark, one story, and a few colours.
 | `art/place.ts`   | Places made of sheets at different depths. One file each in `art/places/` |
 | `art/masonry.ts` | Ground, laid stone by stone, and the thin platforms                       |
 | `art/props.ts`   | Things that stand on the ground, and which place they belong to           |
-| `art/light.ts`   | `glow` and `fire`                                                         |
+| `art/light.ts`   | `glow`, `spot` and `fire`                                                 |
+| `art/bursts.ts`  | Every effect, frame by frame, and the strokes they are made of            |
+| `art/icons.ts`   | `icon` and `weaponArt`, carved at any size                                |
+| `art/etch.ts`    | `Etch`: the calls of `Pix`, but carved                                    |
+| `render/kit.ts`  | Drops, shots and warnings for new content                                 |
+
+## New content
+
+`src/render/kit.ts` has what a new spell, weapon or relic needs. Everything it draws keeps to the
+shared grid of pixels and to the light of its side or rarity.
+
+| To draw                         | Call                                                       |
+| ------------------------------- | ---------------------------------------------------------- |
+| Something won, on the ground    | `drawDrop(g, prize, x, y, rarity, age, time)`              |
+| The same, flat, in a menu       | `drawPrize(g, prize, x, y, rarity, zoom)`                  |
+| A shot                          | `drawShot(g, side, x, y, r, angle, time, tones?)`          |
+| Ground that is about to be hit  | `drawWarning(g, side, x, y, w, h, k, time, foe?)`          |
+| A pillar of light               | `column(g, x, y, w, h, tones, alpha, time)`                |
+| A ring, part of one, or a wedge | `ring`, `arc`, `beam`: never the arcs of the canvas itself |
+| A blast, a hit, a pillar        | `fx.play(id, x, y, { ramp, size, height, reach, angle })`  |
+| Something that lasts            | `fx.hold(key, id, x, y, { … })`, once in every frame       |
+
+A prize is `{ icon: 'horn' }` or `{ weapon: 'blade', side: 'heaven' }`. The six tones of a side are
+`LIT.hell` and `LIT.heaven`, those of a rarity `RARE[0]` to `RARE[4]`, both in `art/tones.ts`.
+
+**Icons** are drawn in a square of 16 units, in `DRAW` in `art/icons.ts`. A picture is a function that
+receives an `Etch`. `({ s }) => s.carve(…)` carves on its slab, and older pictures written for `Pix`
+(`limb`, `ellipse`, `poly`, `rect`, `line`, `ring`) work as they are and come out carved. The same
+goes for things of the world: replace `new Pix(w, h, DENSITY)` with `new Etch(w, h)`.
+
+- One object or one event, seen at once at 18 units. Its outline must do the work alone.
+- Two materials, or one and a light. Common metals are `T.iron` for Hell and `T.silver` for Heaven.
+- Draw an icon with a size, `SIZE * zoom` units, and ask for it at that `zoom`. Never stretch one.
+- A wear mark, a crack or a missing piece: nobody hands out new things here.
+
+**Rarity** is shown by light, not by more ornament: the column over a drop, the rim of a card.

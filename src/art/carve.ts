@@ -118,10 +118,12 @@ export class Slab {
     readonly ox = 0,
     readonly oy = 0,
     readonly k = DENSITY,
+    /** Pixels to draw on, when they already exist. */
+    d?: Uint32Array,
   ) {
     this.w = Math.ceil(w * k);
     this.h = Math.ceil(h * k);
-    this.d = new Uint32Array(this.w * this.h);
+    this.d = d ?? new Uint32Array(this.w * this.h);
     this.a = this.e = k;
     this.x = ox * k;
     this.y = oy * k;

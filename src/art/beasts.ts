@@ -1,6 +1,6 @@
 import { Slab, type Tones } from './carve';
 import { dice, limb, oval } from './paint';
-import type { Sprite } from './pixels';
+import { DENSITY, type Sprite } from './pixels';
 import { T } from './tones';
 import type { Faction } from '../content/factions';
 
@@ -35,9 +35,9 @@ const step = (t: number, long: number, high: number): P => {
 };
 
 /** Hellhound and Sun Lion: feet at (0, 0), 26 wide and 18 high where they can be hit. */
-export function drawCharger(faction: Faction, anim: BeastAnim, t: number): Sprite {
+export function drawCharger(faction: Faction, anim: BeastAnim, t: number, size = 1): Sprite {
   const hell = faction === 'hell';
-  const s = new Slab(84, 56, 42, 46);
+  const s = new Slab(84, 56, 42, 46, DENSITY * size);
   const run = anim === 'strike';
   const [long, high] = run ? [8.4, 4.6] : anim === 'move' ? [4, 2.4] : [0, 0];
   const beat = Math.sin(t * TAU);
@@ -240,8 +240,8 @@ export function drawCharger(faction: Faction, anim: BeastAnim, t: number): Sprit
 }
 
 /** Cinder Skull and Ophan. The middle of their 16 by 16 body is 8 above (0, 0). */
-export function drawFlyer(faction: Faction, anim: BeastAnim, t: number): Sprite {
-  const s = new Slab(72, 60, 40, 38);
+export function drawFlyer(faction: Faction, anim: BeastAnim, t: number, size = 1): Sprite {
+  const s = new Slab(72, 60, 40, 38, DENSITY * size);
   const y = -8;
   const strike = anim === 'strike';
   if (faction === 'hell') {
@@ -362,8 +362,8 @@ export function drawFlyer(faction: Faction, anim: BeastAnim, t: number): Sprite 
 }
 
 /** Magma Slime and Cloudling, standing on (0, 0). `squash` is -1 flat to 1 tall. */
-export function drawHopper(faction: Faction, squash: number, t: number): Sprite {
-  const s = new Slab(52, 46, 26, 40);
+export function drawHopper(faction: Faction, squash: number, t: number, size = 1): Sprite {
+  const s = new Slab(52, 46, 26, 40, DENSITY * size);
   const w = 10.6 - squash * 2.6;
   const h = 13 + squash * 4.4;
   const wob = Math.sin(t * TAU) * 0.6;
@@ -454,8 +454,8 @@ export function drawHopper(faction: Faction, squash: number, t: number): Sprite 
  * Grave Maw: a throat as wide as a coffin that lives under graves. It stands out of the ground at
  * (0, 0), 18 wide and 32 high where it can be hit.
  */
-export function drawDigger(anim: BeastAnim, t: number): Sprite {
-  const s = new Slab(84, 92, 40, 68);
+export function drawDigger(anim: BeastAnim, t: number, size = 1): Sprite {
+  const s = new Slab(84, 92, 40, 68, DENSITY * size);
   const beat = Math.sin(t * TAU);
   const bend = anim === 'windup' ? -5 : anim === 'strike' ? 5 : anim === 'hurt' ? -7 : beat * 1.8;
   const open =

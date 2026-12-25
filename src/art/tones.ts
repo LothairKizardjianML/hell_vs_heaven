@@ -1,4 +1,5 @@
 import type { Tones } from './carve';
+import type { Faction } from '../content/factions';
 
 /**
  * Every material of the game, from ink to glint. Shadows lean to violet or green and lights to old
@@ -45,3 +46,18 @@ export const T = {
 } satisfies Record<string, Tones>;
 
 export type Material = keyof typeof T;
+
+/** What burns or shines on each side. Meant for flat shapes laid inside one another. */
+export const LIT: Record<Faction, Tones> = {
+  hell: [0x2a0a0c, 0x6e1812, 0xb83a14, 0xf07a24, 0xffc060, 0xfff0c8],
+  heaven: [0x3c2a10, 0x7c5a20, 0xc8983c, 0xf0cc70, 0xfbeab0, 0xfffdf0],
+};
+
+/** The light of each rarity, from common to forged. */
+export const RARE: readonly Tones[] = [
+  [0x24222c, 0x44404e, 0x6c6676, 0x9a929e, 0xc9c2d6, 0xf4eefa],
+  [0x0c1c38, 0x1c3c70, 0x3468a8, 0x5fa4e4, 0xa8d4f8, 0xf0faff],
+  [0x220e3c, 0x441f74, 0x7440b0, 0xb070ec, 0xdcb4fc, 0xfaf0ff],
+  [0x341c06, 0x6c3e0c, 0xb0701c, 0xf0a832, 0xffd884, 0xfff8e0],
+  [0x38080c, 0x741414, 0xbc2c20, 0xf45034, 0xffa47c, 0xfff0e0],
+];

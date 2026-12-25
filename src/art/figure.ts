@@ -1,4 +1,5 @@
 import { Slab } from './carve';
+import { DENSITY } from './pixels';
 import type { Pose } from './poses';
 
 export type Pt = readonly [number, number];
@@ -134,9 +135,9 @@ export function joints(k: Kit, p: Pose, planted: boolean): Joints {
   return { hip, chest, neck, shoulder, elbow, hand, far, wp, ...lower };
 }
 
-/** Draws one pose of a figure. */
-export function drawFigure(k: Kit, p: Pose, planted: boolean): Slab {
-  const s = new Slab(...k.frame);
+/** Draws one pose of a figure. `size` makes it larger or smaller, in pixels of the usual size. */
+export function drawFigure(k: Kit, p: Pose, planted: boolean, size = 1): Slab {
+  const s = new Slab(...k.frame, DENSITY * size);
   const j = joints(k, p, planted);
   const on = (at: Pt, deg: number, draw: () => void): void => s.at(at[0], at[1], deg, draw);
   const leg = (i: 0 | 1): void => {

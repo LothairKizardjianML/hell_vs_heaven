@@ -16,7 +16,7 @@ import {
   type SlashTint,
 } from '../art/fx';
 import { pickupArt, soulArt } from '../art/pickups';
-import { chestArt, graveArt, merchantArt, portal, stallArt } from '../art/rooms';
+import { chestArt, graveArt, merchantArt, portal, stallArt, standard } from '../art/rooms';
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
 import {
@@ -47,11 +47,12 @@ import { clamp, lerp } from '../core/math';
 import type { Enemy, Entity, Fighter, GameEvent, Zone } from '../sim/entities';
 import type { Chest, Grave, Portal, ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
-import { enemySprite, fighterSprite } from './anim';
+import { ELITE, enemySprite, fighterSprite } from './anim';
 import { moundSprite } from '../art/sprites';
 import { FxLayer, type RampId } from './fx-layer';
 import { Particles } from './particles';
-import { arc, beam, closing, column, ring, snap, threat } from './strokes';
+import { drawWarning } from './kit';
+import { arc, beam, column, ring, snap, threat } from './strokes';
 
 export const FIRE = [0xffd078, 0xf08a2c, 0xc8481a, 0x7c2010];
 const SOUL_DUST = [0xffffff, 0xc8e4ff, 0x70a8ff];
@@ -1569,7 +1570,7 @@ export class WorldView {
     if (e.state === 'under') return this.furrow(g, e);
     const b = this.body(e.id);
     const s = enemySprite(e, b.stride, this.time);
-    const scale = e.elite ? 1.25 : e.small ? SMALL : 1;
+    const scale = e.elite ? ELITE : e.small ? SMALL : 1;
     const traits = e.traits.map((t) => TRAITS[t]);
     const guarded = shelteredBy(this.world, e) !== undefined;
     if (e.state === 'spawn') {
@@ -1624,7 +1625,7 @@ export class WorldView {
     if (e.raised) {
       // Not quite here, and worth nothing.
       g.globalAlpha *= 0.8;
-      this.put(g, outline(s, 0xfbeab0), e.x + jig, e.y, e.facing, scale, scale);
+      this.put(g, outline(s, 0xfbeab0), e.x + jig, e.y, e.facing);
     }
     const rise = e.kind === 'digger' ? risen(e) : 1;
     if (rise < 1) {
@@ -1634,21 +1635,22 @@ export class WorldView {
       g.clip();
       g.translate(0, (1 - rise) * 46 * scale);
     }
+    // An elite carries the colours it fights under.
+    if (e.elite && traits[0])
+      this.put(
+        g,
+        standard(traits[0].color, Math.round(e.h * 0.9), this.time * 9 + e.id),
+        e.x + jig - e.facing * 3,
+        e.y - e.h * 0.5,
+        e.facing,
+      );
     // The rim names the trait at a glance. Allies of a herald wear its colour.
     const rims = guarded ? [TRAITS.herald] : traits;
     if (rims.length > 0) {
       const rim = rims[Math.floor(this.time * 1.5) % rims.length].color;
-      this.put(g, outline(s, rim), e.x + jig, e.y, e.facing, scale, scale);
+      this.put(g, outline(s, rim), e.x + jig, e.y, e.facing);
     }
-    this.put(
-      g,
-      e.flash > 2 ? { ...s, img: silhouette(s.img) } : s,
-      e.x + jig,
-      e.y,
-      e.facing,
-      scale,
-      scale,
-    );
+    this.put(g, e.flash > 2 ? { ...s, img: silhouette(s.img) } : s, e.x + jig, e.y, e.facing);
     if (rise < 1) g.restore();
     g.globalAlpha = 1;
     if (e.kind === 'digger' && e.grounded && (rise < 1 || e.pattern === 'open'))
@@ -1830,13 +1832,11 @@ export class WorldView {
     const holy = z.hit.element === 'holy';
     const [hot, mid, low] = holy ? [0xffffff, 0xfbeab0, 0xc8983c] : [0xfff0c8, 0xf07a24, 0xb83a14];
     const left = Math.round(z.x - z.w / 2);
-    const blink = this.world.frame % 6 < 3;
     if (z.age <= z.delay) {
       // A mark on the ground shows where it will strike.
+      const side = holy ? 'heaven' : 'hell';
       const k = z.age / z.delay;
-      closing(g, z.x, z.y, z.w, k, blink ? mid : low);
-      if (z.team === ENEMY_TEAM) threat(g, left, z.y, z.w, z.h, k, blink);
-      else if (holy) column(g, z.x, z.y, 3 + 8 * k, z.h, [low, mid, hot], 0.3 + 0.3 * k, this.time);
+      drawWarning(g, side, z.x, z.y, z.w, z.h, k, this.time, z.team === ENEMY_TEAM);
       return;
     }
     const k = clamp((z.age - z.delay) / z.life, 0, 1);

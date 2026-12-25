@@ -72,7 +72,10 @@ export function column(
     const k = 1 - l / tones.length;
     for (let i = 0; i * step < h; i++) {
       const up = (i * step) / h;
-      const half = snap(((w * k) / 2) * (1 - up * 0.24) * (0.88 + dice(i + beat, 710 + l) * 0.24));
+      // Its top comes apart instead of being cut off.
+      const thin = up < 0.6 ? 1 - up * 0.24 : (1 - up) * 2.1;
+      if (up > 0.6 && dice(i + beat, 712 + l) > thin + 0.35) continue;
+      const half = snap(((w * k) / 2) * thin * (0.88 + dice(i + beat, 710 + l) * 0.24));
       if (half <= 0) continue;
       g.fillRect(snap(x) - half, snap(y - (i + 1) * step), half * 2, Math.min(step, h - i * step));
     }
