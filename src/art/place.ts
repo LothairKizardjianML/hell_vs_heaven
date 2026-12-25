@@ -1,7 +1,17 @@
 import { Slab } from './carve';
 import { DENSITY } from './pixels';
 import type { GroundId } from './masonry';
+import { belfry } from './places/belfry';
+import { causeway } from './places/causeway';
+import { cloister } from './places/cloister';
+import { foundry } from './places/foundry';
 import { gate } from './places/gate';
+import { march } from './places/march';
+import { minos } from './places/minos';
+import { styx } from './places/styx';
+import { terraces } from './places/terraces';
+import { throne } from './places/throne';
+import type { Faction } from '../content/factions';
 import type { StageSpec } from '../content/stages';
 
 /** One sheet of scenery. The further it is, the less it moves with the camera. */
@@ -42,7 +52,18 @@ export type Painter = readonly (() => Plane)[];
 
 /** Every place has a sky and a ground of its own. */
 export type PlaceId = GroundId;
-const PLACES: Partial<Record<PlaceId, Painter>> = { gate };
+const PLACES: Record<PlaceId, Painter> = {
+  gate,
+  styx,
+  throne,
+  causeway,
+  minos,
+  belfry,
+  march,
+  foundry,
+  terraces,
+  cloister,
+};
 
 const STAGES: Record<string, PlaceId> = {
   purgatory: 'gate',
@@ -56,13 +77,20 @@ const STAGES: Record<string, PlaceId> = {
 export const placeOf = (stage: StageSpec): PlaceId =>
   STAGES[stage.id] ?? { hell: 'styx', heaven: 'throne', purgatory: 'gate' }[stage.theme];
 
+/** Where a room of the hunt lies. Most are out in the open, the great ones under a roof. */
+export function huntPlace(side: Faction, type: string, room: number): PlaceId {
+  const inside = type === 'boss' || type === 'elite' || type === 'shop' || room % 4 === 3;
+  if (side === 'hell') return inside ? 'foundry' : 'march';
+  return inside ? 'cloister' : 'terraces';
+}
+
 /** Painted places, the last used at the end. Big pictures: only a few are kept. */
 const painted = new Map<PlaceId, Plane[]>();
 const KEEP = 3;
 
 /** Paints the next sheet of a place. Says whether it is finished. */
 export function paintPlace(id: PlaceId): boolean {
-  const list: Painter = PLACES[id] ?? gate;
+  const list: Painter = PLACES[id];
   let done = painted.get(id);
   if (!done) painted.set(id, (done = []));
   if (done.length < list.length) done.push(list[done.length]());

@@ -105,8 +105,8 @@ export function oval(
 }
 
 /**
- * A bank of cloud. Puffs stand on a flat base, and the light comes from the upper `side`. Tones run
- * from its shadow to its edge.
+ * A bank of cloud, heaped up from puffs that each catch the light on their upper `side`. Tones run
+ * from its shadow to its edge, with torn borders between them.
  */
 export function cloud(
   s: Slab,
@@ -118,31 +118,114 @@ export function cloud(
   seed: number,
   side = 1,
 ): void {
-  const n = Math.max(5, Math.round(w / Math.max(5, h * 0.5)));
-  const puffs: [number, number, number, number][] = [];
+  const n = Math.max(5, Math.round(w / Math.max(5, h * 0.42)));
+  const puffs: [x: number, y: number, rx: number, ry: number, lift: number][] = [];
+  const heap = (px: number, py: number, r: number, deep: number, key: number): void => {
+    puffs.push([px, py, r * (1.15 + dice(key, 1) * 0.5), r, deep]);
+    if (deep > 1 || r < 5) return;
+    // Smaller ones boil out of its top, more of them toward the light.
+    const m = deep ? 2 : 4;
+    for (let j = 0; j < m; j++) {
+      const a = (-90 + side * 22 + (dice(key, j + 2) - 0.5) * 165) * (Math.PI / 180);
+      const q = r * (0.4 + 0.26 * dice(key, j + 9));
+      heap(px + Math.cos(a) * r * 1.1, py + Math.sin(a) * r * 0.8, q, deep + 1, key * 5 + j + 1);
+    }
+  };
   for (let i = 0; i < n; i++) {
     const u = (i + 0.5 + (dice(seed, i) - 0.5) * 0.9) / n;
-    const swell = Math.sin(u * Math.PI) ** 0.7 * (0.35 + 0.65 * dice(seed + 7, i));
-    const r = h * (0.16 + 0.42 * swell);
-    const [px, py] = [x + (u - 0.5) * w, y - h * swell * 0.55];
-    puffs.push([px, py, r * (1.2 + dice(seed + 3, i)), r]);
-    // Smaller ones boil out of its top, more of them toward the light.
-    for (let j = 0; j < 4; j++) {
-      const a = (-90 + side * 24 + (dice(seed + i, j) - 0.5) * 150) * (Math.PI / 180);
-      const q = r * (0.2 + 0.26 * dice(seed + i + 3, j));
-      puffs.push([px + Math.cos(a) * r * 1.25, py + Math.sin(a) * r * 0.86, q * 1.35, q]);
+    const swell = Math.sin(u * Math.PI) ** 0.7 * (0.3 + 0.7 * dice(seed + 7, i));
+    heap(x + (u - 0.5) * w, y - h * swell * 0.5, h * (0.14 + 0.36 * swell), 0, seed * 31 + i);
+  }
+  const { k, d } = s;
+  const packed = tones.map((c) => blend(0xff000000, c, 1));
+  const top = tones.length - 1;
+  const base = y + h * 0.16;
+  // Big ones behind, the small ones that boiled out of them in front.
+  puffs.sort((p, q) => p[4] - q[4]);
+  for (const [cx, cy, rx, ry, deep] of puffs) {
+    const [x0, x1] = [
+      Math.max(0, Math.floor((cx - rx + s.ox) * k)),
+      Math.min(s.w - 1, Math.ceil((cx + rx + s.ox) * k)),
+    ];
+    const [y0, y1] = [
+      Math.max(0, Math.floor((cy - ry + s.oy) * k)),
+      Math.min(s.h - 1, Math.ceil((Math.min(base, cy + ry) + s.oy) * k)),
+    ];
+    for (let py = y0; py <= y1; py++) {
+      const v = (py / k - s.oy - cy) / ry;
+      const row = py >> 1;
+      for (let px = x0; px <= x1; px++) {
+        const u = (px / k - s.ox - cx) / rx;
+        const q = u * u + v * v;
+        // Its lower part melts into what is behind.
+        if (q > 1 || (deep > 0 && v > 0.42 + 0.3 * drift(px / 9, row + seed))) continue;
+        const tall = (base - (py / k - s.oy)) / h;
+        const light =
+          u * side * 0.42 -
+          v * 0.62 +
+          Math.sqrt(1 - q) * 0.2 +
+          tall * 0.42 +
+          drift(px / 13 + dice(row, 7) * 5, row) * 0.13;
+        d[py * s.w + px] =
+          packed[Math.max(0, Math.min(top, Math.floor((light + 0.12) * (top + 0.9))))];
+      }
     }
   }
-  tones.forEach((c, k) => {
-    const q = 1 - k * 0.2;
-    for (const [px, py, rx, ry] of puffs)
-      oval(s, px + side * k * ry * 0.22, py - k * ry * 0.26, rx * q, ry * q, c);
-  });
   // The base is flat and trails off in streaks.
   for (let i = 0; i < n; i++) {
     const u = dice(seed + 11, i) - 0.5;
-    const l = w * (0.12 + 0.2 * dice(seed + 13, i));
-    oval(s, x + u * w, y + h * (0.12 + 0.1 * dice(seed + 17, i)), l, h * 0.09, tones[0]);
+    const l = w * (0.1 + 0.2 * dice(seed + 13, i));
+    oval(
+      s,
+      x + u * w,
+      y + h * (0.13 + 0.08 * dice(seed + 17, i)),
+      l,
+      Math.max(0.6, h * 0.035),
+      tones[0],
+    );
+  }
+}
+
+/**
+ * Light in the air around something bright, laid in flat strokes with torn ends. Colours run from the
+ * middle outward, each with its strength.
+ */
+export function halo(
+  s: Slab,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  bands: readonly (readonly [color: number, alpha: number])[],
+  seed: number,
+  rough = 0.34,
+): void {
+  const { k, w, h, d } = s;
+  const n = bands.length;
+  for (
+    let py = Math.max(0, Math.floor((y - ry * 1.3 + s.oy) * k));
+    py < Math.min(h, (y + ry * 1.3 + s.oy) * k);
+    py++
+  ) {
+    const v = (py / k - s.oy - y) / ry;
+    const row = Math.floor(py / 3);
+    for (
+      let px = Math.max(0, Math.floor((x - rx * 1.4 + s.ox) * k));
+      px < Math.min(w, (x + rx * 1.4 + s.ox) * k);
+      px++
+    ) {
+      const u = (px / k - s.ox - x) / rx;
+      const q =
+        Math.hypot(u, v) +
+        (drift(px / 84 + dice(row, seed) * 9, seed + row) * 0.5 +
+          drift(px / 150, seed + (row >> 2)) * 0.6) *
+          rough *
+          Math.min(1, Math.abs(u) + 0.25);
+      const i = Math.floor(q * n);
+      if (i >= n || i < 0) continue;
+      const at = py * w + px;
+      d[at] = d[at] ? blend(d[at], bands[i][0], bands[i][1]) : blend(0, bands[i][0], bands[i][1]);
+    }
   }
 }
 
@@ -304,5 +387,190 @@ export function birds(
       g.fillRect(x - i / 2, y - lift, 0.5, 0.5);
     }
     g.fillRect(x - 0.5, y, 1.5, 0.5);
+  }
+}
+
+/** A strip of torn fog that repeats. */
+export function fog(s: Slab, color: number, seed: number): void {
+  const w = s.w / s.k;
+  const h = s.h / s.k;
+  for (const [n, a, r] of [
+    [9, 0.28, 1],
+    [11, 0.26, 0.7],
+    [13, 0.24, 0.45],
+  ])
+    for (let i = 0; i < n; i++) {
+      const x = ((i + dice(seed, i)) / n) * w;
+      const y = h * (0.5 + (dice(seed + 3, i) - 0.5) * 0.34) - s.oy;
+      const rx = (w / n) * (0.7 + dice(seed + 5, i) * 0.7);
+      for (const o of [-w, 0, w])
+        oval(s, x + o - s.ox, y, rx, h * 0.17 * r * (0.6 + dice(seed + 7, i)), color, a);
+    }
+}
+
+/**
+ * What stands in water stands in it twice: everything above `y` is laid again below, darker, torn
+ * into streaks that widen with the distance.
+ */
+export function mirror(
+  s: Slab,
+  y: number,
+  deep: number,
+  water: number,
+  { seed = 1, keep = 0.62, squash = 1 } = {},
+): void {
+  const { k, w, h, d } = s;
+  const at = Math.round((y + s.oy) * k);
+  for (let i = 1; i < deep * k && at + i < h; i++) {
+    const from = at - Math.round(i / squash);
+    if (from < 0) break;
+    const q = i / (deep * k);
+    const row = Math.floor(i / (2 + q * 3));
+    if (dice(row, seed) > keep + 0.3 * (1 - q)) continue;
+    const slip = Math.round((dice(row, seed + 1) - 0.5) * (2 + q * 14));
+    for (let x = 0; x < w; x++) {
+      const v = d[from * w + x];
+      const to = x + slip;
+      if (v && to >= 0 && to < w && drift(x / 23, seed + row) > q * 1.7 - 1)
+        d[(at + i) * w + to] = blend(v, water, 0.42 + q * 0.4);
+    }
+  }
+}
+
+/** Still water from `y0` down: flat streaks that carry the colours of the sky. */
+export function water(
+  s: Slab,
+  y0: number,
+  stops: readonly (readonly [y: number, color: number])[],
+  seed: number,
+): void {
+  const { k, w, h } = s;
+  for (let py = Math.round((y0 + s.oy) * k); py < h; py++) {
+    const y = py / k - s.oy;
+    const q = Math.max(0, y - y0);
+    const row = Math.floor(Math.sqrt(q * k) * 1.7);
+    for (let px = 0; px < w; px++) {
+      const x = px / k;
+      const v =
+        y0 +
+        q * (1 + drift(x / (16 + q * 0.9) + dice(row, seed) * 40, seed + row) * 0.42) +
+        drift(x / 120, seed + 3) * q * 0.1;
+      let i = 0;
+      while (i + 1 < stops.length && v >= stops[i + 1][0]) i++;
+      const next = stops[Math.min(stops.length - 1, i + 1)];
+      const u = Math.max(0, Math.min(1, (v - stops[i][0]) / Math.max(1, next[0] - stops[i][0])));
+      s.d[py * w + px] = blend(0xff000000, mix(stops[i][1], next[1], Math.floor(u * 4) / 4), 1);
+    }
+  }
+}
+
+/** A wall of arches that runs away toward a vanishing point. Lengths shrink with the distance. */
+export interface Arcade {
+  /** The vanishing point, and where the near end stands. */
+  vx: number;
+  vy: number;
+  x0: number;
+  /** How fast it shrinks from one bay to the next. */
+  k: number;
+  bays: number;
+  /** Storeys, from the lowest: foot, springing and crown of the arches, top, share of the bay that is open. */
+  tiers: readonly (readonly [
+    foot: number,
+    spring: number,
+    crown: number,
+    top: number,
+    open: number,
+  ])[];
+  /** Bays of which nothing is left, or only the lowest storeys. */
+  gone?: Readonly<Record<number, number>>;
+  /** Thickness of the wall, seen inside its openings. */
+  thick?: number;
+}
+
+export function arcade(
+  s: Slab,
+  a: Arcade,
+  t: Tones,
+  air: number,
+  haze: readonly [number, number],
+  seed: number,
+): void {
+  const f = (u: number): number => 1 / (1 + u * a.k);
+  const at = (u: number, v: number): [number, number] => [
+    a.vx + (a.x0 - a.vx) * f(u),
+    a.vy - v * f(u),
+  ];
+  const away = Math.sign(a.x0 - a.vx);
+  for (let i = a.bays - 1; i >= 0; i--) {
+    const near = f(i + 0.5);
+    const c = hazed(t, air, haze[0] + (haze[1] - haze[0]) * (1 - near));
+    a.tiers.forEach(([foot, spring, crown, top, open], n) => {
+      if (n >= (a.gone?.[i] ?? 9)) return;
+      const [u0, u1] = [i + (1 - open) / 2, i + (1 + open) / 2];
+      s.carve([...at(i, foot), ...at(i, top), ...at(i + 1, top), ...at(i + 1, foot)], c, {
+        rim: 1.2,
+        lift: -0.2,
+        cast: false,
+      });
+      courses(
+        s,
+        Math.min(at(i, 0)[0], at(i + 1, 0)[0]),
+        at(i, top)[1],
+        Math.max(at(i, 0)[0], at(i + 1, 0)[0]),
+        at(i, foot)[1],
+        Math.max(3, 11 * near),
+        c[2],
+        seed + i * 7 + n,
+        0.3 * near,
+      );
+      // The opening, then the thickness of the wall on its far side.
+      const hole = (shift: number): number[] => {
+        const p: number[] = [...at(u0, foot - 1)];
+        for (let j = 0; j <= 10; j++) {
+          const q = Math.PI * (1 - j / 10);
+          p.push(
+            ...at(
+              (u0 + u1) / 2 + (Math.cos(q) * (u1 - u0)) / 2,
+              spring + Math.sin(q) * (crown - spring),
+            ),
+          );
+        }
+        p.push(...at(u1, foot - 1));
+        return shift ? p.map((v, j) => (j % 2 ? v : v + away * shift * near)) : p;
+      };
+      const wall = a.thick ?? 20;
+      // Everything inside is wall first, then the far part of it is cut away.
+      s.fill(hole(0), c[1]);
+      const cut = hole(wall);
+      s.gouge(cut, hole(0));
+      // A lip where the vault begins, and a cornice over all.
+      for (const [v, high, lift] of [
+        [spring, 7, 1],
+        [top, 11, 1],
+      ] as const) {
+        const [from, to] = v === top ? [i - 0.02, i + 1.02] : [i, u0];
+        s.carve(
+          [
+            ...at(from, v - high / 2),
+            ...at(from, v + high / 2),
+            ...at(to, v + high / 2),
+            ...at(to, v - high / 2),
+          ],
+          c,
+          { rim: 0.8, lift: lift * 0.6 },
+        );
+        if (v === spring)
+          s.carve(
+            [
+              ...at(u1, v - high / 2),
+              ...at(u1, v + high / 2),
+              ...at(i + 1, v + high / 2),
+              ...at(i + 1, v - high / 2),
+            ],
+            c,
+            { rim: 0.8, lift: 0.6 },
+          );
+      }
+    });
   }
 }

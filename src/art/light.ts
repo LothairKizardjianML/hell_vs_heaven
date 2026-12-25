@@ -1,5 +1,5 @@
 import { Slab } from './carve';
-import { dice } from './paint';
+import { dice, halo } from './paint';
 import { makeCanvas, type Sprite } from './pixels';
 
 /** A round glow for lights, laid on by adding. */
@@ -19,6 +19,49 @@ export function glow(color: number): HTMLCanvasElement {
     glows.set(color, el);
   }
   return el;
+}
+
+const spots = new Map<string, HTMLCanvasElement>();
+/** The light around a far lamp: a few flat rounds with torn edges, one pixel of art for one of the picture. */
+export function spot(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: number,
+  alpha: number,
+): void {
+  const key = `${r}|${color}`;
+  let el = spots.get(key);
+  if (!el) {
+    const s = new Slab(r * 2 + 1, r * 2 + 1, r + 0.5, r + 0.5);
+    halo(
+      s,
+      0,
+      0,
+      r * 0.92,
+      r * 0.84,
+      [
+        [color, 0.62],
+        [color, 0.44],
+        [color, 0.3],
+        [color, 0.19],
+        [color, 0.1],
+      ],
+      r,
+      0.26,
+    );
+    spots.set(key, (el = s.canvas()));
+  }
+  g.globalAlpha = alpha;
+  g.drawImage(
+    el,
+    Math.round((x - r - 0.5) * 2) / 2,
+    Math.round((y - r - 0.5) * 2) / 2,
+    r * 2 + 1,
+    r * 2 + 1,
+  );
+  g.globalAlpha = 1;
 }
 
 /** The four colours of a fire, from its smoky edge to its heart. */

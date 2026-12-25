@@ -363,13 +363,22 @@ export class Slab {
       this.d[y * this.w + x] = v;
   }
 
-  /** Clears an outline, for holes and bites. */
-  gouge(o: Outline): void {
+  /** Clears an outline, for holes and bites, or only what of it lies inside another. */
+  gouge(o: Outline, inside?: Outline): void {
+    const frame = inside && this.trace(read(inside), 0);
+    if (inside && !frame) return;
+    const [fx, fy, fw, fh] = frame || [0, 0, 0, 0];
+    const keep = frame ? mask.slice(0, fw * fh) : null;
     const box = this.trace(read(o), 0);
     if (!box) return;
     const [x0, y0, w, h] = box;
     for (let j = 0, i = 0; j < h; j++)
-      for (let k = 0; k < w; k++, i++) if (mask[i]) this.d[(y0 + j) * this.w + x0 + k] = 0;
+      for (let k = 0; k < w; k++, i++) {
+        if (!mask[i]) continue;
+        const [u, v] = [x0 + k - fx, y0 + j - fy];
+        if (keep && (u < 0 || v < 0 || u >= fw || v >= fh || !keep[v * fw + u])) continue;
+        this.d[(y0 + j) * this.w + x0 + k] = 0;
+      }
   }
 
   /** Light from behind: the back edge of the whole figure catches a colour. */

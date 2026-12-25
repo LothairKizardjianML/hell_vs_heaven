@@ -4,6 +4,7 @@ import {
   cloud,
   courses,
   dice,
+  fog,
   hazed,
   lancet,
   limb,
@@ -723,7 +724,7 @@ export const gate: Painter = [
     },
   ),
   // Fog that crawls between here and there.
-  sheet(1024, 150, 0, -20, 0.2, (s) => fogBank(s, 0xb29c94, 7), { drift: 2.2 }),
+  sheet(1024, 150, 0, -20, 0.2, (s) => fog(s, 0xb29c94, 7), { drift: 2.2 }),
   // Near things, dark, to either side.
   sheet(1200, 420, 600, 200, 0.34, (s) => {
     const t = hazed(T.basalt, 0x6a5a60, 0.36);
@@ -773,23 +774,5 @@ export const gate: Painter = [
     nibble(s, 9, 0.3, 3);
     veil(s, 20, 150, 0x6e6066, 0.96, { steps: 8, seed: 45, rough: 9, only: true });
   }),
-  sheet(1024, 170, 0, -86, 0.42, (s) => fogBank(s, 0x7c6e74, 17), { drift: 5 }),
+  sheet(1024, 170, 0, -86, 0.42, (s) => fog(s, 0x7c6e74, 17), { drift: 5 }),
 ];
-
-/** A strip of torn fog that repeats. */
-function fogBank(s: Slab, color: number, seed: number): void {
-  const w = s.w / s.k;
-  const h = s.h / s.k;
-  for (const [n, a, r] of [
-    [9, 0.28, 1],
-    [11, 0.26, 0.7],
-    [13, 0.24, 0.45],
-  ])
-    for (let i = 0; i < n; i++) {
-      const x = ((i + dice(seed, i)) / n) * w;
-      const y = h * (0.5 + (dice(seed + 3, i) - 0.5) * 0.34) - s.oy;
-      const rx = (w / n) * (0.7 + dice(seed + 5, i) * 0.7);
-      for (const o of [-w, 0, w])
-        oval(s, x + o - s.ox, y, rx, h * 0.17 * r * (0.6 + dice(seed + 7, i)), color, a);
-    }
-}

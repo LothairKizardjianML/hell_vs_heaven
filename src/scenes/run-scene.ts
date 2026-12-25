@@ -1,4 +1,5 @@
 import { text } from '../art/font';
+import { huntPlace } from '../art/place';
 import { ANIM_FRAMES, type AnimId } from '../art/poses';
 import { heroFor, prepare, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
@@ -81,6 +82,7 @@ export class RunScene implements Scene {
       this.config.seed + s.room * 101,
       alt,
       this.sessions.length > 1 ? 0.75 : 1,
+      huntPlace(s.faction, s.type, s.room),
     );
     v.snap(this.views[i]);
     return v;
