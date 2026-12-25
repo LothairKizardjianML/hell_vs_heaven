@@ -88,6 +88,11 @@ function stow(b: Build, i: Item): void {
 
 /** Takes a new item: weapons go to hand, relics to a free slot, the rest to the bag. */
 export function gainItem(b: Build, i: Item): void {
+  // A second one of the same relic would do nothing, so it is worth its coins.
+  if (i.kind === 'relic' && ownedRelics(b).has(i.id)) {
+    b.coins += worthOf(i);
+    return;
+  }
   if (i.kind === 'weapon') {
     const old = b.weapon;
     b.weapon = i.weapon;
@@ -197,7 +202,7 @@ export function fuse(b: Build, f: Fusion): void {
     // The weapon in hand is not in the bag, so only a carried one leaves a gap to fill.
     if (isIn(b, f.a)) {
       drop(f.a);
-      b.bag.push({ kind: 'weapon', weapon: b.weapon });
+      stow(b, { kind: 'weapon', weapon: b.weapon });
     }
     b.weapon = f.makes.weapon;
   }

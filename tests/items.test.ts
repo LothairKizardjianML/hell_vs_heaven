@@ -88,6 +88,12 @@ describe('bag', () => {
     expect(b.relics).toEqual(['glass', 'thorns']);
   });
 
+  it('pays for a relic that is owned already instead of keeping two', () => {
+    const b = withRelics('boots', 'boots');
+    expect(b.relics).toEqual(['boots']);
+    expect(b.coins).toBe(worthOf(relic('boots')));
+  });
+
   it('keeps the old weapon when a new one is taken', () => {
     const b = newBuild('hell');
     gainItem(b, { kind: 'weapon', weapon: { cls: 'scythe', rarity: 2, affixes: ['keen'] } });
@@ -147,6 +153,19 @@ describe('fusion', () => {
     expect(b.relics).toEqual([]);
     expect(computeStats(b).relics).toContain('ember');
     expect(fusionsOf(b)).toEqual([]);
+  });
+
+  it('never overfills the bag, even with a weapon there was no room for', () => {
+    const b = withRelics('boots', 'horn', 'titan', 'mirror', 'bell', 'echo', 'glass');
+    const maul: Item = { kind: 'weapon', weapon: { cls: 'maul', rarity: 0, affixes: [] } };
+    b.spill = maul;
+    fuse(
+      b,
+      fusionsOf(b).find((f) => f.makes.kind === 'weapon' && f.a === maul)!,
+    );
+    expect(b.weapon).toMatchObject({ cls: 'maul', rarity: ULTIMATE });
+    expect(b.bag).toHaveLength(BAG_SLOTS);
+    expect(b.spill).toMatchObject({ kind: 'weapon', weapon: { cls: 'hellfang' } });
   });
 
   it('joins two relics into one that does the work of both', () => {
