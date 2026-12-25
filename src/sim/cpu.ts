@@ -1,3 +1,4 @@
+import { awake } from './arms';
 import type { Fighter } from './entities';
 import { canRise, reachOf } from './fighter';
 import { PLANK, pitOf } from './planks';
@@ -277,6 +278,8 @@ export class CpuBrain {
       return;
     }
 
+    if (this.useArm(me, foe, dist, dy, toward, away, left, right)) return;
+
     if (foe.state === 'dizzy' && dist < reach && Math.abs(dy) < 34) {
       // A broken shield is the time for the biggest swing there is.
       this.tap = B.Heavy | toward;
@@ -345,6 +348,84 @@ export class CpuBrain {
     // Keeps rising while the button is held.
     if (me.vy < 0 && dy < -10) this.hold |= B.Jump;
     return true;
+  }
+
+  /**
+   * Fights the way its weapon wants to be fought with. Returns false if nothing special is
+   * called for, and any weapon would do the same.
+   */
+  private useArm(
+    me: Fighter,
+    foe: Fighter,
+    dist: number,
+    dy: number,
+    toward: number,
+    away: number,
+    left: number,
+    right: number,
+  ): boolean {
+    const { rng, skill } = this;
+    if (foe.state === 'dizzy' || this.chasing || me.state !== 'free') return false;
+    const level = Math.abs(dy) < 26;
+    const far = dist > reachOf(me) + 12;
+    const keen = (k: number): boolean => rng.chance(k * skill.attack);
+    const heavy = (charge = 0): true => {
+      this.tap = B.Heavy | toward;
+      this.hold = toward;
+      this.charge = charge;
+      return true;
+    };
+    const retreat = (): boolean => {
+      if (!this.safe(me, away, left, right, 60)) return false;
+      this.hold = away;
+      return true;
+    };
+    switch (me.build.weapon.cls) {
+      case 'bow':
+        // Keeps its distance and shoots, and gives ground when crowded.
+        if (dist < 44 && me.grounded && keen(0.5) && retreat()) {
+          if (me.dashCd <= 0 && keen(0.3)) this.tap = B.Dash;
+          return true;
+        }
+        if (!level || !far) return false;
+        if (dist < 250 && keen(dist > 130 ? 0.55 : 0.3)) return heavy(dist > 130 ? 14 : 0);
+        if (dist < 140 && keen(0.9)) {
+          this.tap = B.Attack | toward;
+          return true;
+        }
+        // Close enough to shoot. No need to walk into the foe's arms.
+        return dist < 120;
+      case 'maul': {
+        const wave = awake(me) ? 170 : 120;
+        return far && dist < wave && level && me.grounded && keen(0.5) && heavy();
+      }
+      case 'censer': {
+        // Smoke in the way of a foe that comes closer.
+        const smoke = awake(me) ? 130 : 80;
+        return far && dist < smoke && level && me.grounded && keen(0.35) && heavy();
+      }
+      case 'hellfang':
+        return awake(me) && far && dist < 85 && level && me.grounded && keen(0.4) && heavy();
+      case 'scythe':
+        return awake(me) && far && dist < 150 && level && keen(0.4) && heavy();
+      case 'claws':
+        // Never lets a streak go cold.
+        if (me.frenzy > 1 && !far && level) {
+          this.tap = B.Attack | toward;
+          this.wait = Math.min(this.wait, 5);
+          return keen(0.95);
+        }
+        if (far && dist < 130 && level && me.dashCd <= 0 && keen(0.35)) {
+          if (!this.safe(me, toward, left, right, 90)) return false;
+          this.tap = B.Dash | toward;
+          this.hold = toward;
+          return true;
+        }
+        return false;
+      case 'blade':
+      case 'lance':
+        return false;
+    }
   }
 
   private useSkill(

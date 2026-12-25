@@ -25,7 +25,7 @@ interface Arm {
 }
 
 /** Whether a fighter wields a forged weapon, whose own power is awake. */
-const awake = (f: Fighter): boolean =>
+export const awake = (f: Fighter): boolean =>
   f.build.weapon.rarity === ULTIMATE && f.build.weapon.cls === f.moveCls;
 
 /** What the awakened powers deal. None of them counts as a blow of the weapon itself. */
@@ -114,7 +114,8 @@ export const ARMS: Record<WeaponClass, Arm> = {
         f.y - 16,
         up ? f.facing * 1.6 : f.facing * 6,
         up ? -5.6 : 0,
-        sent(f, 'shot', AWAKE.reaper, 60, 2.2, 0.014),
+        // It wounds without a stagger, or its owner could follow up every time for free.
+        sent(f, 'shot', AWAKE.reaper, 60, 0, 0, { soft: true }),
         { r: 11, life: 80, pierce: true, returns: true, ghost: true },
       );
     },

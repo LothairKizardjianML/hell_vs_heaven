@@ -5,7 +5,9 @@ import { RivalRun, type Difficulty } from '../src/sim/run';
 import { STAGES } from '../src/content/stages';
 import { Rng } from '../src/core/rng';
 import { B } from '../src/core/buttons';
-import type { Faction } from '../src/content/factions';
+import { otherFaction, type Faction } from '../src/content/factions';
+import { ARSENAL, ULTIMATE, type WeaponClass } from '../src/content/weapons';
+import { newBuild } from '../src/sim/build';
 
 function grow(f: Faction, seed: number, d: Difficulty = 'normal') {
   const r = new RivalRun(f, seed, d);
@@ -92,5 +94,56 @@ describe('ArenaMatch', () => {
       expect(m.winner, `seed ${seed}`).not.toBeNull();
       for (const f of m.world.fighters) expect(Number.isFinite(f.x + f.y + f.percent)).toBe(true);
     }
+  });
+});
+
+describe('the computer', () => {
+  /** Lets a computer with a weapon face a foe that never moves, and counts what it does. */
+  const watch = (
+    cls: WeaponClass,
+    gap: number,
+    rarity: number,
+    see: (m: ArenaMatch) => boolean,
+  ): number => {
+    let seen = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const side = ARSENAL.hell.includes(cls) ? 'hell' : 'heaven';
+      const me = { ...newBuild(side), weapon: { cls, rarity, affixes: [] } };
+      me.skills = [null, null];
+      const m = new ArenaMatch(STAGES[0], [me, newBuild(otherFaction(side))], seed);
+      const cpu = new CpuBrain('hard', new Rng(seed));
+      m.t = COUNTDOWN;
+      for (let i = 0; i < 40; i++) m.step([0, 0]);
+      const [a, d] = m.world.fighters;
+      d.x = a.x + gap * a.facing;
+      for (let i = 0; i < 90; i++) {
+        m.step([cpu.think(m.world, a), 0]);
+        if (!see(m)) continue;
+        seen++;
+        break;
+      }
+    }
+    return seen;
+  };
+  const far = (m: ArenaMatch): boolean =>
+    Math.abs(m.world.fighters[0].x - m.world.fighters[1].x) > 60;
+
+  it('sends the fire of a Skullmaul at a foe out of reach', () => {
+    expect(
+      watch('maul', 100, 1, (m) => far(m) && m.world.shots.some((s) => s.kind === 'shock')),
+    ).toBeGreaterThan(3);
+  });
+
+  it('shoots with a Choir Bow, and gives ground to a foe that comes close', () => {
+    expect(
+      watch('bow', 110, 1, (m) => far(m) && m.world.shots.some((s) => s.kind === 'arrow')),
+    ).toBeGreaterThan(9);
+    expect(watch('bow', 25, 1, far)).toBeGreaterThan(2);
+  });
+
+  it('throws the ghost of a forged scythe', () => {
+    const thrown = (m: ArenaMatch): boolean => m.world.shots.some((s) => s.kind === 'reaper');
+    expect(watch('scythe', 100, ULTIMATE, thrown)).toBeGreaterThan(5);
+    expect(watch('scythe', 100, 2, thrown)).toBe(0);
   });
 });
