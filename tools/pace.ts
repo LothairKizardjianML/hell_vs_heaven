@@ -27,8 +27,8 @@ class Bot {
   private guard = 0;
   private judged = new Set<number>();
   private t = 0;
-  /** Frames spent getting nowhere, to tell slow rooms from a lost bot. */
-  lost = 0;
+  /** Frames spent getting nowhere, to tell slow rooms from a bot that lost its way. */
+  astray = 0;
 
   constructor(
     private readonly rng: Rng,
@@ -132,7 +132,7 @@ class Bot {
       this.stuck = 0;
       this.bestD = Infinity;
     }
-    if (this.stuck > 60 || this.detour > 0) this.lost++;
+    if (this.stuck > 60 || this.detour > 0) this.astray++;
     let dir = Math.abs(x - f.x) < 6 ? 0 : x > f.x ? 1 : -1;
     if (this.detour > 0) {
       this.detour--;
@@ -171,7 +171,10 @@ interface Row {
   picks: number;
   coins: number;
   deaths: number;
-  lost: number;
+  /** Share of the time the bot had lost its way. */
+  astray: number;
+  /** Damage taken each minute. */
+  hurt: number;
   bossTime: number;
   /** Things forged, and things found that have a rarity. */
   fused: number;
@@ -199,12 +202,13 @@ for (let i = 0; i < Number(runs); i++) {
     let room = s.room;
     let since = 0;
     let boss = 0;
+    let hurt = 0;
     let fused = 0;
     let news = s.news;
     let type = s.type;
     for (let t = 0; t < Number(seconds) * 60; t++) {
       s.update(bot.think(s));
-      s.world.drain();
+      for (const e of s.world.drain()) if (e.type === 'hit' && e.id === s.fighter.id) hurt += e.n;
       if (s.news !== news && s.news?.title.startsWith('Forged')) {
         fused++;
         forgedAt.push(t / 60);
@@ -224,7 +228,8 @@ for (let i = 0; i < Number(runs); i++) {
       picks: rankSum(s.build) - before,
       coins: s.build.coins,
       deaths: s.deaths,
-      lost: (100 * bot.lost) / (Number(seconds) * 60),
+      astray: (100 * bot.astray) / (Number(seconds) * 60),
+      hurt: (60 * hurt) / Number(seconds),
       bossTime: boss,
       fused,
       items: itemsOf(s.build).length + fused - 1,
@@ -242,7 +247,20 @@ table.forEach((rows, r) => {
   };
   console.log(
     `round ${r + 1}: ` +
-      (['rooms', 'level', 'picks', 'kills', 'deaths', 'coins', 'lost', 'items', 'fused'] as const)
+      (
+        [
+          'rooms',
+          'level',
+          'picks',
+          'kills',
+          'deaths',
+          'hurt',
+          'coins',
+          'astray',
+          'items',
+          'fused',
+        ] as const
+      )
         .map(cell)
         .join('  '),
   );

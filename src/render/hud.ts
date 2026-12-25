@@ -1,10 +1,11 @@
 import { OATHS } from '../content/upgrades';
-import { LINE, paragraph, text, wrap } from '../art/font';
+import { LINE, measure, paragraph, text, wrap } from '../art/font';
 import { weaponArt, type IconId } from '../art/icons';
 import { mix, paste } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
 import { ENEMIES, SECOND_BOSS } from '../content/enemies';
 import { FACTIONS } from '../content/factions';
+import { TRAITS } from '../content/traits';
 import { RARITY_COLORS, weaponName } from '../content/weapons';
 import { clamp } from '../core/math';
 import type { Input } from '../input/input';
@@ -122,6 +123,7 @@ export function drawRunHud(
     const n = s.world.enemies.length;
     text(g, `${n} left`, right, 31, { align: 'right', color: 0xff9a8a });
     drawTwist(g, s, v, time);
+    if (!s.pick) drawTraits(g, s, v);
     if (s.invader)
       announce(
         g,
@@ -253,6 +255,17 @@ function drawTwist(g: G, s: RunSession, v: View, time: number): void {
     : s.outcome || (thief ? `${t.text}: ${Math.ceil(thief.thief / 60)}` : t.text);
   const alpha = thief && thief.thief < 300 ? 0.6 + 0.4 * Math.sin(time * 12) : 0.85;
   text(g, line, x, 65, { align: 'center', color: 0xe8dcc4, alpha });
+}
+
+/** Tells what the elites of a room can do, for as long as they live. */
+function drawTraits(g: G, s: RunSession, v: View): void {
+  const traits = [...new Set(s.world.enemies.flatMap((e) => e.traits))].map((t) => TRAITS[t]);
+  const right = v.x + v.w - 8;
+  traits.forEach((t, i) => {
+    const y = v.y + v.h - 16 - (traits.length - 1 - i) * LINE;
+    text(g, t.text, right, y, { align: 'right', color: 0xd8ccb0, alpha: 0.85 });
+    text(g, t.name, right - measure(t.text) - 6, y, { align: 'right', color: t.color });
+  });
 }
 
 function arrow(g: G, s: RunSession, v: View, wv: WorldView, time: number): void {

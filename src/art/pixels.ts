@@ -545,3 +545,28 @@ export function silhouette(img: HTMLCanvasElement, color = '#fff'): HTMLCanvasEl
   flashes.set(img, el);
   return el;
 }
+
+const outlines = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>();
+
+/** The rim of a sprite in one colour, to be drawn behind it. */
+export function outline(s: Sprite, color: number): Sprite {
+  const known = outlines.get(s.img) ?? new Map<number, HTMLCanvasElement>();
+  outlines.set(s.img, known);
+  let el = known.get(color);
+  if (!el) {
+    el = makeCanvas(s.img.width + 2, s.img.height + 2);
+    const g = el.getContext('2d')!;
+    for (const [x, y] of [
+      [0, 1],
+      [2, 1],
+      [1, 0],
+      [1, 2],
+    ])
+      g.drawImage(s.img, x, y);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = css(color);
+    g.fillRect(0, 0, el.width, el.height);
+    known.set(color, el);
+  }
+  return { ...s, img: el, ox: s.ox + 1 / s.k, oy: s.oy + 1 / s.k };
+}

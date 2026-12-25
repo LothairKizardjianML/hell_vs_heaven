@@ -1,5 +1,7 @@
 import { SOUL, soulReady, type Soul } from '../sim/soul';
 import { ENEMY_TEAM } from '../sim/enemies';
+import { SMALL, plateOf, shelteredBy } from '../sim/traits';
+import { TRAITS } from '../content/traits';
 import { play, type SoundId } from '../audio/sfx';
 import { BACKDROP_W, drawBackdrop } from '../art/backdrop';
 import {
@@ -18,7 +20,7 @@ import {
 } from '../art/fx';
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
-import { DENSITY, Pix, css, mix, paste, silhouette, type Sprite } from '../art/pixels';
+import { DENSITY, Pix, css, mix, outline, paste, silhouette, type Sprite } from '../art/pixels';
 import { drawTerrain, glow, plankArt, type Terrain, type Theme } from '../art/terrain';
 import { FACTIONS } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
@@ -1319,7 +1321,9 @@ export class WorldView {
   private enemy(g: CanvasRenderingContext2D, e: Enemy): void {
     const b = this.body(e.id);
     const s = enemySprite(e, b.stride, this.time);
-    const scale = e.elite ? 1.25 : 1;
+    const scale = e.elite ? 1.25 : e.small ? SMALL : 1;
+    const traits = e.traits.map((t) => TRAITS[t]);
+    const guarded = shelteredBy(this.world, e) !== undefined;
     if (e.state === 'spawn') {
       g.globalAlpha = Math.min(1, e.t / 30);
       if (this.world.frame % 3 === 0)
@@ -1349,7 +1353,7 @@ export class WorldView {
       g.globalCompositeOperation = 'lighter';
       const r = e.h * 1.3;
       g.drawImage(
-        glow(e.faction === 'hell' ? 0xff3020 : 0x60c0ff),
+        glow(traits[0]?.color ?? (e.faction === 'hell' ? 0xff3020 : 0x60c0ff)),
         e.x - r,
         e.y - e.h / 2 - r,
         r * 2,
@@ -1367,6 +1371,12 @@ export class WorldView {
             ? 0.6
             : -0.6
           : 0;
+    // The rim names the trait at a glance. Allies of a herald wear its colour.
+    const rims = guarded ? [TRAITS.herald] : traits;
+    if (rims.length > 0) {
+      const rim = rims[Math.floor(this.time * 1.5) % rims.length].color;
+      this.put(g, outline(s, rim), e.x + jig, e.y, e.facing, scale, scale);
+    }
     this.put(
       g,
       e.flash > 2 ? { ...s, img: silhouette(s.img) } : s,
@@ -1391,7 +1401,12 @@ export class WorldView {
       });
     const top = e.y - e.h * scale - 12;
     if (e.state === 'windup' && e.kind !== 'boss' && this.world.frame % 8 < 6)
-      text(g, '!', e.x, top - 6, { color: 0xffd040, edge: 0x7a1010, align: 'center', scale: 2 });
+      text(g, '!', e.x, top - (traits.length > 0 ? 16 : 6), {
+        color: 0xffd040,
+        edge: 0x7a1010,
+        align: 'center',
+        scale: 2,
+      });
     if (e.kind !== 'boss' && e.hp < e.maxHp) {
       const w = Math.max(18, e.w);
       g.fillStyle = '#140a18';
@@ -1404,6 +1419,23 @@ export class WorldView {
         2,
       );
     }
+    if (e.plate > 0) {
+      const w = Math.max(18, e.w);
+      g.fillStyle = '#140a18';
+      g.fillRect(Math.round(e.x - w / 2) - 1, Math.round(top) - 4, w + 2, 4);
+      g.fillStyle = css(TRAITS.plated.color);
+      g.fillRect(
+        Math.round(e.x - w / 2),
+        Math.round(top) - 3,
+        Math.ceil((w * e.plate) / plateOf(e)),
+        2,
+      );
+    }
+    if (traits.length > 0 && e.state !== 'spawn')
+      text(g, traits.map((t) => t.name).join(' '), e.x, top - (e.plate > 0 ? 13 : 10), {
+        color: traits[0].color,
+        align: 'center',
+      });
   }
 
   private shot(g: CanvasRenderingContext2D, s: World['shots'][number]): void {

@@ -1,6 +1,7 @@
 import { ARMS } from './arms';
 import type { Enemy, Entity, Fighter, Hit } from './entities';
 import type { World } from './world';
+import { HERALD, drink, lastWords, shelteredBy, soak } from './traits';
 import { B } from '../core/buttons';
 import { DEG, clamp } from '../core/math';
 
@@ -247,6 +248,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       t.percent = Math.min(999, t.percent + dmg);
     } else t.hp -= dmg;
     if (attacker) t.lastHitBy = attacker.id;
+    if (a?.type === 'enemy' && direct) drink(w, a);
     if (hit.source !== 'burn' && t.stats.relics.includes('horn')) t.grudge = GRUDGE_TIME;
   } else {
     if (t.state === 'guard' && direct && (a ? Math.sign(a.x - t.x) : -hit.dir) !== -t.facing) {
@@ -256,7 +258,10 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       }
       opened = true;
     }
-    t.hp -= dmg;
+    if (shelteredBy(w, t)) dmg *= HERALD.taken;
+    const plated = t.plate > 0;
+    t.hp -= soak(t, hit, dmg);
+    if (plated && t.plate <= 0) opened = true;
   }
 
   if (attacker) attacker.tally.dealt += dmg;
@@ -264,7 +269,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
 
   if (!hit.soft) {
     if (t.type === 'fighter') launchFighter(w, t, hit, kb);
-    else staggerEnemy(t, hit, kb, dmg);
+    else if (t.plate <= 0) staggerEnemy(t, hit, kb, dmg);
     const stop = Math.round(clamp((hit.heavy ? 6 : 3) + dmg * 0.18 + (crit ? 3 : 0), 2, 12));
     t.hitstop = Math.max(t.hitstop, stop);
     if (a && hit.source === 'melee') a.hitstop = stop;
@@ -505,6 +510,7 @@ export function addVeil(w: World, f: Fighter, share = 1): void {
 
 function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
   e.dead = true;
+  lastWords(w, e);
   w.emit(e.kind === 'boss' ? 'bosskill' : 'kill', e.x, e.y - e.h / 2, {
     tag: e.faction,
     n: e.w,
@@ -517,12 +523,12 @@ function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
   const xp =
     { grunt: 8, hopper: 7, flyer: 8, caster: 10, charger: 11, brute: 18, invader: 45, boss: 90 }[
       e.kind
-    ] * (e.elite ? 2 : 1);
+    ] * (e.elite ? 2 : e.small ? 0.5 : 1);
   const orbs = clamp(Math.round(xp / 4), 2, 14);
   for (let i = 0; i < orbs; i++) w.drop('xp', e.x, e.y - e.h / 2, xp / orbs);
   const coins = (e.kind === 'boss' ? 10 : e.elite ? 5 : w.rng.int(1, 2)) * e.loot;
   for (let i = 0; i < coins; i++) w.drop('coin', e.x, e.y - e.h / 2, 5);
-  if (w.rng.chance(e.kind === 'boss' || e.kind === 'invader' ? 1 : 0.09))
+  if (w.rng.chance(e.kind === 'boss' || e.kind === 'invader' ? 1 : e.elite ? 0.4 : 0.09))
     w.drop('heart', e.x, e.y - e.h / 2, 18);
 }
 

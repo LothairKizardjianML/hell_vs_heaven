@@ -17,11 +17,13 @@ import type { Enemy, EnemyKind, Fighter } from './entities';
 import { newFighter, refreshStats, setState } from './fighter';
 import { describeItem, rarityOf, sell, tidy } from './items';
 import { T, TILE, TileMap } from './tilemap';
+import { imbue, pickTraits } from './traits';
 import { World } from './world';
 import { ENEMIES } from '../content/enemies';
 import type { Faction } from '../content/factions';
 import { FORMS } from '../content/forms';
 import { FORGED_ARMS } from '../content/forge';
+import type { Trait } from '../content/traits';
 import { RELICS, oathOf } from '../content/upgrades';
 import { CHUNKS, CHUNK_H, CHUNK_W, GROUND_ROW } from '../content/rooms';
 import { B } from '../core/buttons';
@@ -50,6 +52,11 @@ export const TWISTS: Record<Twist, { name: string; text: string }> = {
   invader: { name: 'Invasion', text: 'Someone is coming for you' },
 };
 const TWIST_CHANCE = 0.4;
+/** How often an elite leads a normal room, from the first room where one can. */
+const championChance = (depth: number): number =>
+  depth < 5 ? 0 : Math.min(0.6, 0.2 + 0.03 * (depth - 5));
+/** First room in which the elites of an elite room have two traits each. */
+const TWO_TRAITS_FROM = 13;
 const THIEF_TIME = 15 * 60;
 const THIEF_LOOT = 8;
 /** First room an invader can enter, how long it takes to arrive, and the coins it is worth. */
@@ -369,7 +376,10 @@ export class RunSession {
       this.invasion = INVADER_DELAY;
       count = Math.ceil(count * 0.5);
     }
-    let elites = elite ? 2 : 0;
+    // Elites keep to their own rooms at first. Deeper down, one may lead any pack.
+    const champion = this.twist !== 'invader' && rng.chance(championChance(depth));
+    let elites = elite ? 2 : champion ? 1 : 0;
+    const taken: Trait[] = [];
     for (let i = 0; i < count; i++) {
       let kind = rng.pick(bag);
       if (kind === 'flyer' && air.length === 0) kind = 'grunt';
@@ -378,7 +388,12 @@ export class RunSession {
       if (!at) continue;
       // Extra foes on the same spot stand a little apart.
       const x = at.x + (i >= spots.length ? rng.range(-10, 10) : 0);
-      world.enemies.push(newEnemy(world, kind, this.faction, x, at.y, depth, elites-- > 0));
+      const e = newEnemy(world, kind, this.faction, x, at.y, depth, elites-- > 0);
+      if (e.elite) {
+        imbue(e, pickTraits(rng, kind, elite && depth >= TWO_TRAITS_FROM ? 2 : 1, taken));
+        taken.push(...e.traits);
+      }
+      world.enemies.push(e);
     }
     if (this.twist === 'cursed')
       for (const e of world.enemies) {

@@ -2,6 +2,7 @@ import { groundAhead, makeBody, moveBody, touchesHazard } from './body';
 import { stepStatus } from './combat';
 import type { Enemy, EnemyKind, EnemyState, Fighter, Hit } from './entities';
 import { TILE } from './tilemap';
+import { stepTraits } from './traits';
 import type { World } from './world';
 import { ENEMIES } from '../content/enemies';
 import type { Faction } from '../content/factions';
@@ -51,6 +52,11 @@ export function newEnemy(
     dmg: s.dmg * depthDamage(depth) * (elite ? 1.25 : 1),
     mass: s.mass * (elite ? 1.4 : 1),
     elite,
+    traits: [],
+    plate: 0,
+    calm: 0,
+    prowl: 0,
+    small: false,
     state: 'spawn',
     t: 0,
     rest: 40 + w.rng.int(0, 40),
@@ -144,6 +150,7 @@ export function stepEnemy(w: World, e: Enemy): void {
   } else {
     if (e.thief > 0) thiefBrain(w, e, foe);
     else BRAINS[e.kind](w, e, foe);
+    if (e.traits.length > 0) stepTraits(w, e, foe);
     if (!flies) e.vy = Math.min(e.vy + 0.4, 7);
   }
 

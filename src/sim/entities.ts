@@ -1,6 +1,7 @@
 import type { Body } from './body';
 import type { Build, Stats } from './build';
 import type { Faction } from '../content/factions';
+import type { Trait } from '../content/traits';
 import type { Form } from '../content/forms';
 import type { SkillId } from '../content/skills';
 import type { MoveId, WeaponClass } from '../content/weapons';
@@ -154,6 +155,16 @@ export interface Enemy extends Combatant {
   dmg: number;
   mass: number;
   elite: boolean;
+  /** What sets an elite apart. Empty for everyone else. */
+  traits: readonly Trait[];
+  /** Damage its armour can still take. */
+  plate: number;
+  /** Frames since it was last hurt. */
+  calm: number;
+  /** Frames before it may step through the dark again. */
+  prowl: number;
+  /** One half of a legion. */
+  small: boolean;
   state: EnemyState;
   t: number;
   /** Frames before it may attack again. */
