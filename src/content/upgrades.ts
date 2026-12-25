@@ -54,7 +54,12 @@ const passives: PassiveSpec[] = [
     max: 5,
     text: '-8% skill cooldowns',
   },
-  { id: 'wings', name: { hell: 'Bat Wings', heaven: 'Third Wing' }, max: 2, text: '+1 air jump' },
+  {
+    id: 'wings',
+    name: { hell: 'Bat Wings', heaven: 'Third Wing' },
+    max: 2,
+    text: '+1 air jump. Air jumps strike foes below',
+  },
   {
     id: 'guard',
     name: { hell: 'Bone Plate', heaven: 'Blessed Mail' },
@@ -243,9 +248,14 @@ const relics: RelicSpec[] = [
     id: 'thorns',
     name: 'Crown of Thorns',
     rarity: 0,
-    text: 'Attackers take 30% of the damage they deal.',
+    text: 'Whoever hurts you takes a third of it.',
   },
-  { id: 'feather', name: 'Weightless Feather', rarity: 0, text: '+1 air dash.' },
+  {
+    id: 'feather',
+    name: 'Weightless Feather',
+    rarity: 0,
+    text: '+1 air dash. Air dashes loose a feather at the nearest foe.',
+  },
   {
     id: 'titan',
     name: 'Titan Marrow',
@@ -264,14 +274,14 @@ const relics: RelicSpec[] = [
     id: 'crown',
     name: 'Crown of the Leech',
     rarity: 4,
-    text: 'Every 8th hit heals, attackers take 30% of their own damage. +3% lifesteal.',
+    text: 'Every 8th hit heals, whoever hurts you takes a third of it. +3% lifesteal.',
     of: ['fang', 'thorns'],
   },
   {
     id: 'moth',
     name: 'Silver Moth',
     rarity: 4,
-    text: 'Dashing sends shots back. +1 air dash, +8% move speed.',
+    text: 'Dashes send shots back, air dashes loose a feather. +1 air dash, +8% move speed.',
     of: ['mirror', 'feather'],
   },
   {

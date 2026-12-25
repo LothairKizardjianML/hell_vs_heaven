@@ -209,6 +209,8 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   let dmg = hit.dmg;
   let crit = false;
   let kb = 1;
+  /** What the arena leaves of all damage. */
+  let scale = 1;
   /** A guard was broken. */
   let opened = false;
   if (attacker) {
@@ -256,7 +258,8 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
       }
     }
     if (w.mode === 'arena') {
-      dmg *= ARENA_DAMAGE;
+      scale = ARENA_DAMAGE;
+      dmg *= scale;
       t.percent = Math.min(999, t.percent + dmg);
     } else t.hp -= dmg;
     if (attacker) t.lastHitBy = attacker.id;
@@ -304,11 +307,11 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   });
 
   if (attacker) onHitEffects(w, attacker, t, hit, dmg, direct);
-  if (t.type === 'fighter' && a && hit.source === 'melee' && t.stats.relics.includes('thorns'))
+  if (t.type === 'fighter' && a && direct && t.stats.relics.includes('thorns'))
     applyHit(
       w,
       a,
-      { ...hit, dmg: dmg * 0.3, attacker: null, source: 'proc', soft: true },
+      { ...hit, dmg: (dmg * THORNS) / scale, attacker: null, source: 'proc', soft: true },
       a.x,
       a.y - a.h / 2,
     );
@@ -316,6 +319,9 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   if (t.type === 'enemy' && t.hp <= 0) killEnemy(w, t, attacker);
   return Contact.Hit;
 }
+
+/** Share of a blow that the Crown of Thorns hands back. */
+const THORNS = 1 / 3;
 
 const byArm = (hit: Hit): boolean => hit.source === 'melee' || hit.arm === true;
 
@@ -373,7 +379,7 @@ function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
 
 /**
  * Foes thrown at this speed knock others over, for as long as they keep up the least of it. Damage
- * follows speed, so launch power counts in a hunt as well.
+ * follows speed, and grows once more with launch power, so that counts in a hunt as well.
  */
 export const HURL = {
   start: 3,

@@ -184,7 +184,7 @@ function tumble(w: World, e: Enemy, by: Fighter, rush: number): void {
   }
   const dir = Math.sign(rush) || 1;
   const crash = (speed: number, more: Partial<Hit>): Hit => ({
-    dmg: speed * HURL.dmg,
+    dmg: speed * HURL.dmg * by.stats.kb,
     angle: 40,
     base: speed * HURL.pass,
     growth: 0,

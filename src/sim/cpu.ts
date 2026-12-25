@@ -306,6 +306,7 @@ export class CpuBrain {
       this.charge = foe.stun - foe.t > 60 ? 34 : 0;
       return;
     }
+    if (!me.grounded && this.useFlight(me, dist, dy, toward, left, right)) return;
     if (dist < reach && Math.abs(dy) < 34) {
       if (!rng.chance(this.skill.attack)) {
         this.hold = rng.chance(0.5) ? away : 0;
@@ -345,6 +346,35 @@ export class CpuBrain {
     )
       this.tap = B.Dash;
     else if (dist < 120 && rng.chance(0.14)) this.tap = B.Jump;
+  }
+
+  /** Strikes with what boots, wings and feathers do in the air. Returns false if none is of use. */
+  private useFlight(
+    me: Fighter,
+    dist: number,
+    dy: number,
+    toward: number,
+    left: number,
+    right: number,
+  ): boolean {
+    const { relics } = me.stats;
+    if (!this.rng.chance(this.skill.attack * 0.5)) return false;
+    if (relics.includes('boots') && !me.fastFall && me.vy > -2.5 && dy > 20 && dist < 40)
+      this.tap = B.Down;
+    else if (me.build.passives.wings && me.jumpsLeft > 1 && dy > 6 && dy < 40 && dist < 26)
+      this.tap = B.Jump;
+    else if (
+      relics.includes('feather') &&
+      me.dashesLeft > 1 &&
+      me.dashCd <= 0 &&
+      dist > 50 &&
+      dist < 200 &&
+      this.safe(me, toward, left, right, 90)
+    ) {
+      this.tap = B.Dash;
+      this.hold = toward;
+    } else return false;
+    return true;
   }
 
   /** Goes for a drifting soul and swings at it. Returns false if there is none it wants. */

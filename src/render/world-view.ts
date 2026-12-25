@@ -725,6 +725,41 @@ export class WorldView {
         if (to) this.flights.push({ x: e.x, y: e.y, to, n: e.n, age: 0 });
         return;
       }
+      case 'gust': {
+        // Wind rolls down and outward from under the wings: down for Heaven, ash for Hell.
+        const holy = e.tag === 'heaven';
+        for (const side of [-1, 1]) {
+          const roll = { dir: Math.PI / 2 - side * 0.95, spread: 0.5, area: 6 };
+          parts.burst(e.x + side * 8, e.y + 6, {
+            ...roll,
+            n: 16 + e.n * 4,
+            colors: holy ? [0xffffff, 0xdce6fa, 0xa8b4d8] : [0x6a5a5c, 0x4a4246, 0x8a7472],
+            speed: [2.4, 6],
+            life: [10, 24],
+            size: [2, 4],
+            glow: false,
+          });
+          parts.burst(e.x + side * 8, e.y + 4, {
+            ...roll,
+            n: 6 + e.n * 3,
+            colors: own,
+            speed: [3, 6.5],
+            life: [8, 18],
+          });
+        }
+        // A little of it hangs in the air and sinks.
+        parts.burst(e.x, e.y + 10, {
+          n: 4 + e.n * 2,
+          colors: holy ? [0xffffff, 0xdce6fa] : [0x6a5a5c, 0xc8481a],
+          speed: [0.4, 1.6],
+          area: 12,
+          life: [26, 48],
+          size: [1, 3],
+          gravity: 0.03,
+          glow: false,
+        });
+        return;
+      }
       case 'clash':
         say('clash');
         this.kick(2.5 + e.n * 0.6);

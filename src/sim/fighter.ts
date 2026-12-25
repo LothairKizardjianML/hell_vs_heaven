@@ -4,7 +4,7 @@ import { T, TILE } from './tilemap';
 import { ARMS } from './arms';
 import { boxOf, groundAhead, makeBody, moveBody, onPlatformOnly } from './body';
 import { arenaStats, computeStats, type Build } from './build';
-import { Contact, SHIELD, breakShield, heal, stepStatus } from './combat';
+import { Contact, SHIELD, applyHit, breakShield, heal, stepStatus } from './combat';
 import { DECREE } from './decrees';
 import type { Fighter, FighterState, Hit } from './entities';
 import { SKILL_CASTS } from './skills';
@@ -12,7 +12,7 @@ import type { Mode, World } from './world';
 import { MOVES, type Move, type MoveId } from '../content/weapons';
 import { SKILLS } from '../content/skills';
 import { B } from '../core/buttons';
-import { approach, clamp } from '../core/math';
+import { approach, clamp, overlaps } from '../core/math';
 
 /** Movement constants, in pixels and frames at 60 steps a second. */
 export const MOVE = {
@@ -426,12 +426,59 @@ function tryJump(w: World, f: Fighter): boolean {
   if (f.state === 'dash') f.vx = clamp(f.vx, -MOVE.dashJump, MOVE.dashJump);
   if (f.state !== 'free') setState(f, 'free');
   w.emit(type, f.x, f.y, { id: f.id, tag: f.faction });
+  if (type === 'airjump') downdraft(w, f);
   return true;
+}
+
+/** What the extra wings and the feather do to foes. */
+export const FLIGHT = {
+  /** Reach of a wing beat, to each side and downward, and its damage for each rank. It needs no wind-up, so it is worth less in a duel. */
+  beat: { x: 26, y: 46, dmg: { run: 8, arena: 4 } },
+  feather: { range: 240, speed: 7.5, dmg: 6 },
+} as const;
+
+const sideHit = (f: Fighter, dmg: number, dir: number): Hit => ({
+  dmg,
+  angle: 35,
+  base: 2.6,
+  growth: 0.012,
+  dir,
+  heavy: false,
+  source: 'proc',
+  element: 'none',
+  attacker: f,
+});
+
+/** The beat of extra wings knocks aside whoever is right below. */
+function downdraft(w: World, f: Fighter): void {
+  const rank = f.build.passives.wings ?? 0;
+  if (rank === 0) return;
+  const { beat } = FLIGHT;
+  w.emit('gust', f.x, f.y, { id: f.id, n: rank, tag: f.faction });
+  const dmg = beat.dmg[w.mode] * rank;
+  const below = { x: f.x - beat.x, y: f.y - 4, w: beat.x * 2, h: beat.y };
+  for (const e of [...w.foes(f.team)])
+    if (overlaps(below, boxOf(e)))
+      applyHit(w, e, sideHit(f, dmg, Math.sign(e.x - f.x) || f.facing), e.x, e.y - e.h);
+}
+
+/** Looses a feather at the nearest foe, or straight ahead if there is none. */
+function looseFeather(w: World, f: Fighter): void {
+  const { range, speed, dmg } = FLIGHT.feather;
+  const y = f.y - f.h / 2;
+  const foe = w.nearestFoe(f.team, f.x, y, range);
+  const [dx, dy] = foe ? [foe.x - f.x, foe.y - foe.h / 2 - y] : [f.dashX, f.dashY];
+  const d = Math.hypot(dx, dy) || 1;
+  w.shoot('feather', f.team, f.x, y, (dx / d) * speed, (dy / d) * speed, sideHit(f, dmg, 1), {
+    r: 5,
+    life: Math.ceil(range / speed),
+  });
 }
 
 function tryDash(w: World, f: Fighter): boolean {
   if (f.buf.dash <= 0 || f.dashCd > 0) return false;
-  if (!f.grounded && f.coyote <= 0) {
+  const aloft = !f.grounded && f.coyote <= 0;
+  if (aloft) {
     if (f.dashesLeft <= 0) return false;
     f.dashesLeft--;
   }
@@ -452,6 +499,7 @@ function tryDash(w: World, f: Fighter): boolean {
   f.struck.clear();
   setState(f, 'dash');
   w.emit('dash', f.x, f.y - f.h / 2, { dir: f.facing, id: f.id, tag: f.faction });
+  if (aloft && f.stats.relics.includes('feather')) looseFeather(w, f);
   return true;
 }
 

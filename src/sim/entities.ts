@@ -341,6 +341,7 @@ export type GameEventType =
   | 'shatter'
   | 'jump'
   | 'airjump'
+  | 'gust'
   | 'land'
   | 'dash'
   | 'swing'

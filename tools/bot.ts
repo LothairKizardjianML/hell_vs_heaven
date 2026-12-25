@@ -8,6 +8,9 @@ import { forgePrice, fusionsOf } from '../src/sim/items';
 import type { RunSession } from '../src/sim/run';
 import { T, TILE } from '../src/sim/tilemap';
 
+/** Share of its blows that are heavy ones. */
+const HEAVY = 0.25;
+
 /** How near a foe has to be for each skill: sideways, above and below. */
 const RANGE: Record<SkillId, readonly [number, number, number]> = {
   firebolt: [110, 60, 60],
@@ -122,9 +125,18 @@ export class Bot {
     const reach = reachOf(f) + e.w / 2 + 4;
     if (Math.abs(dx) < reach && Math.abs(dy) < 26) {
       if (Math.abs(dx) > 5 && Math.sign(dx) !== f.facing) return toward;
-      return beat ? (this.rng.chance(0.03) ? B.Heavy : B.Attack) : 0;
+      return beat ? (this.rng.chance(HEAVY) ? B.Heavy : B.Attack) : 0;
     }
     if (Math.abs(dx) < 24 && dy < -20 && dy > -48) return beat ? B.Attack | B.Up : 0;
+    // Meteor Boots turn a fast fall beside a foe into a blow.
+    const stomps = f.stats.relics.includes('boots') || f.stats.relics.includes('cataclysm');
+    if (stomps && !f.grounded && f.vy > -2 && dy > 14 && Math.abs(dx) < 40)
+      return beat ? B.Down | toward : toward;
+    // So do extra wings, and the feather, which needs only to see a foe.
+    if (f.build.passives.wings && !f.grounded && f.jumpsLeft > 0 && f.vy > 0)
+      if (dy > 0 && dy < 36 && Math.abs(dx) < 24) return beat ? B.Jump | toward : toward;
+    if (f.stats.relics.includes('feather') && !f.grounded && f.dashesLeft > 0 && f.dashCd <= 0)
+      if (Math.abs(dx) < 170 && Math.abs(dx) > 40 && Math.abs(dy) < 60) return B.Dash | toward;
     return this.walk(s, e.x, e.y, beat);
   }
 
