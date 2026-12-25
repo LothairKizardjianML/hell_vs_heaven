@@ -7,6 +7,7 @@ import {
   type BeastAnim,
 } from './beasts';
 import { ask, helped, type Answer } from './background';
+import { clipNames, clipOf, cutBeast, type BeastId } from './bosses';
 import { spriteOf } from './carve';
 import { cutFrame, nameOf } from './cast';
 import type { Body } from './heroes';
@@ -121,6 +122,49 @@ export function prepare(look: Body, anims: readonly AnimId[], first = false, siz
     if (!frames.has(key)) frames.set(key, spriteOf(cutFrame(look, anim, i, size)));
   });
   ahead = first ? [...jobs, ...ahead] : [...ahead, ...jobs];
+}
+
+/** Pictures of the great beasts. They are large, so only those of a few are kept. */
+const lords = new Map<BeastId, Map<string, Sprite>>();
+
+/** One picture of a great beast. `t` runs from 0 to 1, or round and round. */
+export function lordFrame(id: BeastId, clip: string, t: number): Sprite {
+  const { n, loops } = clipOf(id, clip);
+  const i = loops
+    ? ((Math.floor(t * n) % n) + n) % n
+    : Math.min(n - 1, Math.max(0, Math.floor(t * n)));
+  let frames = lords.get(id);
+  if (!frames) lords.set(id, (frames = new Map()));
+  let s = frames.get(clip + i);
+  if (!s) frames.set(clip + i, (s = spriteOf(cutBeast(id, clip, i))));
+  return s;
+}
+
+/** Has these beasts drawn before they are met, and lets go of all others. */
+export function prepareLords(ids: readonly BeastId[]): void {
+  for (const id of lords.keys()) if (!ids.includes(id)) lords.delete(id);
+  for (const id of ids) {
+    if (lords.has(id)) continue;
+    const frames = new Map<string, Sprite>();
+    lords.set(id, frames);
+    const all = clipNames(id).flatMap((clip) =>
+      Array.from({ length: clipOf(id, clip).n }, (_, i) => ({ clip, i })),
+    );
+    if (helped())
+      ask(
+        all.map(({ clip, i }) => ({
+          key: `${id}|${clip}${i}`,
+          order: ['beast', id, clip, i],
+          done: ({ cut }) => void (frames.has(clip + i) || frames.set(clip + i, spriteOf(cut!))),
+        })),
+      );
+    else
+      ahead.push(
+        ...all.map(({ clip, i }) => () => {
+          if (!frames.has(clip + i)) frames.set(clip + i, spriteOf(cutBeast(id, clip, i)));
+        }),
+      );
+  }
 }
 
 /** Draws waiting frames until `ms` milliseconds have gone by. */

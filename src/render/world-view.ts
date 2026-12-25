@@ -48,6 +48,7 @@ import { DOOR_LABELS, type Chest, type Grave, type Portal, type ShopItem } from 
 import type { World } from '../sim/world';
 import { ELITE, enemySprite, fighterSprite, poseSprite } from './anim';
 import { SPELL_EVENTS, SpellFx } from './spell-fx';
+import { blaze, omens, thrown, wonders } from './lord-fx';
 import { moundSprite } from '../art/sprites';
 import { FxLayer, type RampId } from './fx-layer';
 import { Particles } from './particles';
@@ -1142,6 +1143,8 @@ export class WorldView {
           p.body.y + Math.sin(this.time * 5 + p.body.x) * 1.5,
         );
     this.spells.back(g);
+    const lords = world.enemies.filter((e) => e.kind === 'boss');
+    for (const e of lords) omens(g, world, e, this.time);
     for (const e of world.enemies) this.enemy(g, e);
     this.passing(g);
     for (const s of this.ghosts) {
@@ -1152,6 +1155,7 @@ export class WorldView {
     for (const f of world.fighters) this.fighter(g, f);
     if (world.soul) this.soul(g, world.soul);
     for (const s of world.shots) if (!this.spells.shot(g, s)) this.shot(g, s);
+    for (const e of lords) wonders(g, world, e, this.time);
     this.spells.front(g);
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
@@ -1634,9 +1638,12 @@ export class WorldView {
       });
   }
 
-  /** The earth heaves where a digger passes below. */
+  /** The earth heaves where something passes below. */
   private furrow(g: CanvasRenderingContext2D, e: Enemy): void {
-    this.put(g, moundSprite(7), e.x, e.y + 1.5 + Math.sin(this.time * 22) * 0.8);
+    // Not everyone who is out of sight is in the ground.
+    if (e.kind === 'boss' && e.pattern !== 'bury') return;
+    const wide = e.kind === 'boss' ? 26 : 7;
+    this.put(g, moundSprite(wide), e.x, e.y + 1.5 + Math.sin(this.time * 22) * 0.8);
   }
 
   /** Where a digger is about to break out. */
@@ -1687,6 +1694,7 @@ export class WorldView {
 
   private shot(g: CanvasRenderingContext2D, s: World['shots'][number]): void {
     if (s.kind === 'bolt' || s.kind === 'ember' || s.kind === 'orb') return;
+    if (thrown(g, s, this.time)) return;
     if (s.wait > 0) {
       // A lance that hovers points up until it is its turn.
       g.save();
@@ -1818,6 +1826,10 @@ export class WorldView {
           });
         return;
       }
+      case 'pillar':
+        // The burst itself is not as tall as some of them are.
+        if (z.h > 70) blaze(g, z.x, z.y, z.w, z.h, k, this.time);
+        return;
       case 'column': {
         g.globalCompositeOperation = 'screen';
         const w = z.w * 1.4 * (1 - k * 0.85);

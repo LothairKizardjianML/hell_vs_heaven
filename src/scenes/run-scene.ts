@@ -5,6 +5,7 @@ import { heroFor, prepare, preloadHero } from '../art/sprites';
 import { bossTrack } from '../audio/music/pieces';
 import { play } from '../audio/sfx';
 import { prepareFoes } from '../render/anim';
+import { prepareBosses } from '../render/lords';
 import { drawBag } from '../render/bag';
 import { drawRunHud, stallsOf } from '../render/hud';
 import { clock, divide, drawChoices, drawPips, panel, proclaim, rect } from '../render/ui';
@@ -71,6 +72,7 @@ export class RunScene implements Scene {
     this.sessions.forEach((s, i) => preloadHero(heroFor(s.faction, this.isAlt(i), s.build.weapon)));
     this.weapons = this.sessions.map((s) => s.build.weapon);
     for (const side of new Set(this.sessions.map((s) => s.realm))) prepareFoes(side);
+    this.awaitLords();
     this.setTrack();
   }
 
@@ -93,6 +95,18 @@ export class RunScene implements Scene {
     v.snap(this.views[i]);
     v.ears.enter(s.type);
     return v;
+  }
+
+  /** Has the bosses drawn that are here, and those that come next. */
+  private awaitLords(): void {
+    prepareBosses(
+      this.sessions.flatMap((s) => [
+        ...s.world.enemies
+          .filter((e) => e.kind === 'boss')
+          .map((e) => [e.faction, e.variant] as const),
+        s.nextLord,
+      ]),
+    );
   }
 
   private setTrack(): void {
@@ -121,6 +135,7 @@ export class RunScene implements Scene {
       }
       if (this.worlds[i].world !== s.world) {
         this.worlds[i] = this.makeView(i);
+        this.awaitLords();
         this.setTrack();
       }
       if (s.pick || s.bag) return;

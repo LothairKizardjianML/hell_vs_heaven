@@ -1,10 +1,14 @@
 import type { Answer } from './background';
+import { cutBeast, type BeastId } from './bosses';
 import { cutFrame, lookOf, type LookId } from './cast';
 import { paintSheet, type PlaceId } from './places';
 import type { AnimId } from './poses';
 
 /** Runs in the background. Receives the name of a picture and sends it back. */
-type Order = ['sheet', PlaceId, number] | ['frame', LookId, AnimId, number, number];
+type Order =
+  | ['sheet', PlaceId, number]
+  | ['frame', LookId, AnimId, number, number]
+  | ['beast', BeastId, string, number];
 
 const scope = self as unknown as {
   onmessage: (e: MessageEvent<Order>) => void;
@@ -19,6 +23,9 @@ scope.onmessage = async ({ data: order }) => {
     scope.postMessage({ img }, [img]);
     return;
   }
-  const cut = cutFrame(lookOf(order[1]), order[2], order[3], order[4]);
+  const cut =
+    order[0] === 'beast'
+      ? cutBeast(order[1], order[2], order[3])
+      : cutFrame(lookOf(order[1]), order[2], order[3], order[4]);
   scope.postMessage({ cut }, [cut.d.buffer]);
 };

@@ -78,7 +78,7 @@ export interface Build {
   trophies: number;
   /** Bosses met over the whole match, which decides who comes next. */
   met: number;
-  /** The order in which the lords of a side come, drawn when the first one is met. */
+  /** The order in which the lords of a side come, drawn when the match begins. */
   lords: number[];
 }
 

@@ -354,6 +354,10 @@ export class RunSession {
     // same rooms whatever cards they pick.
     this.rooms = new Rng(seed);
     this.loot = new Rng(seed ^ 0x5bd1e995 ^ (slot * 7919));
+    if (!this.build.lords.length) {
+      const fate = new Rng(seed ^ 0x3c6ef372);
+      this.build.lords = drawLords((of) => fate.shuffle(of));
+    }
     this.enter('spell');
     if (!carry) this.queue.push('spell');
   }
@@ -361,6 +365,11 @@ export class RunSession {
   /** Rooms gone through in this phase, counting the current one. */
   get visited(): number {
     return this.room - this.start;
+  }
+
+  /** Side and place in the list of the boss that waits behind the next great door. */
+  get nextLord(): [Faction, number] {
+    return bossAfter(this.realm, this.build.met, this.build.lords);
   }
 
   /** The thing in reach that the player could use by pressing up. */
@@ -505,7 +514,6 @@ export class RunSession {
   private guard(layout: RoomLayout, rng: Rng, depth: number): void {
     const { world, build, realm } = this;
     const at = layout.ground[0];
-    if (!build.lords.length) build.lords = drawLords((of) => rng.shuffle(of));
     const add = (side: Faction, variant: number, x: number): Enemy => {
       const e = newEnemy(world, 'boss', side, x, at.y, depth, false, variant);
       if (this.later) e.hp = e.maxHp *= SEASONED;
