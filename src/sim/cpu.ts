@@ -1,4 +1,4 @@
-import { awake } from './arms';
+import { TIP, awake } from './arms';
 import { BELL, bellReady } from './bell';
 import type { Fighter } from './entities';
 import { canRise, reachOf } from './fighter';
@@ -486,8 +486,16 @@ export class CpuBrain {
           return true;
         }
         return false;
+      case 'lance': {
+        // Only the tip is worth it, so it pokes from there and steps back from anyone nearer.
+        if (!level || !me.grounded) return false;
+        const gap = dist - foe.w / 2;
+        if (gap < TIP + 14) return keen(0.3) && retreat();
+        if (gap > TIP + 36 || !keen(0.8)) return false;
+        this.tap = B.Attack | toward;
+        return true;
+      }
       case 'blade':
-      case 'lance':
         return false;
     }
   }

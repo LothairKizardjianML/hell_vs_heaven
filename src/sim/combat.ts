@@ -4,6 +4,7 @@ import type { World } from './world';
 import { DECREE, avenging } from './decrees';
 import { HERALD, drink, lastWords, shelteredBy, soak } from './traits';
 import { B } from '../core/buttons';
+import { marksAnyway } from '../content/weapons';
 import { DEG, clamp } from '../core/math';
 
 /** Scale from weapon damage to arena percent. */
@@ -520,7 +521,8 @@ export function addMark(w: World, a: Fighter, t: Entity, all = false): void {
     {
       dmg:
         (w.mode === 'run' ? VERDICT.dmgRun : VERDICT.dmg) +
-        VERDICT.more * Math.max(0, a.stats.burn - 1),
+        // The first rank is what lets a weapon mark. The bow does so anyway, and gains by it here.
+        VERDICT.more * Math.max(0, a.stats.burn - (marksAnyway(a.build.weapon.cls) ? 0 : 1)),
       angle: 75,
       base: 2.4,
       growth: 0.02,

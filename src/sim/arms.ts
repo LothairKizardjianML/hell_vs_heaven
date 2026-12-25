@@ -86,8 +86,11 @@ const ARROWS: Partial<Record<MoveId, number>> = {
   heavyUp: 86,
 };
 
+/** From this far on, the lance hits with its tip. */
+export const TIP = WEAPON_SPECS.lance.reach * 0.52;
+
 const isTip = (f: Fighter, t: Entity): boolean =>
-  Math.hypot(t.x - f.x, t.y - t.h / 2 - (f.y - 15)) - t.w / 2 > WEAPON_SPECS.lance.reach * 0.52;
+  Math.hypot(t.x - f.x, t.y - t.h / 2 - (f.y - 15)) - t.w / 2 > TIP;
 
 export const ARMS: Record<WeaponClass, Arm> = {
   hellfang: {

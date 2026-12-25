@@ -10,8 +10,11 @@ import {
 } from '../src/content/weapons';
 import { B } from '../src/core/buttons';
 import { Rng } from '../src/core/rng';
+import { STAGES } from '../src/content/stages';
+import { ArenaMatch } from '../src/sim/arena';
 import { newBuild } from '../src/sim/build';
 import { applyHit } from '../src/sim/combat';
+import { CpuBrain } from '../src/sim/cpu';
 import type { Fighter } from '../src/sim/entities';
 import { newFighter } from '../src/sim/fighter';
 import type { World } from '../src/sim/world';
@@ -201,5 +204,29 @@ describe('forged weapons', () => {
       if (w.shots.length) expect(w.shots.filter((s) => s.hit.heavy)).toHaveLength(1);
     }
     expect(most).toBe(3);
+  });
+});
+
+describe('the computer with a lance', () => {
+  /** How many of 200 computers first back away from a foe right in front of them. */
+  const wary = (cls: WeaponClass): number => {
+    let n = 0;
+    for (let seed = 0; seed < 200; seed++) {
+      const saint = newBuild('heaven');
+      saint.weapon.cls = cls;
+      const { world: w } = new ArenaMatch(STAGES[0], [saint, newBuild('hell')], seed, null);
+      for (let i = 0; i < 200; i++) w.step([0, 0]);
+      const [a, d] = w.fighters;
+      d.x = a.x + 22;
+      const cpu = new CpuBrain('hard', new Rng(seed));
+      let input = 0;
+      for (let i = 0; i < 60 && !input; i++) input = cpu.think(w, a);
+      if (input === B.Left) n++;
+    }
+    return n;
+  };
+
+  it('makes room for the tip, where one with a sword stays close', () => {
+    expect(wary('lance')).toBeGreaterThan(wary('blade') * 1.5);
   });
 });

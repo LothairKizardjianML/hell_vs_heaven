@@ -192,7 +192,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
     reach: 42,
     pace: 1.03,
     dmg: 1,
-    kb: 1.03,
+    kb: 1.12,
     thick: 20,
     open: 0.95,
     finish: 1.2,
@@ -205,7 +205,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
     reach: 34,
     pace: 1.12,
     dmg: 0.84,
-    kb: 0.98,
+    kb: 0.9,
     thick: 26,
     open: 0.9,
     finish: 1.15,
@@ -219,7 +219,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
     reach: 13,
     pace: 1.1,
     dmg: 0.62,
-    kb: 0.8,
+    kb: 0.84,
     thick: 20,
     open: 1,
     finish: 0.8,
@@ -241,7 +241,14 @@ const AFFIX_IDS = Object.keys(AFFIXES) as Affix[];
 
 /** Fire for Hell and light for Heaven, by the same affix. */
 const affixText = (w: Weapon, a: Affix): string =>
-  a === 'burning' && ARSENAL.heaven.includes(w.cls) ? 'hits mark' : AFFIXES[a].text;
+  a !== 'burning' || !ARSENAL.heaven.includes(w.cls)
+    ? AFFIXES[a].text
+    : marksAnyway(w.cls)
+      ? 'harsher verdicts'
+      : 'hits mark';
+
+/** Whether every hit of a weapon marks, with or without Holy Mark. */
+export const marksAnyway = (cls: WeaponClass): boolean => cls === 'bow';
 
 function buildMoves(c: ClassSpec): Record<MoveId, Move> {
   const f = (n: number): number => Math.max(2, Math.round(n * c.pace));

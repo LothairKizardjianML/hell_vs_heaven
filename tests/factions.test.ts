@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { flatWorld } from './helpers';
 import type { Faction } from '../src/content/factions';
 import { B } from '../src/core/buttons';
-import { newBuild } from '../src/sim/build';
+import { describeChoice, newBuild } from '../src/sim/build';
 import { CINDERS, MARK_FLIGHT, applyHit } from '../src/sim/combat';
 import { newEnemy } from '../src/sim/enemies';
 import type { Fighter, Hit } from '../src/sim/entities';
@@ -190,5 +190,34 @@ describe('marks in a hunt', () => {
     applyHit(w, first, blow(a), first.x, first.y);
     expect(next.marks).toBeNull();
     expect(w.zones).toHaveLength(0);
+  });
+});
+
+describe('Holy Mark', () => {
+  /** Damage of the verdict that a fighter with this weapon and this many ranks brings down. */
+  const verdict = (cls: 'blade' | 'bow', brand: number): number => {
+    const { w, a, d } = pair('heaven');
+    a.build.weapon.cls = cls;
+    a.stats = { ...a.stats, burn: brand };
+    land(w, a, d, { dooms: true });
+    return w.zones[0].hit.dmg;
+  };
+
+  it('lets a sword mark with its first rank, and makes verdicts harsher from the second', () => {
+    expect(verdict('blade', 1)).toBe(verdict('blade', 0));
+    expect(verdict('blade', 2)).toBeGreaterThan(verdict('blade', 1));
+  });
+
+  it('is worth something to the bow from the first rank, whose arrows mark anyway', () => {
+    expect(verdict('bow', 1)).toBeGreaterThan(verdict('bow', 0));
+    expect(verdict('bow', 0)).toBe(verdict('blade', 0));
+  });
+
+  it('says so on its card', () => {
+    const b = newBuild('heaven');
+    const text = (): string => describeChoice({ kind: 'passive', id: 'brand', rank: 1 }, b).text;
+    expect(text()).toContain('Weapon hits mark');
+    b.weapon.cls = 'bow';
+    expect(text()).toContain('already');
   });
 });

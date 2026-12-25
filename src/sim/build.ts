@@ -20,6 +20,7 @@ import {
   RARITY_POWER,
   WEAPON_SPECS,
   isWeaponClass,
+  marksAnyway,
   rollRarity,
   rollWeapon,
   starter,
@@ -377,7 +378,10 @@ export function describeChoice(c: Choice, b: Build): ChoiceText {
       return {
         title: s.name[b.faction],
         tag: `Rank ${c.rank} of ${s.max}`,
-        text: passiveText(c.id, b.faction),
+        text:
+          c.id === 'brand' && marksAnyway(b.weapon.cls)
+            ? 'Your arrows mark foes already. Each rank makes verdicts harsher'
+            : passiveText(c.id, b.faction),
         rarity: null,
         bond: oathText(c.id, c.rank, b),
       };
