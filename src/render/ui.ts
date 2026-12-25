@@ -6,6 +6,7 @@ import { DENSITY, css, mix, paste } from '../art/pixels';
 import type { AnimId } from '../art/poses';
 import { portrait } from '../art/sprites';
 import { titleWidth } from '../art/titles';
+import { drawRite } from '../art/rite-icons';
 import { DECREES, type Decree } from '../content/decrees';
 import { FACTIONS, type Faction } from '../content/factions';
 import { SKILLS, type SpellId } from '../content/skills';
@@ -101,12 +102,20 @@ export function choiceArt(
   cx: number,
   cy: number,
   scale: number,
+  /** Whose card it is, to show the spell that a rite is for. */
+  build?: Build,
 ): void {
   if (c.kind === 'weapon') {
     const k = carved(scale * 0.8);
     const s = ARM_SIZE * k;
     const img = weaponArt(c.weapon.cls, faction, c.weapon.rarity, k);
     g.drawImage(img, snap(cx - s / 2), snap(cy - s / 2), s, s);
+    return;
+  }
+  if (c.kind === 'rite') {
+    const s = build?.skills[c.slot];
+    if (s) drawIcon(g, s.id, cx - 9 * scale, cy - 9 * scale, scale);
+    drawRite(g, c.rite, cx + 3 * scale, cy + 2 * scale, scale);
     return;
   }
   const id: IconId =
@@ -170,7 +179,7 @@ export function drawChoices(
       ...d,
       color: d.evolves ? EVOLVED : cardColor(d.rarity, build.faction),
       rank: d.evolves ? 3 : (d.rarity ?? 0),
-      art: (cx, cy, scale) => choiceArt(g, c, build.faction, cx, cy, scale),
+      art: (cx, cy, scale) => choiceArt(g, c, build.faction, cx, cy, scale, build),
     };
   });
   drawCards(g, view, title, cards, sel, t, FACTIONS[build.faction].pale, swap === null ? hint : '');
@@ -341,16 +350,22 @@ export function drawSkill(
   color: number,
   /** Whether a second press would do something. */
   more = false,
+  /** How many rites it bears, and whether a second cast of it is kept. */
+  rites = 0,
+  spare = false,
 ): void {
-  panel(g, x, y, 24, 24, more ? EVOLVED : color, id !== null && (k <= 0 || more));
+  panel(g, x, y, 24, 24, more ? EVOLVED : color, id !== null && (k <= 0 || more || spare));
   if (id) {
     drawIcon(g, id, x + 3, y + 3);
     if (more) lay(g, rule(20, 0xffffff), x + 2, y + 20);
     else if (k > 0) {
       const left = snap(20 * k);
-      rect(g, x + 2, y + 2, 20, left, 0x080606, 0.74);
+      // While a second cast is kept, what still has to come back only casts a light shadow.
+      rect(g, x + 2, y + 2, 20, left, 0x080606, spare ? 0.35 : 0.74);
       rect(g, x + 2, y + 2 + left, 20, 0.5, 0xffe8c0, 0.8);
     }
+    if (spare) lay(g, gem(2, 0xffffff), x + 2, y + 2);
+    for (let i = 0; i < rites; i++) lay(g, gem(1.5, EVOLVED), x + 23.5, y + 3 + i * 5);
     // A fused spell has two stones, the others three.
     const n = fused ? 2 : 3;
     for (let i = 0; i < n; i++) {

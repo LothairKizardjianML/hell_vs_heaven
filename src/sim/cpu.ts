@@ -6,6 +6,7 @@ import { Habits, openingOf } from './habits';
 import { PLANK, pitOf } from './planks';
 import type { Difficulty } from './run';
 import { panBelow, standsOn } from './scales';
+import { castable, hasRite } from './rites';
 import { soulReady } from './soul';
 import { CLIMBS, CRAFT, fits, holdOf, isHeld, ownBait, pressOf, steerSpell } from './spellcraft';
 import { STAGE_FLOOR } from '../content/stages';
@@ -141,6 +142,8 @@ export class CpuBrain {
     if (me.state === 'dizzy') return this.pulse(B.Attack);
     // Struggles against whatever holds it, as fast as it can press.
     if (me.bind) return this.rng.chance(this.skill.dodge) ? this.pulse(B.Attack) : 0;
+    if (me.state === 'skill' && hasRite(me, me.casting, 'wayout') && this.menaced(w, me, foe))
+      return this.pulse(B.Dash) | (me.x < foe.x ? B.Left : B.Right);
     if (isHeld(me) && this.pour-- > 0) return steerSpell(me, foe);
     if (this.guard > 0) {
       this.guard--;
@@ -178,7 +181,13 @@ export class CpuBrain {
       if (over ? low || (at(me.x)?.state === 'gone' && me.y > floor - 34) : near) {
         const side = me.x - a < b - me.x ? -1 : 1;
         this.chasing = false;
-        return this.climb(me, over ? side : -side, over ? Math.min(me.x - a, b - me.x) : 0, floor);
+        return this.climb(
+          w,
+          me,
+          over ? side : -side,
+          over ? Math.min(me.x - a, b - me.x) : 0,
+          floor,
+        );
       }
     }
     // Getting back to the stage comes first, unless there is air left to chase with.
@@ -188,7 +197,7 @@ export class CpuBrain {
       me.y < floor - 30 &&
       this.chasing &&
       foe.state !== 'dead';
-    if (off && !bold) return this.recover(me, left, right, floor);
+    if (off && !bold) return this.recover(w, me, left, right, floor);
 
     if (this.wait-- <= 0) {
       this.wait = this.skill.react + this.rng.int(0, 5);
@@ -230,7 +239,7 @@ export class CpuBrain {
     return out;
   }
 
-  private recover(me: Fighter, left: number, right: number, floor: number): number {
+  private recover(w: World, me: Fighter, left: number, right: number, floor: number): number {
     this.chasing = false;
     const under = me.y > floor + 40 && me.x > left && me.x < right;
     let dir = me.x < (left + right) / 2 ? 1 : -1;
@@ -240,11 +249,27 @@ export class CpuBrain {
     if (me.state !== 'free' || (me.vy < 0.4 && !under)) return out;
     if (under && me.dashesLeft > 0 && me.dashCd <= 0) return out | this.pulse(B.Dash);
     if (under) return out | (me.jumpsLeft > 1 ? this.pulse(B.Jump) : 0);
-    return this.climb(me, dir, dir > 0 ? left - me.x : me.x - right, floor);
+    return this.climb(w, me, dir, dir > 0 ? left - me.x : me.x - right, floor);
+  }
+
+  /** Whether a swing or a shot is about to land. */
+  private menaced(w: World, me: Fighter, foe: Fighter): boolean {
+    const swing =
+      foe.state === 'attack' &&
+      foe.moveT < MOVES[foe.moveCls][foe.move].startup + 2 &&
+      Math.abs(foe.x - me.x) < reachOf(foe) + 34;
+    const shot = w.shots.some(
+      (s) =>
+        s.team !== me.team &&
+        Math.abs(s.x - me.x) < 60 &&
+        Math.abs(s.y - me.y + 13) < 34 &&
+        Math.sign(s.vx) === Math.sign(me.x - s.x),
+    );
+    return swing || shot;
   }
 
   /** Gets back up to an edge `gap` away, one move at a time. */
-  private climb(me: Fighter, dir: number, gap: number, floor: number): number {
+  private climb(w: World, me: Fighter, dir: number, gap: number, floor: number): number {
     const out = dir > 0 ? B.Right : B.Left;
     if (me.state !== 'free' || me.vy < 0.4) return out;
     // Too low to reach the edge by hand, a wall is still good for a leap.
@@ -253,7 +278,9 @@ export class CpuBrain {
     const line = floor - Math.min(70, gap * 0.45);
     if (me.y < line) return out | (me.faction === 'heaven' ? B.Jump : 0);
     if (me.jumpsLeft > 0) return out | this.pulse(B.Jump);
-    const climb = me.build.skills.findIndex((s, i) => s && CLIMBS.includes(s.id) && me.cd[i] <= 0);
+    const climb = me.build.skills.findIndex(
+      (s, i) => s && CLIMBS.includes(s.id) && castable(w, me, i),
+    );
     if (climb >= 0) return out | B.Up | this.pulse(SPELL_BUTTONS[climb]);
     if (canRise(me)) return out | B.Up | this.pulse(B.Heavy);
     if (me.dashesLeft > 0 && me.dashCd <= 0) return out | B.Up | this.pulse(B.Dash);
@@ -285,18 +312,8 @@ export class CpuBrain {
     }
 
     // Dodges a swing or a shot that is about to land.
-    const swing =
-      foe.state === 'attack' &&
-      foe.moveT < MOVES[foe.moveCls][foe.move].startup + 2 &&
-      dist < reachOf(foe) + 34;
-    const shot = w.shots.some(
-      (s) =>
-        s.team !== me.team &&
-        Math.abs(s.x - me.x) < 60 &&
-        Math.abs(s.y - me.y + 13) < 34 &&
-        Math.sign(s.vx) === Math.sign(me.x - s.x),
-    );
-    if (swing || shot) {
+    const menaced = this.menaced(w, me, foe);
+    if (menaced) {
       // A counter is one button, so even a slow player gets it up in time now and then.
       const see = { struck: true, hurt: false, room: () => true };
       const counter = me.build.skills.findIndex(
@@ -308,7 +325,7 @@ export class CpuBrain {
       }
     }
     const alert = 1 + (this.habits.alert(openingOf(foe)) - 1) * skill.read;
-    if ((swing || shot) && rng.chance(skill.dodge * alert)) {
+    if (menaced && rng.chance(skill.dodge * alert)) {
       if (me.grounded && me.shield > 12 && rng.chance(skill.shield)) {
         this.guard = 12 + rng.int(0, 10);
         this.hold = 0;
@@ -354,7 +371,7 @@ export class CpuBrain {
       return;
     }
 
-    if (this.useSkill(w, me, foe, toward, swing || shot, left, right)) return;
+    if (this.useSkill(w, me, foe, toward, menaced, left, right)) return;
 
     // Never swings while flying toward the edge.
     const flight = me.vx > 0 ? B.Right : B.Left;

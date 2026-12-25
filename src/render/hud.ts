@@ -63,6 +63,8 @@ function skills(g: G, f: Fighter, x: number, y: number, keys: readonly string[])
       keys[i] ?? '',
       color,
       more,
+      s?.rites?.length ?? 0,
+      f.spare[i],
     );
   });
 }
@@ -284,7 +286,15 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
   if (item.sold) return;
   const d = describeChoice(item.choice, s.build);
   const color = cardColor(d.rarity, s.build.faction);
-  choiceArt(g, item.choice, s.build.faction, x, y - 28 + Math.sin(time * 3 + item.x) * 2, 1);
+  choiceArt(
+    g,
+    item.choice,
+    s.build.faction,
+    x,
+    y - 28 + Math.sin(time * 3 + item.x) * 2,
+    1,
+    s.build,
+  );
   const can = s.build.coins >= item.price;
   text(g, `${item.price}`, x, y - 9, { align: 'center', color: can ? 0xffe9a0 : 0xff7070 });
   // A glint marks what would complete a fusion.

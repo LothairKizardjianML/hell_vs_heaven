@@ -15,7 +15,7 @@ import { PauseMenu } from './menus';
 import { TitleScene } from './title';
 
 const VIEW: View = { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H };
-const ROW_H = 17;
+const ROW_H = 16;
 
 /** What was tried last, so that coming back does not mean starting over. */
 let last: Setup = newSetup('hell');

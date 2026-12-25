@@ -159,6 +159,11 @@ export interface Fighter extends Combatant {
   debt: number;
   debtRank: number;
   owed: number;
+  /** Spells of which a second cast is kept, and how long the weapon stays wet. See `rites.ts`. */
+  spare: boolean[];
+  /** Spells whose last cast was said twice, so the next one is not. */
+  uttered: boolean[];
+  wet: number;
   paid: boolean;
   /** Frames left to answer a hit with Martyr's Horn. */
   grudge: number;

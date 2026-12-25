@@ -4,6 +4,7 @@ import { SKILL_CASTS, isBared } from './spells';
 import { answerBells, mirrored, shielded } from './spells/heaven';
 import { PACT } from './spells/hell';
 import { dropGear } from './gear';
+import { hasRite } from './rites';
 import type { World } from './world';
 import { DECREE, avenging } from './decrees';
 import { HERALD, drink, lastWords, shelteredBy, soak } from './traits';
@@ -318,8 +319,14 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
 
   // Whoever is held stays where they are until enough blows have fallen.
   const held = t.bind !== null && !hit.soft && --t.bind.blows > 0;
+  const firm =
+    t.type === 'fighter' &&
+    t.state === 'skill' &&
+    !hit.heavy &&
+    !hit.pull &&
+    hasRite(t, t.casting, 'unmoved');
   if (hit.slows) t.slow = Math.max(t.slow, hit.slows);
-  if (!hit.soft && !hit.binds && !held) {
+  if (!hit.soft && !hit.binds && !held && !firm) {
     t.bind = null;
     if (t.type === 'fighter') launchFighter(w, t, hit, kb);
     else if (t.plate <= 0) staggerEnemy(t, hit, kb, dmg);
@@ -345,7 +352,12 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
     id: t.id,
   });
 
-  if (attacker) onHitEffects(w, attacker, t, hit, dmg, direct);
+  if (attacker) {
+    const wet = attacker.wet > 0 && byArm(hit);
+    if (wet) attacker.wet = 0;
+    const blow = wet ? { ...hit, dooms: true, burns: attacker.faction === 'hell' } : hit;
+    onHitEffects(w, attacker, t, blow, dmg, direct);
+  }
   if (t.type === 'fighter' && a && direct && t.stats.relics.includes('thorns'))
     applyHit(
       w,
@@ -483,7 +495,7 @@ function onHitEffects(
   }
   if (hit.drinks) heal(w, a, hit.drinks);
   if (a.faction === 'hell') sear(w, a, t, hit);
-  else if (a.stats.burn > 0 || hit.source !== 'melee') addMark(w, a, t, hit.dooms);
+  else if (a.stats.burn > 0 || hit.dooms || hit.source !== 'melee') addMark(w, a, t, hit.dooms);
   if (hit.source === 'melee') ARMS[a.moveCls].land?.(w, a, t, hit);
 
   const element = a.faction === 'hell' ? 'fire' : 'holy';
