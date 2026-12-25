@@ -1,0 +1,172 @@
+import { otherFaction, type Faction } from './factions';
+
+export type BossId =
+  | 'moloch'
+  | 'vexa'
+  | 'cerberus'
+  | 'gargoyle'
+  | 'dragon'
+  | 'justicar'
+  | 'seraphine'
+  | 'wheel'
+  | 'ram'
+  | 'archangel';
+
+export interface BossSpec {
+  id: BossId;
+  name: string;
+  rank: string;
+  w: number;
+  h: number;
+  hp: number;
+  dmg: number;
+  speed: number;
+  /** Divides launch speed. */
+  mass: number;
+  /** Stays in the air by itself. */
+  flies?: boolean;
+}
+
+/** The five lords of each side. An enemy's `variant` is its place in this list. */
+export const BOSSES: Record<Faction, readonly BossSpec[]> = {
+  hell: [
+    {
+      id: 'moloch',
+      name: 'Moloch',
+      rank: 'the Gatekeeper',
+      w: 34,
+      h: 54,
+      hp: 350,
+      dmg: 16,
+      speed: 1.1,
+      mass: 5,
+    },
+    {
+      id: 'vexa',
+      name: 'Vexa',
+      rank: 'the Ash Widow',
+      w: 30,
+      h: 50,
+      hp: 350,
+      dmg: 16,
+      speed: 1.1,
+      mass: 5,
+    },
+    {
+      id: 'cerberus',
+      name: 'Cerberus',
+      rank: 'the Threefold Hunger',
+      w: 68,
+      h: 44,
+      hp: 350,
+      dmg: 16,
+      speed: 1.5,
+      mass: 6,
+    },
+    {
+      id: 'gargoyle',
+      name: 'Malgrith',
+      rank: 'the Perched Stone',
+      w: 40,
+      h: 40,
+      hp: 300,
+      dmg: 16,
+      speed: 1.8,
+      mass: 5,
+      flies: true,
+    },
+    {
+      id: 'dragon',
+      name: 'Vharok',
+      rank: 'the Buried Flame',
+      w: 104,
+      h: 66,
+      hp: 420,
+      dmg: 17,
+      speed: 0.5,
+      mass: 9,
+    },
+  ],
+  heaven: [
+    // He cuts across the room so much that he is hard to hit for long.
+    {
+      id: 'justicar',
+      name: 'Justicar',
+      rank: 'the First Blade',
+      w: 34,
+      h: 54,
+      hp: 280,
+      dmg: 16,
+      speed: 1.1,
+      mass: 5,
+    },
+    {
+      id: 'seraphine',
+      name: 'Seraphine',
+      rank: 'the Last Choir',
+      w: 28,
+      h: 52,
+      hp: 350,
+      dmg: 16,
+      speed: 1.1,
+      mass: 5,
+    },
+    {
+      id: 'wheel',
+      name: 'Galgaliel',
+      rank: 'the Thousand Eyes',
+      w: 60,
+      h: 60,
+      hp: 340,
+      dmg: 16,
+      speed: 1.1,
+      mass: 6,
+      flies: true,
+    },
+    {
+      id: 'ram',
+      name: 'Agnath',
+      rank: 'the Seven-Horned',
+      w: 64,
+      h: 50,
+      hp: 350,
+      dmg: 16,
+      speed: 1.2,
+      mass: 7,
+    },
+    {
+      id: 'archangel',
+      name: 'Raguel',
+      rank: 'the Sealed Helm',
+      w: 36,
+      h: 60,
+      hp: 340,
+      dmg: 16,
+      speed: 1.3,
+      mass: 5,
+    },
+  ],
+};
+
+export const LORDS = BOSSES.hell.length;
+
+export const bossOf = (e: { faction: Faction; variant: number }): BossSpec =>
+  BOSSES[e.faction][e.variant] ?? BOSSES[e.faction][0];
+
+export const bossName = (side: Faction, variant: number): string => {
+  const { name, rank } = bossOf({ faction: side, variant });
+  return `${name}, ${rank}`;
+};
+
+/**
+ * The boss a player meets after `met` others: the five of one side in the given order, then the five
+ * of the other.
+ */
+export const bossAfter = (
+  side: Faction,
+  met: number,
+  order: readonly number[] = [0, 1, 2, 3, 4],
+): [Faction, number] => [
+  met % (2 * LORDS) < LORDS ? side : otherFaction(side),
+  order[met % LORDS] ?? 0,
+];

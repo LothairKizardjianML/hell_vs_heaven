@@ -233,8 +233,8 @@ export interface Enemy extends Combatant {
   struck: Set<number>;
   /** Damage soaked since the last flinch. Heavy foes flinch only past a limit. */
   poise: number;
-  /** Which of its side's bosses this is. */
-  variant: 0 | 1;
+  /** Which of its side's bosses this is: its place in `BOSSES`. */
+  variant: number;
   /** Multiplies the coins it drops. */
   loot: number;
   /** Frames before a gold thief gets away. 0 for everyone else. */
@@ -249,7 +249,19 @@ export interface Enemy extends Combatant {
   carries: Item[];
   /** Brought back from the dead. Nothing is gained by killing it again. */
   raised: boolean;
+  /** What a boss has hung in the air: marks, echoes, eyes. They hurt nobody by themselves. */
+  signs: Sign[];
   dead: boolean;
+}
+
+export interface Sign {
+  kind: 'mark' | 'echo' | 'eye' | 'spear';
+  x: number;
+  y: number;
+  /** Where it looks or points, in radians. */
+  a: number;
+  t: number;
+  life: number;
 }
 
 export type Entity = Fighter | Enemy;
@@ -300,7 +312,13 @@ export type ShotKind =
   | 'bone'
   | 'pitch'
   | 'pot'
-  | 'trap';
+  | 'trap'
+  // Shots of bosses.
+  | 'rock'
+  | 'magma'
+  | 'wolf'
+  | 'note'
+  | 'spear';
 
 export interface Shot {
   id: number;
@@ -318,6 +336,8 @@ export interface Shot {
   pierce: boolean;
   /** Passes through walls. */
   ghost: boolean;
+  /** Springs back from walls. */
+  bounces?: boolean;
   blast: number;
   returns: boolean;
   /** Circles its owner at a distance, from an angle in radians. */

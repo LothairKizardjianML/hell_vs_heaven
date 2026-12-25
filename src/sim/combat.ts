@@ -185,7 +185,7 @@ function parryBy(w: World, t: Enemy, hit: Hit, x: number, y: number): void {
   a.hitstop = 5;
   a.vx -= hit.dir * 1.6;
   if (t.t < 8) return;
-  t.pattern = 'combo';
+  t.pattern = t.kind === 'boss' ? 'answer' : 'combo';
   t.state = 'windup';
   t.t = 0;
   t.struck.clear();
