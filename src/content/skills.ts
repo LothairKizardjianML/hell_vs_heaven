@@ -97,7 +97,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   hound: {
     name: 'Hellhound',
-    cooldown: 11,
+    cooldown: 11.8,
     cast: 8,
     total: 24,
     text: 'Let a hound loose. It runs down the nearest foe and bites until its fire is out.',
@@ -199,7 +199,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   meteor: {
     name: 'Meteor Fall',
-    cooldown: 6,
+    cooldown: 6.6,
     cast: 12,
     total: 30,
     text: 'Call a rock down on the nearest foe. Its crater burns.',
@@ -251,7 +251,7 @@ const heaven: Record<HeavenSpell, Entry> = {
   },
   ascend: {
     name: 'Ascension',
-    cooldown: 4.4,
+    cooldown: 5.6,
     cast: 4,
     total: 25,
     text: 'Soar upward and strike whoever is above. Press again to dive in a burst of light.',
@@ -315,7 +315,7 @@ const heaven: Record<HeavenSpell, Entry> = {
   },
   cherub: {
     name: 'Cherub',
-    cooldown: 16,
+    cooldown: 17.5,
     cast: 8,
     total: 22,
     text: 'A cherub hovers at your shoulder for 7s. It looses an arrow whenever you strike.',
@@ -335,7 +335,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   kennel: {
     name: 'Kennel',
-    cooldown: 8,
+    cooldown: 7.4,
     cast: 9,
     total: 24,
     text: 'Set down an iron cage. Whoever comes near lets three hounds out.',
@@ -382,7 +382,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   fumarole: {
     name: 'Fumarole',
-    cooldown: 10.5,
+    cooldown: 11.4,
     cast: 12,
     total: 30,
     text: 'Open a vent under the nearest foe. For 5s it breathes fire, and blows them off their feet.',
@@ -409,7 +409,7 @@ const hellFused: Record<HellFusion, Entry> = {
   },
   blooddebt: {
     name: 'Blood Debt',
-    cooldown: 14,
+    cooldown: 15.5,
     cast: 5,
     total: 13,
     text: 'For 1.7s nothing stops or hurts you. Then half of it comes due, and foes are paid the whole in sickles.',
@@ -448,7 +448,7 @@ const hellFused: Record<HellFusion, Entry> = {
 const heavenFused: Record<HeavenFusion, Entry> = {
   rosewindow: {
     name: 'Rose Window',
-    cooldown: 10.5,
+    cooldown: 11.8,
     cast: 10,
     total: 26,
     text: 'A round window opens above you. Shots break on it, and lances pour out for 3s.',
@@ -475,7 +475,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   heldnote: {
     name: 'Held Note',
-    cooldown: 6.5,
+    cooldown: 5.4,
     cast: 8,
     total: 24,
     text: 'Hang a bell. When it tolls, everyone in earshot floats up and stays there.',
@@ -532,7 +532,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   mirrormoon: {
     name: 'Mirror Moon',
-    cooldown: 12,
+    cooldown: 13,
     cast: 6,
     total: 18,
     text: 'A mirror circles you for 6s. It cuts foes and sends shots back. Press again to throw it.',

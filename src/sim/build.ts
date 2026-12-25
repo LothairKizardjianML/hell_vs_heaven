@@ -12,6 +12,15 @@ import {
   type SpellId,
   fusionOf,
 } from '../content/skills';
+import {
+  RITES,
+  RITES_MOST,
+  RITE_IDS,
+  riteText,
+  seasoned,
+  suits,
+  type RiteId,
+} from '../content/rites';
 import { RELICS, RELIC_IDS, type RelicId } from '../content/upgrades';
 import {
   RARITY_POWER,
@@ -44,6 +53,8 @@ export interface SkillSlot {
   id: SkillId;
   /** From 1 up to `topRank`. */
   rank: number;
+  /** How its casting was changed, oldest first. Only for fused spells at their last rank. */
+  rites?: readonly RiteId[];
 }
 
 export const skillName = (s: SkillSlot): string => SKILLS[s.id].name;
@@ -67,6 +78,8 @@ export interface Build {
   trophies: number;
   /** Bosses met over the whole match, which decides who comes next. */
   met: number;
+  /** The order in which the lords of a side come, drawn when the match begins. */
+  lords: number[];
 }
 
 export const newBuild = (faction: Faction): Build => ({
@@ -81,6 +94,7 @@ export const newBuild = (faction: Faction): Build => ({
   spill: null,
   trophies: 0,
   met: 0,
+  lords: [],
 });
 
 /** What a character is worth in numbers. All of it comes from what they wear. */
@@ -111,7 +125,7 @@ export interface Stats {
 
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.04;
-const HELL_ARENA_DAMAGE = 1.05;
+const HELL_ARENA_DAMAGE = 1.03;
 /** Heaven's marks and veils come from spells, so in the arena Hell's spells hit harder. */
 const HELL_ARENA_SPELLS = 1.3;
 
@@ -197,7 +211,9 @@ export function arenaStats(b: Build): Stats {
   };
 }
 
-export const xpNeeded = (level: number): number => 36 + level * 20;
+/** Levels come slower and slower once there is mostly the casting of spells left to change. */
+export const xpNeeded = (level: number): number =>
+  36 + level * 20 + 3 * Math.max(0, level - 14) ** 2;
 
 /* ---- Spells ---- */
 
@@ -233,6 +249,10 @@ export type Choice =
   | { kind: 'learn'; id: SpellId; slot: number }
   | { kind: 'rank'; id: SkillId; slot: number; rank: number }
   | { kind: 'union'; union: Union }
+  /** A rite for a spell, in place of an older one if it bears as many as it can. */
+  | { kind: 'rite'; rite: RiteId; slot: number; over?: RiteId }
+  /** A fused spell turns into its neighbour on the wheel, and keeps its rank and its rites. */
+  | { kind: 'turn'; id: FusionId; slot: number }
   | { kind: 'relic'; id: RelicId }
   | { kind: 'weapon'; weapon: Weapon }
   | { kind: 'coins'; n: number }
@@ -264,6 +284,8 @@ export function melds(b: Build, id: SpellId, slot: number): FusionId | null {
 
 /** Spells that are not known, neither by themselves nor inside a fused one. */
 function learnable(b: Build, rng: Rng): Choice[] {
+  // Nobody goes back to a plain spell once all of theirs are fused.
+  if (b.skills.every((s) => s && isFused(s.id))) return [];
   const have = new Set<SkillId>(known(b).flatMap((s) => [s.id, ...(SKILLS[s.id].of ?? [])]));
   const ids = rng.shuffle(skillsOf(b.faction).filter((s) => !have.has(s.id))).map((s) => s.id);
   const mate = ids.findIndex((id) =>
@@ -282,6 +304,42 @@ const rankable = (b: Build, rng: Rng): Choice[] =>
       s && s.rank < topRank(s.id) ? [{ kind: 'rank', id: s.id, slot, rank: s.rank + 1 }] : [],
     ),
   );
+
+/** Rites that spells could take, a different one on every card, and new ones before exchanges. */
+function riteCards(b: Build, rng: Rng): Choice[] {
+  const all = b.skills.flatMap((s, slot): (Choice & { kind: 'rite' })[] => {
+    if (!s || !seasoned(s)) return [];
+    const has = s.rites ?? [];
+    const over = has.length >= RITES_MOST ? has[0] : undefined;
+    return RITE_IDS.filter((rite) => suits(rite, s.id) && !has.includes(rite)).map((rite) => ({
+      kind: 'rite',
+      rite,
+      slot,
+      ...(over && { over }),
+    }));
+  });
+  const seen = new Set<RiteId>();
+  return rng
+    .shuffle(all)
+    .sort((x, y) => Number(x.over !== undefined) - Number(y.over !== undefined))
+    .filter((c) => !seen.has(c.rite) && seen.add(c.rite));
+}
+
+/** What fused spells at their last rank could turn into: their neighbours on the wheel. */
+function turnCards(b: Build, rng: Rng): Choice[] {
+  const ring = FUSED[b.faction];
+  return rng.shuffle(
+    b.skills.flatMap((s, slot): Choice[] => {
+      if (!s || !seasoned(s)) return [];
+      const at = ring.indexOf(s.id as FusionId);
+      return [at - 1, at + 1]
+        .map((i) => ring[(i + ring.length) % ring.length])
+        .filter((id) => !b.skills.some((o) => o?.id === id))
+        .filter((id) => (s.rites ?? []).every((r) => suits(r, id)))
+        .map((id) => ({ kind: 'turn', id, slot }));
+    }),
+  );
+}
 
 const unionCards = (b: Build, rng: Rng): Choice[] =>
   rng.shuffle(unionsOf(b)).map((union) => ({ kind: 'union', union }));
@@ -318,10 +376,14 @@ export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number)
     return others.map((weapon) => ({ kind: 'weapon', weapon }));
   }
   const fresh = learnable(b, rng);
-  const ranks = rankable(b, rng);
+  const ranks = [...rankable(b, rng), ...riteCards(b, rng)];
   const unions = unionCards(b, rng);
+  const turns = turnCards(b, rng);
+  // Once nothing is left to learn, the wheel can still turn.
+  const spent = fresh.length === 0;
+  if (spent) fresh.push(...turns);
   let out: Choice[];
-  if (pool === 'spell') out = [...fresh.slice(0, 3), ...ranks];
+  if (pool === 'spell') out = [...fresh.slice(0, spent ? 1 : 3), ...ranks, ...fresh.slice(1)];
   else if (pool === 'altar') out = [...unions.slice(0, 2), ...ranks, ...fresh.slice(0, 1)];
   else {
     // A fusion that is ripe always comes up, and the rest is a bit of both.
@@ -331,7 +393,7 @@ export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number)
   }
   out = out.slice(0, 3);
   // Nobody has to give up a spell for another: gold is there for those who like what they have.
-  if (out.length === 3 && out.every((c) => needsSlot(b, c))) out.pop();
+  if (out.length === 3 && out.every((c) => costs(b, c))) out.pop();
   while (out.length < 3) out.push({ kind: 'coins', n: PURSE * (1 + out.length / 2) });
   return pool === 'level' ? rng.shuffle(out) : out;
 }
@@ -339,6 +401,10 @@ export function rollChoices(b: Build, pool: ChoicePool, rng: Rng, depth: number)
 /** Whether a card still has to be told whose place to take. */
 export const needsSlot = (b: Build, c: Choice): boolean =>
   c.kind === 'learn' && c.slot < 0 && b.skills.every((s) => s !== null);
+
+/** Whether a card takes something away that was learned before. */
+export const costs = (b: Build, c: Choice): boolean =>
+  needsSlot(b, c) || c.kind === 'turn' || (c.kind === 'rite' && c.over !== undefined);
 
 /** The rank at which a new spell takes the place of another. What was learned is not lost. */
 export const heirRank = (old: SkillSlot | null): number =>
@@ -381,6 +447,20 @@ export function applyChoice(b: Build, c: Choice): void {
     case 'union':
       unite(b, c.union);
       break;
+    case 'rite': {
+      const s = b.skills[c.slot];
+      if (s)
+        b.skills[c.slot] = {
+          ...s,
+          rites: [...(s.rites ?? []).filter((r) => r !== c.over), c.rite],
+        };
+      break;
+    }
+    case 'turn': {
+      const s = b.skills[c.slot];
+      if (s) b.skills[c.slot] = { ...s, id: c.id };
+      break;
+    }
     case 'relic':
     case 'weapon':
       gainItem(b, c);
@@ -497,6 +577,30 @@ export function describeChoice(c: Choice, b: Build): ChoiceText {
         evolves: true,
       };
     }
+    case 'rite': {
+      const s = b.skills[c.slot];
+      const on = s ? skillName(s) : 'a spell';
+      return {
+        title: RITES[c.rite].name,
+        tag: c.over ? `${on}, in place of ${RITES[c.over].name}` : `A rite for ${on}`,
+        text: riteText(c.rite, b.faction),
+        rarity: null,
+        evolves: true,
+      };
+    }
+    case 'turn': {
+      const s = b.skills[c.slot];
+      return {
+        title: SKILLS[c.id].name,
+        tag: s ? `${skillName(s)} turns into it` : 'The wheel turns',
+        text: SKILLS[c.id].text,
+        rarity: null,
+        bond: {
+          text: s?.rites?.length ? 'Keeps its rank and its rites' : 'Keeps its rank',
+          done: false,
+        },
+      };
+    }
     case 'relic':
     case 'weapon':
       return { ...describeItem(c), bond: forgeText(c, b) };
@@ -504,7 +608,7 @@ export function describeChoice(c: Choice, b: Build): ChoiceText {
       return {
         title: 'Offering',
         tag: `${c.n} coins`,
-        text: 'There is little left to learn. Buy yourself something.',
+        text: 'Leave your spells as they are, and buy yourself something.',
         rarity: null,
       };
     case 'heal':

@@ -135,7 +135,7 @@ describe('a monster', () => {
     });
 
   for (const side of ['hell', 'heaven'] as const)
-    for (const variant of [0, 1] as const)
+    for (const variant of [0, 1, 2, 3, 4] as const)
       it(`${side} boss ${variant} speaks when it is met, and names each kind of attack`, () => {
         const { w, f } = flatWorld('run');
         f.stats = { ...f.stats, maxHp: 1e6 };

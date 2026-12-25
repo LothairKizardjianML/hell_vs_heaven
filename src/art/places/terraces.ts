@@ -16,7 +16,7 @@ import {
   veil,
   weather,
 } from '../paint';
-import { sheet, type Painter } from '../place';
+import { sheet, type Painter } from '../sheet';
 import { mix } from '../pixels';
 import { wing } from '../heroes';
 import { T } from '../tones';

@@ -20,6 +20,7 @@ import {
 } from './cues';
 import { hurry } from './bank';
 import { heat } from './conductor';
+import { bossTrack, type TrackId } from './music/pieces';
 import { duck, setHurt } from './engine';
 import { scenery } from './scenery';
 import { Drones, sound } from './sfx';
@@ -87,13 +88,15 @@ export class Ears {
     private readonly side: string,
     /** Share of the sound this picture may make. Less in split screen. */
     private readonly loud = 1,
+    /** Whose land this is. */
+    private readonly realm = side,
   ) {
-    this.place = placeOf('fight', side);
+    this.place = placeOf('fight', realm);
   }
 
   /** Says where this is: the kind of a room, or the name of a stage. */
   enter(name: string): void {
-    this.place = placeOf(name, this.side);
+    this.place = placeOf(name, this.realm);
     const { hall, beds, far } = PLACES_BY_NAME[this.place];
     hurry('sound', [...Object.keys(beds), ...Object.keys(far)]);
     hurry('hall', [hall]);
@@ -150,7 +153,8 @@ export class Ears {
   private hear(e: GameEvent): void {
     // Digging is told many times a second.
     if (e.type === 'dig' && e.n === 0 && this.world.frame % 14 >= 7) return;
-    for (const s of cues(e, this.world, this.side)) this.say(s, e.x, e.y);
+    for (const s of cues(e, this.world, e.type === 'lava' ? this.realm : this.side))
+      this.say(s, e.x, e.y);
     const dip = DUCKS[e.type === 'explode' ? e.tag : e.type];
     if (dip) duck(this.split ? Math.max(0.35, dip[0]) : dip[0], dip[1], dip[2]);
     if (e.type === 'hit' && e.tag !== 'burn' && e.tag !== 'fizzle') this.wound(e);
@@ -163,7 +167,7 @@ export class Ears {
     const foe = this.world.enemies.find((o) => o.id === e.id);
     const who = foe
       ? speakerOf(foe)
-      : { kind: e.tag, side: this.side as Speaker['side'], variant: 0 };
+      : { kind: e.tag, side: this.realm as Speaker['side'], variant: 0 };
     // A prayer for the dead is an event of its own.
     if (foe?.kind === 'mourner' && foe.pattern === 'raise') return;
     this.say({ ...voice(who, 'warn', foe?.pattern) }, e.x, e.y);
@@ -280,8 +284,14 @@ export class Ears {
       return;
     }
     if (f.moveT <= 1 && f.charge === 0) m.swung = false;
-    if (m.swung) return;
     const move = MOVES[f.moveCls]?.[f.move];
+    if (m.swung) {
+      // Every further stroke cuts the air as well, a little higher each time.
+      const n = f.hitstop ? 0 : (move?.windows.findIndex((w) => w.from - 3 === f.moveT) ?? 0);
+      if (n > 0)
+        this.say({ id: armSound('swing', f.moveCls, false), vol: 0.75, rate: 1 + n * 0.05 }, x, y);
+      return;
+    }
     // The swing of a sound peaks some 80 ms in, which is five frames.
     if (!move || f.moveT < Math.max(1, move.startup - 5)) return;
     m.swung = true;
@@ -384,6 +394,7 @@ export class Ears {
     const me = world.fighters[0];
     if (!me) return;
     let k: number;
+    let late: TrackId | null = null;
     if (world.mode === 'run') {
       let near = 0;
       for (const e of world.enemies) {
@@ -400,14 +411,18 @@ export class Ears {
         near += weight * clamp(1.25 - d / 320, 0, 1);
       }
       k = clamp(near / 5, 0, 0.7) + this.tension * 0.35;
-      if (world.enemies.some((e) => e.kind === 'boss' && e.phase === 2)) k = Math.max(k, 0.85);
+      const enraged = world.enemies.find((e) => e.kind === 'boss' && e.phase === 2);
+      if (enraged) {
+        k = Math.max(k, 0.85);
+        late = bossTrack(enraged);
+      }
     } else {
       const worst = Math.max(
         ...world.fighters.map((f) => f.percent / 150 + (3 - Math.min(3, f.stocks)) * 0.16),
       );
       k = clamp(worst, 0, 0.75) + this.tension * 0.35;
     }
-    heat(this, clamp(k, 0, 1));
+    heat(this, clamp(k, 0, 1), late);
     scenery(this.place, this.split ? (this.frame.x > 0 ? 1 : -1) : 0);
     // With two at one screen, one player's wounds must not dull the other's world.
     if (!this.split) setHurt(me.state === 'dead' ? 0 : clamp(this.danger(me) * 0.85, 0, 0.8));

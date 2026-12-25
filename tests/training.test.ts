@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { B } from '../src/core/buttons';
 import { ROW } from '../src/sim/bag';
+import { ROUTES } from '../src/content/movesets';
+import type { MoveId } from '../src/content/weapons';
+import { keysOf } from '../src/sim/routes';
 import { LESSONS, Training, fillButtons } from '../src/sim/training';
 
 /** Plays a lesson with simple inputs and reports how many frames it took. */
@@ -15,17 +18,32 @@ function solve(t: Training, limit = 60 * 40): number {
     const near = Math.abs(dx) < 26 && me.grounded;
     const walk = near ? 0 : side;
     const face = Math.sign(dx) === me.facing ? 0 : side;
+    const route = Object.values(ROUTES)
+      .flat()
+      .find((r) => r.name === title);
     let input = 0;
-    if (title === 'Jump twice') input = i % 20 < 10 ? B.Jump : 0;
+    if (route) {
+      const gap = Math.abs(dx);
+      if (me.state === 'attack' && me.connected) {
+        input = keysOf(route.steps[t.stringed] as MoveId, Math.sign(dx));
+        if (!tap) input &= ~(B.Attack | B.Heavy);
+      } else if (me.state !== 'free') input = 0;
+      // Drops off the platform that the lesson before may have ended on.
+      else if (me.grounded && me.y < dummy.y - 20) input = i % 30 < 15 ? B.Down : 0;
+      else if (gap > 26 || !me.grounded) input = side;
+      else if (gap < 8) input = side ^ (B.Left | B.Right);
+      else if (Math.sign(dx) !== me.facing) input = side;
+      else if (dummy.state === 'free' && me.combo === 0) input = tap ? B.Attack : 0;
+    } else if (title === 'Jump twice') input = i % 20 < 10 ? B.Jump : 0;
+    else if (['Knock it out', 'Heavy attack', 'Combo'].includes(title) && me.y < dummy.y - 30)
+      // Drops off the platform that the lesson before may have ended on.
+      input = me.grounded && i % 30 < 15 ? B.Down : 0;
     else if (title === 'Combo' || title === 'Break a shield')
       input = walk | (near ? face | (tap ? B.Attack : 0) : 0);
     else if (title === 'Aim upward') {
       const under = Math.abs(dx) < 10;
       input = under ? B.Up | (dummy.y < me.y - 14 && tap ? B.Attack : 0) : side;
     } else if (title === 'Heavy attack') input = walk | (near && i % 100 < 80 ? face | B.Heavy : 0);
-    else if (title === 'Knock it out' && me.y < dummy.y - 30)
-      // Drops off the platform that the lesson before may have ended on.
-      input = me.grounded && i % 30 < 15 ? B.Down : 0;
     else if (title === 'Knock it out') input = walk | (near && i % 60 < 40 ? face | B.Heavy : 0);
     else if (title === 'Dash') input = i % 60 < 3 ? B.Dash | side : 0;
     else if (title === 'Block') input = t.warning || dummy.state === 'attack' ? B.Block : 0;

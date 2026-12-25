@@ -1,14 +1,15 @@
-import { drawBackdrop } from '../art/backdrop';
 import { text } from '../art/font';
-import { logo } from '../art/logo';
-import { fbm } from '../art/noise';
-import { Pix, mix, paste, type Sprite } from '../art/pixels';
-import { heroFor, rigFrame } from '../art/sprites';
+import type { Body } from '../art/heroes';
+import { logo, type Logo } from '../art/logo';
+import { DENSITY, paste, silhouette } from '../art/pixels';
+import { drawPlace, paintAhead } from '../art/place';
+import { heroFor } from '../art/sprites';
+import { drawTerrain, type Terrain } from '../art/terrain';
 import { play } from '../audio/sfx';
-import { band, menuList } from '../render/ui';
-import { drawLoop } from '../render/fx-layer';
+import { band, drawChampion, menuList, rect } from '../render/ui';
 import { FIRE, HOLY, vignette } from '../render/world-view';
 import { LENGTHS, matchMinutes } from '../sim/series';
+import { T as Tile, TILE, TileMap } from '../sim/tilemap';
 import { Particles } from '../render/particles';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
 import { ControlsPage, SettingsPage } from './menus';
@@ -29,32 +30,30 @@ const ITEMS = [
 ];
 const SIDES = ['hell', 'heaven'] as const;
 
-const BRIDGE_H = 84;
-let made: HTMLCanvasElement | null = null;
+/** Where the two champions stand, and the ground that broke between them. */
+const FLOOR = 18;
+const GROUND = [
+  '#############..........................#############',
+  '############............................############',
+  '##########................................##########',
+  '########....................................########',
+  '#######......................................#######',
+];
+let made: Terrain | null = null;
 
-/** Two dark spans of stone that no longer meet. */
-function bridge(): HTMLCanvasElement {
+/** Two ends of a road that no longer meet. */
+function road(): Terrain {
   if (made) return made;
-  const p = new Pix(SCREEN_W, BRIDGE_H);
-  for (let x = 0; x < SCREEN_W; x++) {
-    const hell = x < SCREEN_W / 2;
-    const end = hell ? 214 - x : x - 426;
-    const lip = hell ? 0xa8643c : 0xecc878;
-    for (let y = 22; y < BRIDGE_H; y++) {
-      const broken = fbm(3, y / 9, 64, hell ? 5 : 8) * 34 + (y - 22) * 0.75;
-      if (end < broken - 12) continue;
-      const row = Math.floor((y - 22) / 10);
-      const seam = (y - 22) % 10 === 0 || (x + (row % 2) * 11) % 22 === 0;
-      const stone = mix(hell ? 0x241a1c : 0x4c4030, 0x080606, ((y - 22) / BRIDGE_H) * 1.1);
-      p.set(
-        x,
-        y,
-        y === 22 ? lip : y === 23 ? mix(lip, stone, 0.6) : seam ? mix(stone, 0, 0.4) : stone,
-      );
-    }
-  }
-  return (made = p.canvas());
+  const map = new TileMap(GROUND[0].length, FLOOR + GROUND.length, false);
+  GROUND.forEach((row, j) =>
+    [...row].forEach((c, i) => c === '#' && map.set(i, FLOOR + j, Tile.Solid)),
+  );
+  return (made = drawTerrain(map, 'gate', 11));
 }
+/** Top of the lettering. */
+const TITLE_Y = 42;
+/** The road is wider than the screen, so that it seems to come from somewhere. */
+const ROAD_X = (SCREEN_W - GROUND[0].length * TILE) / 2;
 
 export class TitleScene implements Scene {
   private sel = 0;
@@ -69,6 +68,8 @@ export class TitleScene implements Scene {
   constructor(private readonly game: Game) {
     game.track('menu');
     game.input.solo = true;
+    // The next screens show these.
+    paintAhead('gate', 'march', 'terraces');
   }
 
   update(): void {
@@ -160,56 +161,64 @@ export class TitleScene implements Scene {
     }
   }
 
-  /** The two champions, small under a huge sky, on either side of a broken bridge. */
+  /** The two champions, face to face where the road broke. */
   private ledge(g: CanvasRenderingContext2D, time: number): void {
-    g.drawImage(bridge(), 0, SCREEN_H - BRIDGE_H);
-    const pose = (side: Faction, cls: WeaponClass): Sprite =>
-      rigFrame(heroFor(side, false, { cls, rarity: 1, affixes: [] }), 'idle', time * 0.6, true);
-    const foot = SCREEN_H - BRIDGE_H + 22;
-    drawLoop(g, 'brazier', time, 52, foot, 0.7);
-    const demon = pose('hell', 'scythe');
-    paste(g, demon, 150, foot);
-    const angel = pose('heaven', 'lance');
-    g.save();
-    g.translate(490, foot);
-    g.scale(-1, 1);
-    paste(g, angel);
-    g.restore();
+    const { img, reach, more } = road();
+    if (!reach(0, GROUND[0].length * TILE, 3)) more();
+    g.drawImage(img, ROAD_X, 0, img.width / DENSITY, img.height / DENSITY);
+    const look = (side: Faction, cls: WeaponClass): Body =>
+      heroFor(side, false, { cls, rarity: 1, affixes: [] });
+    drawChampion(g, look('hell', 'scythe'), 'idle', time * 0.6, 92, FLOOR * TILE, 2.5);
+    drawChampion(
+      g,
+      look('heaven', 'lance'),
+      'idle',
+      time * 0.6 + 0.4,
+      548,
+      FLOOR * TILE,
+      2.5,
+      true,
+    );
   }
 
   draw(g: CanvasRenderingContext2D): void {
     const { time } = this.game;
-    drawBackdrop(g, 'purgatory', 64, Math.sin(time * 0.12) * 60, 0, SCREEN_W, SCREEN_H, time);
-    this.parts.draw(g);
-
+    drawPlace(g, 'gate', Math.sin(time * 0.11) * 16, 10, SCREEN_W, SCREEN_H, time);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x140c18, 0.24);
     this.ledge(g, time);
+    this.parts.draw(g);
     g.drawImage(vignette(), 0, 0, SCREEN_W, SCREEN_H);
 
+    if (this.page) {
+      this.page.draw(g);
+      return;
+    }
     // One line of lettering: HELL vs HEAVEN, centred as a whole.
-    const y = 40;
-    const hell = logo('HELL', 'hell');
-    const heaven = logo('HEAVEN', 'heaven');
-    band(g, 320, y - 14, 620, 84, 0x080606, 0.62, false);
-    const gap = 50;
-    const x = Math.round((SCREEN_W - hell.width - heaven.width - gap) / 2);
-    g.drawImage(hell, x, y);
-    g.drawImage(heaven, x + hell.width + gap, y);
-    text(g, 'VS', x + hell.width + gap / 2, y + 26, {
+    const hell = logo('hell');
+    const heaven = logo('heaven');
+    const gap = 82;
+    const x = Math.round((SCREEN_W - hell.w - heaven.w - gap) / 2);
+    const place = (l: Logo, at: number): void => {
+      // A shadow lifts the letters off the pale gate.
+      g.globalAlpha = 0.6;
+      const { art } = l;
+      paste(g, { ...art, img: silhouette(art.img, '#0c0810') }, at + 2, TITLE_Y + 3);
+      g.globalAlpha = 1;
+      paste(g, art, at, TITLE_Y);
+    };
+    place(hell, x);
+    place(heaven, x + hell.w + gap);
+    text(g, 'vs', x + hell.w + 40, TITLE_Y + 25, { align: 'center', scale: 2.5, color: 0xe8dcc4 });
+    band(g, 320, 113, 460, 17, 0x0c080c, 0.72, false);
+    text(g, 'Five minutes to build a champion. Three lives to prove it.', 320, 118, {
       align: 'center',
-      scale: 2,
-      color: 0xb0a48c,
-    });
-    band(g, 320, y + 66, 420, 1, 0xc89c50, 0.8, false);
-    text(g, 'Five minutes to build a champion. Three lives to prove it.', 320, y + 78, {
-      align: 'center',
-      color: 0xd8c8a4,
+      color: 0xf0e2c4,
     });
 
-    if (!this.page) band(g, 320, 166, 400, 172, 0x080606, 0.6, false);
-    if (this.page) this.page.draw(g);
-    else if (this.mode !== null) {
+    band(g, 320, 136, 340, 222, 0x0c080c, 0.82, false);
+    if (this.mode !== null) {
       const n = LENGTHS[this.length];
-      text(g, 'How many rounds?', 320, 172, { align: 'center', scale: 2, color: 0xffe0b0 });
+      text(g, 'How many rounds?', 320, 160, { align: 'center', scale: 2, color: 0xffe0b0 });
       menuList(
         g,
         LENGTHS.map((l) => `Best of ${l}`),
@@ -238,7 +247,7 @@ export class TitleScene implements Scene {
         color: 0xa89c84,
       });
     } else if (this.side !== null) {
-      text(g, 'Train as', 320, 172, { align: 'center', scale: 2, color: 0xffe0b0 });
+      text(g, 'Train as', 320, 160, { align: 'center', scale: 2, color: 0xffe0b0 });
       menuList(
         g,
         SIDES.map((f) => FACTIONS[f].name),
@@ -254,7 +263,7 @@ export class TitleScene implements Scene {
         color: 0xa89c84,
       });
     } else {
-      menuList(g, ITEMS, this.sel, 320, 182, time, 22);
+      menuList(g, ITEMS, this.sel, 320, 162, time, 24);
       const hint = settings.trained
         ? 'Arrows and Enter, or a gamepad'
         : 'New here? Start with Training';

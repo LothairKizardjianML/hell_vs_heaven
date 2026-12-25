@@ -1,7 +1,7 @@
 import { Slab, type Tones } from '../carve';
 import { courses, dice, fog, halo, hazed, nibble, oval, sky, veil, weather } from '../paint';
 import { spot } from '../light';
-import { sheet, type Painter } from '../place';
+import { sheet, type Painter } from '../sheet';
 import { mix } from '../pixels';
 import { T } from '../tones';
 

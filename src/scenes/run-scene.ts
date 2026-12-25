@@ -2,11 +2,13 @@ import { text } from '../art/font';
 import { huntPlace } from '../art/place';
 import { ANIM_FRAMES, type AnimId } from '../art/poses';
 import { heroFor, prepare, preloadHero } from '../art/sprites';
+import { bossTrack } from '../audio/music/pieces';
 import { play } from '../audio/sfx';
 import { prepareFoes } from '../render/anim';
+import { prepareBosses } from '../render/lords';
 import { drawBag } from '../render/bag';
 import { drawRunHud, stallsOf } from '../render/hud';
-import { clock, drawChoices, drawPips, panel, rect } from '../render/ui';
+import { clock, divide, drawChoices, drawPips, panel, proclaim, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { rumbleFor } from '../input/rumble';
 import { FACTIONS } from '../content/factions';
@@ -62,10 +64,15 @@ export class RunScene implements Scene {
     const w = SCREEN_W / this.sessions.length;
     this.views = this.sessions.map((_, i) => ({ x: i * w, y: 0, w, h: SCREEN_H }));
     this.worlds = this.sessions.map((_, i) => this.makeView(i));
-    this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
+    this.pause = new PauseMenu(
+      game,
+      () => game.go(() => new TitleScene(game)),
+      () => this.sessions[0].build.weapon.cls,
+    );
     this.sessions.forEach((s, i) => preloadHero(heroFor(s.faction, this.isAlt(i), s.build.weapon)));
     this.weapons = this.sessions.map((s) => s.build.weapon);
-    for (const side of new Set(this.sessions.map((s) => s.faction))) prepareFoes(side);
+    for (const side of new Set(this.sessions.map((s) => s.realm))) prepareFoes(side);
+    this.awaitLords();
     this.setTrack();
   }
 
@@ -78,15 +85,28 @@ export class RunScene implements Scene {
     const alt = [this.isAlt(i), this.isAlt(i)];
     const v = new WorldView(
       s.world,
-      s.faction,
+      s.realm,
       this.config.seed + s.room * 101,
       alt,
       this.sessions.length > 1 ? 0.75 : 1,
-      huntPlace(s.faction, s.type, s.room),
+      huntPlace(s.realm, s.type, s.room),
+      s.faction,
     );
     v.snap(this.views[i]);
     v.ears.enter(s.type);
     return v;
+  }
+
+  /** Has the bosses drawn that are here, and those that come next. */
+  private awaitLords(): void {
+    prepareBosses(
+      this.sessions.flatMap((s) => [
+        ...s.world.enemies
+          .filter((e) => e.kind === 'boss')
+          .map((e) => [e.faction, e.variant] as const),
+        s.nextLord,
+      ]),
+    );
   }
 
   private setTrack(): void {
@@ -94,7 +114,7 @@ export class RunScene implements Scene {
     const boss = room?.world.enemies.find((e) => e.kind === 'boss');
     // With one player on each side the two themes take turns.
     const turn = Math.floor((this.total - this.left) / (60 * 45)) % this.sessions.length;
-    this.game.track(boss ? `boss.${boss.faction}` : this.sessions[turn].faction);
+    this.game.track(boss ? bossTrack(boss) : this.sessions[turn].realm);
   }
 
   update(): void {
@@ -115,6 +135,7 @@ export class RunScene implements Scene {
       }
       if (this.worlds[i].world !== s.world) {
         this.worlds[i] = this.makeView(i);
+        this.awaitLords();
         this.setTrack();
       }
       if (s.pick || s.bag) return;
@@ -172,9 +193,7 @@ export class RunScene implements Scene {
       } else if (s.bag) drawBag(g, v, s.bag, s.build, input, player, time);
     });
     if (this.sessions.length > 1) {
-      rect(g, 318, 0, 4, SCREEN_H, 0x0a060e);
-      rect(g, 319, 0, 1, SCREEN_H, FACTIONS[this.sessions[0].faction].color);
-      rect(g, 320, 0, 1, SCREEN_H, FACTIONS[this.sessions[1].faction].color);
+      divide(g, 320, SCREEN_H);
     }
 
     const last = this.left <= 600;
@@ -196,7 +215,7 @@ export class RunScene implements Scene {
     if (this.over > 0) {
       const k = Math.min(1, this.over / 20);
       rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.66 * k);
-      text(g, "Time's up!", 320, 140, { align: 'center', scale: 6, color: 0xffe0a0, alpha: k });
+      proclaim(g, "Time's up!", 134, 7, 0xe8b860, this.over);
       text(g, 'The gates of Purgatory open', 320, 200, {
         align: 'center',
         scale: 2,

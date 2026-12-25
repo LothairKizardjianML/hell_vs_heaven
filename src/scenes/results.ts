@@ -1,14 +1,14 @@
-import { drawBackdrop } from '../art/backdrop';
 import { paste } from '../art/pixels';
+import { drawPlace, huntPlace } from '../art/place';
 import { text } from '../art/font';
 import { logo } from '../art/logo';
-import { glow } from '../art/terrain';
-import { heroFor, rigFrame } from '../art/sprites';
+import { heroFor } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { FACTIONS } from '../content/factions';
 import { Particles } from '../render/particles';
-import { menuList, panel, rect } from '../render/ui';
+import { band, divider, drawChampion, menuList, rect } from '../render/ui';
 import { FIRE, HOLY } from '../render/world-view';
+import { clamp, easeOut } from '../core/math';
 import type { Build } from '../sim/build';
 import { Series } from '../sim/series';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
@@ -83,30 +83,32 @@ export class ResultsScene implements Scene {
     const { time } = this.game;
     const b = this.builds[this.winner];
     const f = FACTIONS[b.faction];
-    drawBackdrop(g, b.faction, 200, time * 16, 0, SCREEN_W, SCREEN_H, time);
-    rect(g, 0, 0, SCREEN_W, SCREEN_H, f.dark, 0.3);
-    this.parts.draw(g);
-    g.globalCompositeOperation = 'lighter';
-    g.drawImage(glow(f.color), -60, 60, 400, 340);
-    g.globalCompositeOperation = 'source-over';
+    // Under the great roof of the winner's side.
+    drawPlace(g, huntPlace(b.faction, 'boss', 0), time * 4, 6, SCREEN_W, SCREEN_H, time);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0708, 0.18);
+    band(g, 440, -8, 560, 376, 0x0a0708, 0.84, false);
     const alt = this.winner === 1 && this.builds[0].faction === this.builds[1].faction;
-    const s = rigFrame(heroFor(b.faction, alt, b.weapon), 'win', time * 0.8, true);
-    paste(g, s, 130, 340, 6);
+    const rise = easeOut(clamp(this.t / 40, 0, 1));
+    band(g, 130, 326, 420, 40, 0x0a0708, 0.8, false);
+    drawChampion(g, heroFor(b.faction, alt, b.weapon), 'win', time * 0.8, 126, 336, 4.6);
+    this.parts.draw(g);
 
-    const word = logo(f.name.toUpperCase(), b.faction);
-    g.drawImage(word, 430 - word.width / 2, 4);
+    const word = logo(b.faction);
+    g.globalAlpha = rise;
+    paste(g, word.art, 440 - word.w / 2, 26 + (1 - rise) * 14);
+    g.globalAlpha = 1;
     const who = this.winner === 0 ? 'Player 1' : this.config.solo ? 'The computer' : 'Player 2';
     const { wins, fights, runs } = this.config.series;
-    text(g, `${who} wins ${wins[this.winner]} - ${wins[this.winner ? 0 : 1]}`, 430, 88, {
+    text(g, `${who} wins ${wins[this.winner]} - ${wins[this.winner ? 0 : 1]}`, 440, 88, {
       align: 'center',
       scale: 2,
     });
-    text(g, f.motto, 430, 109, { align: 'center', color: f.pale });
+    text(g, f.motto, 440, 108, { align: 'center', color: f.pale });
 
-    panel(g, 262, 126, 336, 128, f.color);
+    divider(g, 440, 125, 330, f.color);
     const head = ['Player 1', this.config.solo ? 'Computer' : 'Player 2'];
     head.forEach((h, i) =>
-      text(g, h, 460 + i * 86, 134, {
+      text(g, h, 470 + i * 86, 134, {
         align: 'center',
         color: FACTIONS[this.builds[i].faction].color,
       }),
@@ -122,10 +124,10 @@ export class ResultsScene implements Scene {
     ];
     rows.forEach(([label, get], r) => {
       const y = 149 + r * 14;
-      if (r % 2 === 0) rect(g, 266, y - 3, 328, 13, 0xffffff, 0.05);
-      text(g, label, 274, y, { color: 0xd0c4a8 });
-      for (const i of [0, 1] as const) text(g, get(i), 460 + i * 86, y, { align: 'center' });
+      if (r > 0) rect(g, 284, y - 4, 312, 0.5, f.color, 0.22);
+      text(g, label, 288, y, { color: 0xd0c4a8 });
+      for (const i of [0, 1] as const) text(g, get(i), 470 + i * 86, y, { align: 'center' });
     });
-    menuList(g, ['Rematch', 'Change sides', 'Title screen'], this.sel, 430, 268, time, 24);
+    menuList(g, ['Rematch', 'Change sides', 'Title screen'], this.sel, 440, 268, time, 25);
   }
 }

@@ -148,7 +148,8 @@ describe('cards', () => {
         for (let i = 0; i < 120; i++) {
           const cards = rollChoices(b, pool, rng, 1 + i / 8);
           expect(cards).toHaveLength(3);
-          for (const c of cards) expect(['learn', 'rank', 'union', 'coins']).toContain(c.kind);
+          for (const c of cards)
+            expect(['learn', 'rank', 'union', 'rite', 'turn', 'coins']).toContain(c.kind);
           takeCard(b, cards, rng);
         }
       }

@@ -4,12 +4,13 @@ import { SKILL_CASTS, isBared } from './spells';
 import { answerBells, mirrored, shielded } from './spells/heaven';
 import { PACT } from './spells/hell';
 import { dropGear } from './gear';
+import { hasRite } from './rites';
 import type { World } from './world';
 import { DECREE, avenging } from './decrees';
 import { HERALD, drink, lastWords, shelteredBy, soak } from './traits';
 import { counts } from './entities';
 import { B } from '../core/buttons';
-import { marksAnyway } from '../content/weapons';
+import { MOVES, marksAnyway } from '../content/weapons';
 import { DEG, clamp } from '../core/math';
 
 /** Scale from weapon damage to arena percent. */
@@ -47,6 +48,8 @@ const GRUDGE_TIME = 4 * 60;
 const GRUDGE_DAMAGE = 1.5;
 /** Most health one hit can steal in phase 1, or big late damage would heal everything. */
 const LEECH_CAP = 0.01;
+/** Health that Hell takes from each foe it slays in the hunt. */
+const KILL_HEAL = 5;
 /** Overall strength of the damage-to-launch link. Raise it for shorter matches. */
 const GROWTH = 1.2;
 
@@ -185,7 +188,7 @@ function parryBy(w: World, t: Enemy, hit: Hit, x: number, y: number): void {
   a.hitstop = 5;
   a.vx -= hit.dir * 1.6;
   if (t.t < 8) return;
-  t.pattern = 'combo';
+  t.pattern = t.kind === 'boss' ? 'answer' : 'combo';
   t.state = 'windup';
   t.t = 0;
   t.struck.clear();
@@ -224,6 +227,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   if (t.type === 'enemy' ? t.dead || t.state === 'spawn' : t.state === 'dead') return Contact.Miss;
 
   const a = hit.attacker;
+  if (hit.out && a) hit = { ...hit, dir: Math.sign(t.x - a.x) || hit.dir };
   const attacker = a?.type === 'fighter' ? a : null;
   const direct = hit.source !== 'burn' && hit.source !== 'proc';
   let dmg = hit.dmg;
@@ -314,12 +318,21 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   }
 
   if (attacker) attacker.tally.dealt += dmg;
+  // Whoever had come to their senses is at the start of a new string.
+  if (attacker && byArm(hit) && !attacker.connected && t.state !== 'stun' && !stout(t))
+    attacker.route = [];
   t.flash = 5;
 
   // Whoever is held stays where they are until enough blows have fallen.
   const held = t.bind !== null && !hit.soft && --t.bind.blows > 0;
+  const firm =
+    t.type === 'fighter' &&
+    t.state === 'skill' &&
+    !hit.heavy &&
+    !hit.pull &&
+    hasRite(t, t.casting, 'unmoved');
   if (hit.slows) t.slow = Math.max(t.slow, hit.slows);
-  if (!hit.soft && !hit.binds && !held) {
+  if (!hit.soft && !hit.binds && !held && !firm) {
     t.bind = null;
     if (t.type === 'fighter') launchFighter(w, t, hit, kb);
     else if (t.plate <= 0) staggerEnemy(t, hit, kb, dmg);
@@ -345,7 +358,12 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
     id: t.id,
   });
 
-  if (attacker) onHitEffects(w, attacker, t, hit, dmg, direct);
+  if (attacker) {
+    const wet = attacker.wet > 0 && byArm(hit);
+    if (wet) attacker.wet = 0;
+    const blow = wet ? { ...hit, dooms: true, burns: attacker.faction === 'hell' } : hit;
+    onHitEffects(w, attacker, t, blow, dmg, direct);
+  }
   if (t.type === 'fighter' && a && direct && t.stats.relics.includes('thorns'))
     applyHit(
       w,
@@ -357,6 +375,25 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
 
   if (t.type === 'enemy' && t.hp <= 0) killEnemy(w, t, attacker);
   return Contact.Hit;
+}
+
+/** Different blows in a row that open the way for a weapon's last one. */
+export const RIPE_ROUTE = 3;
+/** Frames a string waits for its next blow. */
+const ROUTE_TIME = 40;
+
+export const isRipe = (f: Fighter): boolean => f.routeT > 0 && f.route.length >= RIPE_ROUTE;
+
+/** Notes that a blow landed, so that it can go over into another. */
+export function landBlow(w: World, f: Fighter): void {
+  if (f.connected) return;
+  f.connected = true;
+  f.routeT = ROUTE_TIME;
+  if (f.move === 'finish') f.route = [];
+  else if (!f.route.includes(f.move)) {
+    f.route.push(f.move);
+    if (f.route.length === RIPE_ROUTE) w.emit('ripe', f.x, f.y - f.h / 2, { id: f.id });
+  }
 }
 
 /** Share of a blow that the Crown of Thorns hands back. */
@@ -398,6 +435,7 @@ function launchFighter(w: World, t: Fighter, hit: Hit, kb: number): void {
   t.stun = Math.max(5, Math.floor(stunFrames(speed) * Math.pow(0.9, t.stunHits)));
   // Dragging a foe in is only worth it if there is time to hit them on arrival.
   if (hit.pull) t.stun += HOOK_STUN;
+  t.stun += hit.holds ?? 0;
   if (w.mode === 'run') {
     t.stun = Math.min(t.stun, 16);
     t.invuln = 48;
@@ -428,6 +466,11 @@ export const HURL = {
   wall: 2.6,
   daze: 14,
 } as const;
+
+/** Foes that take many blows before they stagger. Blows on them count on, stunned or not. */
+const stout = (t: Entity): boolean =>
+  t.type === 'enemy' &&
+  (t.kind === 'boss' || t.kind === 'invader' || t.kind === 'brute' || t.elite);
 
 function staggerEnemy(t: Enemy, hit: Hit, kb: number, dmg: number): void {
   t.poise += dmg * (hit.heavy ? 1.6 : 1);
@@ -483,8 +526,9 @@ function onHitEffects(
   }
   if (hit.drinks) heal(w, a, hit.drinks);
   if (a.faction === 'hell') sear(w, a, t, hit);
-  else if (a.stats.burn > 0 || hit.source !== 'melee') addMark(w, a, t, hit.dooms);
+  else if (a.stats.burn > 0 || hit.dooms || hit.source !== 'melee') addMark(w, a, t, hit.dooms);
   if (hit.source === 'melee') ARMS[a.moveCls].land?.(w, a, t, hit);
+  if (hit.arm && a.state === 'attack' && MOVES[a.moveCls][a.move].arrows.length) landBlow(w, a);
 
   const element = a.faction === 'hell' ? 'fire' : 'holy';
   const proc = (d: number, base: number): Hit => ({
@@ -624,7 +668,7 @@ function killEnemy(w: World, e: Enemy, by: Fighter | null): void {
   if (by) {
     by.paid = true;
     by.tally.kills++;
-    if (by.faction === 'hell') heal(w, by, 3);
+    if (by.faction === 'hell') heal(w, by, KILL_HEAL);
     else passMarks(w, e, by);
   }
   for (const item of e.carries) dropGear(w, item, e.x, e.y - e.h / 2);

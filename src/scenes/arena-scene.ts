@@ -8,7 +8,7 @@ import type { StageSpec } from '../content/stages';
 import { clamp } from '../core/math';
 import { Rng } from '../core/rng';
 import { drawArenaHud } from '../render/hud';
-import { DECREE_COLOR, drawPips, panel } from '../render/ui';
+import { DECREE_COLOR, drawPips, panel, proclaim } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { rumbleFor } from '../input/rumble';
 import { ArenaMatch, COUNTDOWN, LAST_STOCKS, STOCKS, SUDDEN_DEATH } from '../sim/arena';
@@ -57,7 +57,11 @@ export class ArenaScene implements Scene {
       ? new CpuBrain(config.difficulty, new Rng(seed + 5), config.series.habits)
       : null;
     this.names = ['Player 1', config.solo ? 'Computer' : 'Player 2'];
-    this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
+    this.pause = new PauseMenu(
+      game,
+      () => game.go(() => new TitleScene(game)),
+      () => this.builds[0].weapon.cls,
+    );
     builds.forEach((b, i) => preloadHero(heroFor(b.faction, this.alts[i], b.weapon)));
     game.input.solo = config.solo;
     game.track(decider ? 'last' : 'arena');
@@ -105,25 +109,8 @@ export class ArenaScene implements Scene {
 
     if (match.t < COUNTDOWN) {
       const n = 3 - Math.floor((match.t - 20) / 60);
-      const k = ((match.t - 20) % 60) / 60;
-      if (match.t >= 20 && n > 0)
-        text(g, `${n}`, 320, 110 - 20 * (1 - k), {
-          align: 'center',
-          scale: 8 + (1 - k) * 4,
-          color: 0xffffff,
-          edge: 0x3a1412,
-          alpha: clamp(1.6 - k * 1.4, 0, 1),
-        });
-    } else if (match.t < COUNTDOWN + 50) {
-      const k = (match.t - COUNTDOWN) / 50;
-      text(g, 'Fight!', 320, 110, {
-        align: 'center',
-        scale: 8 + k * 2,
-        color: 0xffd060,
-        edge: 0x7a1010,
-        alpha: clamp(2 - k * 2, 0, 1),
-      });
-    }
+      if (match.t >= 20 && n > 0) proclaim(g, `${n}`, 96, 9, 0xf0e4cc, (match.t - 20) % 60, 40);
+    } else proclaim(g, 'Fight!', 100, 9, 0xf0a840, match.t - COUNTDOWN, 34);
     const { series } = this.config;
     for (const i of [0, 1] as const)
       drawPips(
@@ -161,14 +148,8 @@ export class ArenaScene implements Scene {
         align: 'center',
         color: late % 40 < 26 ? 0xff7060 : 0xffd0b0,
       });
-    if (match.winner !== null)
-      text(g, 'Game!', 320, 110, {
-        align: 'center',
-        scale: 10,
-        color: 0xffffff,
-        edge: 0x7a1010,
-        alpha: clamp(match.overT / 10, 0, 1),
-      });
+    if (match.winner === 0 || match.winner === 1)
+      proclaim(g, 'Game!', 100, 10, FACTIONS[this.builds[match.winner].faction].color, match.overT);
     this.pause.draw(g);
   }
 

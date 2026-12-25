@@ -1,7 +1,9 @@
 import { EVOLVED, choiceArt, drawIcon, panel, rect } from './ui';
 import type { View } from './world-view';
 import { paragraph, text } from '../art/font';
+import { drawRite } from '../art/rite-icons';
 import { FACTIONS } from '../content/factions';
+import { RITES } from '../content/rites';
 import { RIPE, SKILLS, isFused, topRank, type SkillId } from '../content/skills';
 import { RELICS } from '../content/upgrades';
 import { RARITY_COLORS, WEAPON_SPECS, affixText, isWeaponClass } from '../content/weapons';
@@ -49,10 +51,20 @@ export function drawBag(
   const mid = x0 + W / 2;
   panel(g, x0, y0, W, H, fac.color, true);
   const spot = spotAt(v, b);
-  const blink = time % 0.7 < 0.45;
-  const mark = (x: number, y: number, size: number): void => {
-    rect(g, x - 1, y - 1, size + 2, 1, 0xffffff);
-    rect(g, x - 1, y + size, size + 2, 1, 0xffffff);
+  /** Four corners close in on what is meant. */
+  const mark = (x: number, y: number, w: number, h: number): void => {
+    const d = 2 + (time % 0.8 < 0.4 ? 1 : 0);
+    for (const [cx, sx] of [
+      [x - d, 1],
+      [x + w + d, -1],
+    ])
+      for (const [cy, sy] of [
+        [y - d, 1],
+        [y + h + d, -1],
+      ]) {
+        rect(g, sx > 0 ? cx : cx - 6, cy - (sy > 0 ? 0 : 1), 6, 1, 0xffe8b8);
+        rect(g, cx - (sx > 0 ? 0 : 1), sy > 0 ? cy : cy - 6, 1, 6, 0xffe8b8);
+      }
   };
 
   const cell = (i: Item | null, row: number, col: number, y: number): void => {
@@ -67,7 +79,7 @@ export function drawBag(
     }
     const part =
       i && spot.kind === 'fusion' && [spot.fusion.a, spot.fusion.b].some((o) => alike(o, i));
-    if ((on || part) && blink) mark(x, y, CELL);
+    if (on || part) mark(x, y, CELL, CELL);
   };
 
   const spell = (slot: number, y: number): void => {
@@ -83,10 +95,7 @@ export function drawBag(
       if (slot === v.moving) rect(g, x + 3, y + 3, CELL - 6, 22, 0xffffff, 0.25);
     }
     const part = spot.kind === 'union' && spot.union.slots.includes(slot);
-    if ((on || part) && blink) {
-      rect(g, x - 1, y - 1, CELL + 2, 1, 0xffffff);
-      rect(g, x - 1, y + 28, CELL + 2, 1, 0xffffff);
-    }
+    if (on || part) mark(x, y, CELL, 28);
     // The button that casts it.
     const key = input.label(player, `Skill${(slot + 1) as 1 | 2 | 3}`);
     text(g, key, x + CELL + 1, y + 1, { color: 0x8c7c60 });
@@ -117,7 +126,7 @@ export function drawBag(
     const color = spells ? EVOLVED : RARITY_COLORS[4];
     const price = spells ? UNION_PRICE : f.fusion.price;
     panel(g, x0 + 14, y, W - 28, 17, color, on);
-    rect(g, x0 + 16, y + 2, W - 32, 13, color, on ? 0.3 : 0.12);
+    if (on) rect(g, x0 + 18, y + 2, W - 36, 13, color, 0.2);
     const name = spells ? `Fuse into ${SKILLS[f.union.makes].name}` : nameOf(f.fusion);
     text(g, name, x0 + 22, y + 5, { color: on ? 0xffffff : spells ? 0xffe0a8 : 0xffb09a });
     text(g, `${price} ${fac.soul}`, x0 + W - 22, y + 5, {
@@ -191,6 +200,11 @@ function spellInfo(
   );
   y += 13;
   y += paragraph(g, [s.text, ...learned].join(' '), x0 + 14, y, W - 28, { color: 0xc4b8a0 });
+  for (const r of slots ? [] : (b.skills.find((o) => o?.id === id)?.rites ?? [])) {
+    drawRite(g, r, x0 + 17, y + 3);
+    text(g, RITES[r].name, x0 + 31, y + 2, { color: EVOLVED });
+    y += 13;
+  }
   for (const m of matesIn(b, id, rank)) {
     const wait = m.known && !m.ripe ? `, both at rank ${RIPE}` : '';
     text(g, `+ ${SKILLS[m.with].name} = ${SKILLS[m.makes].name}${wait}`, x0 + 14, (y += 3), {

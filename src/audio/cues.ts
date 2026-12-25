@@ -89,6 +89,12 @@ export const MATTER: Record<string, string> = {
   'boss.hell.1': 'shell',
   'boss.heaven.0': 'plate',
   'boss.heaven.1': 'glass',
+  'boss.hell.2': 'flesh',
+  'boss.hell.3': 'stone',
+  'boss.hell.4': 'shell',
+  'boss.heaven.2': 'glass',
+  'boss.heaven.3': 'flesh',
+  'boss.heaven.4': 'plate',
 };
 
 /** Whoever makes a sound, as far as a sound needs to know. */
@@ -117,19 +123,20 @@ export function matterUnder(e: Enemy | Fighter | undefined): string {
 }
 
 /** The five kinds of warning a boss can give, by the move it announces. */
-const BOSS_WARNINGS: Record<string, string> = {
-  slam: 'smash',
-  leap: 'smash',
-  charge: 'rush',
-  slash: 'rush',
-  ring: 'cast',
-  pillars: 'cast',
-  fan: 'cast',
-  rain: 'cast',
-  spiral: 'cast',
-  blink: 'blink',
-  call: 'call',
-};
+const BOSS_WARNINGS: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    smash: 'slam gate stamp plunge tail rear blades wrath',
+    rush: 'leap bites pounce swoop lunge flight slash charge roll thrusts descent answer',
+    cast:
+      'ring rain threads mourners breath rubble gale sweep magma pillars fan spiral hymn lament ' +
+      'gaze watch plumes halo seals javelin wings',
+    call: 'call howl chorus behold',
+    blink: 'blink perch bury riposte graze',
+  }).flatMap(([kind, moves]) => moves.split(' ').map((m) => [m, kind])),
+);
+
+/** What kind of warning announces a move of a boss. */
+export const kindOf = (move: string): string => BOSS_WARNINGS[move] ?? 'cast';
 
 /** What a foe has to say: a warning, a blow, a wound or its last word. */
 export function voiceOf(
@@ -138,7 +145,7 @@ export function voiceOf(
   pattern = '',
 ): string {
   const name = nameOf(s);
-  const move = s.kind === 'boss' ? (BOSS_WARNINGS[pattern] ?? 'cast') : pattern;
+  const move = s.kind === 'boss' ? kindOf(pattern) : pattern;
   return first(
     `${name}.${what}.${move}`,
     `${name}.${what}`,
@@ -338,6 +345,8 @@ export const EVENTS: Record<string, (e: GameEvent) => readonly Say[]> = {
   lava: () => [{ id: 'lava.hell' }],
   ledge: () => [{ id: 'ledge' }],
   charge: () => [{ id: 'ready' }],
+  // The last blow of a string is open: the same sign as a full charge, but lighter.
+  ripe: () => [{ id: 'ready', vol: 0.5, rate: 1.3 }],
   soul: () => [{ id: 'soul' }],
   soulhit: () => [{ id: 'soul.hit' }],
   soulgone: () => [{ id: 'soul.gone' }],
@@ -402,12 +411,13 @@ function blow(e: GameEvent, w: World): Say[] {
   const deep = 1.08 - Math.min(0.2, e.n * 0.008);
   if (by) out.push({ id: armSound('blow', by.moveCls, e.heavy), vol: size, rate: deep });
   else if (t?.type === 'fighter' && e.tag !== 'none' && !w.enemies.length)
-    out.push({ id: `${matterOf(e.tag, 'hell')}.hit`, vol: size * 1.2 });
+    out.push({ id: `${matterOf(e.tag, 'hell')}.hit`, vol: size * 1.2, wet: 0 });
   else out.push({ id: armSound('blow', 'any', e.heavy), vol: size * 0.9, rate: deep });
   out.push({ id: first(`matter.${matterUnder(t)}`, 'matter.flesh'), vol: size, rate: deep });
   if (e.heavy) out.push({ id: 'blow.weight', vol: size });
   if (e.crit) out.push({ id: 'blow.crit' });
-  if (e.tag !== 'none' && by) out.push({ id: `${matterOf(e.tag, by.faction)}.hit`, vol: 0.8 });
+  if (e.tag !== 'none' && by)
+    out.push({ id: `${matterOf(e.tag, by.faction)}.hit`, vol: 0.8, wet: 0 });
   return out;
 }
 

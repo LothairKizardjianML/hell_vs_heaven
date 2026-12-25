@@ -546,13 +546,16 @@ export function drawDigger(anim: BeastAnim, t: number, size = 1): Sprite {
 
 /** Broken earth around whatever comes out of it. The ground is at (0, 0). */
 export function drawMound(wide: number): Sprite {
-  const s = new Slab(60, 22, 30, 16);
+  // What passes below a wide one is a great deal larger.
+  const big = wide > 20;
+  const s = big ? new Slab(100, 32, 50, 26) : new Slab(60, 22, 30, 16);
   for (let k = 0; k < 2; k++)
     for (let i = 0; i < 9; i++) {
       const u = i / 4 - 1;
       const x = u * wide * 1.15;
-      const h = (1 - Math.abs(u) * 0.7) * (k ? 3.6 : 7) * (0.6 + dice(i, wide + k) * 0.6);
-      const r = 2 + dice(i, wide + 9 + k) * 1.8;
+      const h =
+        (1 - Math.abs(u) * 0.7) * (k ? 3.6 : 7) * (0.6 + dice(i, wide + k) * 0.6) * (big ? 2 : 1);
+      const r = (2 + dice(i, wide + 9 + k) * 1.8) * (big ? 2 : 1);
       const lean = u * 2.4;
       s.carve(
         [

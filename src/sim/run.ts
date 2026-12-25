@@ -2,6 +2,7 @@ import { makeBody, moveBody, touchesHazard } from './body';
 import {
   applyChoice,
   computeStats,
+  costs,
   describeChoice,
   fuses,
   melds,
@@ -16,6 +17,7 @@ import {
   type Build,
   type Choice,
   type ChoicePool,
+  type SkillSlot,
 } from './build';
 import { openBag, stepBag, type BagView } from './bag';
 import { ENEMY_TEAM, depthDamage, enrage, newEnemy } from './enemies';
@@ -27,8 +29,10 @@ import { STREAK, STREAK_NAMES, Streak } from './streak';
 import { T, TILE, TileMap } from './tilemap';
 import { imbue, pickTraits } from './traits';
 import { World } from './world';
-import { ENEMIES, bossName } from '../content/enemies';
-import { otherFaction, type Faction } from '../content/factions';
+import { bossAfter, bossName, drawLords } from '../content/bosses';
+import { ENEMIES } from '../content/enemies';
+import { RITES_MOST, seasoned } from '../content/rites';
+import { otherFaction, realmOf, type Faction } from '../content/factions';
 import { SKILLS, isFused, topRank, type SkillId } from '../content/skills';
 import { AFFIXES, affixText, rollWeapon } from '../content/weapons';
 import { FORGED_ARMS } from '../content/forge';
@@ -52,6 +56,18 @@ export const ROOM_LABELS: Record<RoomType, string> = {
   relic: 'Relic bearer',
   horde: 'Horde',
   rest: 'Rest',
+  shop: 'Shop',
+  boss: 'Boss',
+};
+
+/** Written over a door: what one gets behind it, in a word or two. */
+export const DOOR_LABELS: Record<RoomType, string> = {
+  spell: 'New spell',
+  altar: 'Empower',
+  arms: 'Weapon',
+  relic: 'Relic',
+  horde: 'Gold',
+  rest: 'Heal',
   shop: 'Shop',
   boss: 'Boss',
 };
@@ -127,6 +143,8 @@ const PRICE = {
   heal: 25,
   learn: 60,
   rank: 75,
+  rite: 80,
+  turn: 60,
   union: 90,
   coins: 30,
   weapon: [55, 80, 115, 155],
@@ -170,10 +188,12 @@ const PICK_LOCK = 24;
 export function takeCard(b: Build, cards: readonly Choice[], rng: Rng): Choice {
   // It would not throw a fused spell away for a fresh one.
   const lost = (c: Choice): boolean =>
-    c.kind === 'learn' &&
-    needsSlot(b, c) &&
-    !melds(b, c.id, placeFor(b, c.id)) &&
-    (isFused(b.skills[weakestSlot(b)]!.id) || rng.chance(0.6));
+    // What it has works, so it seldom trades it for something as good.
+    (c.kind !== 'learn' && costs(b, c) && rng.chance(0.75)) ||
+    (c.kind === 'learn' &&
+      needsSlot(b, c) &&
+      !melds(b, c.id, placeFor(b, c.id)) &&
+      (isFused(b.skills[weakestSlot(b)]!.id) || rng.chance(0.6)));
   const good = cards.filter((c) => !lost(c));
   const pool = good.length ? good : cards;
   const card =
@@ -232,11 +252,6 @@ export function buildRoom(rng: Rng, chunks: number): RoomLayout {
   return layout;
 }
 
-/** The boss a player meets after `met` others: those of their own side, then the other side's. */
-export const bossAfter = (side: Faction, met: number): [Faction, 0 | 1] => [
-  met % 4 < 2 ? side : otherFaction(side),
-  met % 2 ? 1 : 0,
-];
 /** Extra health of bosses in later hunts, so that their trophies have to be earned. */
 const SEASONED = 1.5;
 /** The room of a later hunt that holds two bosses at once, and the share of health each has. */
@@ -280,6 +295,8 @@ export class RunSession {
   twist: Twist | null = null;
   /** How the twist of this room turned out, once it has. */
   outcome = '';
+  /** The side whose land this is, and whose creatures live here. */
+  readonly realm: Faction;
   private ambush = 0;
   /** Frames before an invader arrives. */
   private invasion = 0;
@@ -327,6 +344,7 @@ export class RunSession {
     readonly slot = 0,
     carry: Build | null = null,
   ) {
+    this.realm = realmOf(faction);
     this.build = carry ?? newBuild(faction);
     this.build.trophies = 0;
     this.streak = new Streak(faction);
@@ -336,6 +354,10 @@ export class RunSession {
     // same rooms whatever cards they pick.
     this.rooms = new Rng(seed);
     this.loot = new Rng(seed ^ 0x5bd1e995 ^ (slot * 7919));
+    if (!this.build.lords.length) {
+      const fate = new Rng(seed ^ 0x3c6ef372);
+      this.build.lords = drawLords((of) => fate.shuffle(of));
+    }
     this.enter('spell');
     if (!carry) this.queue.push('spell');
   }
@@ -343,6 +365,11 @@ export class RunSession {
   /** Rooms gone through in this phase, counting the current one. */
   get visited(): number {
     return this.room - this.start;
+  }
+
+  /** Side and place in the list of the boss that waits behind the next great door. */
+  get nextLord(): [Faction, number] {
+    return bossAfter(this.realm, this.build.met, this.build.lords);
   }
 
   /** The thing in reach that the player could use by pressing up. */
@@ -485,9 +512,9 @@ export class RunSession {
 
   /** Places the boss of a room. In later hunts it has a trait, and the third one is a pair. */
   private guard(layout: RoomLayout, rng: Rng, depth: number): void {
-    const { world, build, faction } = this;
+    const { world, build, realm } = this;
     const at = layout.ground[0];
-    const add = (side: Faction, variant: 0 | 1, x: number): Enemy => {
+    const add = (side: Faction, variant: number, x: number): Enemy => {
       const e = newEnemy(world, 'boss', side, x, at.y, depth, false, variant);
       if (this.later) e.hp = e.maxHp *= SEASONED;
       world.enemies.push(e);
@@ -499,8 +526,8 @@ export class RunSession {
     };
     const short = (e: Enemy): string[] => bossName(e.faction, e.variant).split(', ');
     if (this.later && this.visited === PAIR.room) {
-      const v = build.met++ % 2 ? 1 : 0;
-      const pair = [add(faction, v, at.x), add(otherFaction(faction), v, at.x - 7 * TILE)];
+      const [, v] = bossAfter(realm, build.met++, build.lords);
+      const pair = [add(realm, v, at.x), add(otherFaction(realm), v, at.x - 7 * TILE)];
       for (const e of pair) {
         e.hp = e.maxHp *= PAIR.health;
         spoils(e);
@@ -512,7 +539,7 @@ export class RunSession {
       };
       return;
     }
-    const boss = add(...bossAfter(faction, build.met++), at.x);
+    const boss = add(...bossAfter(realm, build.met++, build.lords), at.x);
     if (this.later) {
       imbue(boss, pickTraits(rng, 'boss', 1, this.ordeals));
       this.ordeals.push(...boss.traits);
@@ -531,7 +558,7 @@ export class RunSession {
     const { world } = this;
     const horde = this.type === 'horde';
     const pool = (Object.keys(ENEMIES) as EnemyKind[]).filter(
-      (k) => ENEMIES[k].from <= depth && (ENEMIES[k].side ?? this.faction) === this.faction,
+      (k) => ENEMIES[k].from <= depth && (ENEMIES[k].side ?? this.realm) === this.realm,
     );
     const bag = pool.flatMap((k) => Array<EnemyKind>(ENEMIES[k].weight).fill(k));
     const ground = rng.shuffle(layout.ground);
@@ -560,7 +587,7 @@ export class RunSession {
       if (!at) continue;
       // Extra foes on the same spot stand a little apart.
       const x = at.x + (i >= spots.length ? rng.range(-10, 10) : 0);
-      const e = newEnemy(world, kind, this.faction, x, at.y, depth, elites-- > 0);
+      const e = newEnemy(world, kind, this.realm, x, at.y, depth, elites-- > 0);
       if (e.elite) {
         imbue(e, pickTraits(rng, kind, elite && depth >= TWO_TRAITS_FROM ? 2 : 1, taken));
         taken.push(...e.traits);
@@ -579,20 +606,20 @@ export class RunSession {
       }
     if (this.twist === 'thief') {
       const at = ground[ground.length - 1];
-      const thief = newEnemy(world, 'grunt', this.faction, at.x, at.y, depth);
+      const thief = newEnemy(world, 'grunt', this.realm, at.x, at.y, depth);
       thief.thief = THIEF_TIME;
       thief.loot = THIEF_LOOT;
       world.enemies.push(thief);
     }
   }
 
-  /** A knight of the other side steps in, close enough to be seen but not to strike. */
+  /** The champion of the realm steps in, close enough to be seen but not to strike. */
   private invade(): void {
     const { world, fighter: f, room } = this;
     this.invasion = 0;
     const far = (p: { x: number }): number => Math.abs(Math.abs(p.x - f.x) - 130);
     const at = [...this.layoutExit.ground].sort((a, b) => far(a) - far(b))[0];
-    const side = this.faction === 'hell' ? 'heaven' : 'hell';
+    const side = this.realm;
     const knight = newEnemy(world, 'invader', side, at.x, at.y, room);
     knight.loot = INVADER_LOOT;
     knight.facing = f.x > at.x ? 1 : -1;
@@ -617,7 +644,7 @@ export class RunSession {
     for (let i = 0; i < this.ambush; i++) {
       const at = spots[i % spots.length];
       const x = at.x + (i >= spots.length ? world.rng.range(-10, 10) : 0);
-      world.enemies.push(newEnemy(world, world.rng.pick(kinds), this.faction, x, at.y, this.room));
+      world.enemies.push(newEnemy(world, world.rng.pick(kinds), this.realm, x, at.y, this.room));
     }
     this.ambush = 0;
     this.outcome = 'Here they come!';
@@ -688,7 +715,9 @@ export class RunSession {
   /** Whether an altar would have anything to offer. */
   private get teachable(): boolean {
     const { skills } = this.build;
-    return unionsOf(this.build).length > 0 || skills.some((s) => s && s.rank < topRank(s.id));
+    const more = (s: SkillSlot): boolean =>
+      s.rank < topRank(s.id) || (seasoned(s) && (s.rites?.length ?? 0) < RITES_MOST);
+    return unionsOf(this.build).length > 0 || skills.some((s) => s && more(s));
   }
 
   private doors(): RoomType[] {

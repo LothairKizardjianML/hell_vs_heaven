@@ -35,7 +35,7 @@ import { dice } from '../art/paint';
 import { drawPlace, type PlaceId } from '../art/place';
 import { FACTIONS, type Faction } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
-import { MOVES } from '../content/weapons';
+import { MOVES, strokeOf } from '../content/weapons';
 import { HURL, SHIELD, isPerfect } from '../sim/combat';
 import { PLANK, type Plank } from '../sim/planks';
 import { STREAK_NAMES } from '../sim/streak';
@@ -44,14 +44,16 @@ import { TILE } from '../sim/tilemap';
 import { settings } from '../core/settings';
 import { clamp, lerp } from '../core/math';
 import type { Enemy, Entity, Fighter, GameEvent, Zone } from '../sim/entities';
-import type { Chest, Grave, Portal, ShopItem } from '../sim/run';
+import { DOOR_LABELS, type Chest, type Grave, type Portal, type ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
 import { ELITE, enemySprite, fighterSprite, poseSprite } from './anim';
 import { SPELL_EVENTS, SpellFx } from './spell-fx';
+import { blaze, omens, thrown, wonders } from './lord-fx';
 import { moundSprite } from '../art/sprites';
 import { FxLayer, type RampId } from './fx-layer';
 import { Particles } from './particles';
 import { drawWarning } from './kit';
+import { bar } from './ui';
 import { arc, beam, column, ring, snap, threat } from './strokes';
 
 export const FIRE = [0xffd078, 0xf08a2c, 0xc8481a, 0x7c2010];
@@ -177,10 +179,12 @@ export class WorldView {
     /** Share of the sound this view may make. Less in split screen. */
     loud = 1,
     private readonly place: PlaceId = theme === 'heaven' ? 'terraces' : 'march',
+    /** The side of whoever hunts here. The land itself is the other's. */
+    private readonly own: 'hell' | 'heaven' = theme === 'heaven' ? 'heaven' : 'hell',
   ) {
     this.terrain = drawTerrain(world.map, place, seed);
     this.side = theme === 'heaven' ? 'heaven' : 'hell';
-    this.ears = new Ears(world, this.side, loud);
+    this.ears = new Ears(world, this.own, loud, this.side);
     // Light adds up quickly on Heaven's bright sky.
     this.fx = new FxLayer(theme === 'heaven' ? 0.45 : 0.85);
     this.curtain = world.mode === 'run' ? 1 : 0;
@@ -471,6 +475,7 @@ export class WorldView {
       if (f.aegis > 0)
         fx.hold(`aegis${f.id}`, 'divineShield', f.x, f.y + 7, { ramp: 'moon', radius: 24 });
       if (f.state === 'dizzy') fx.hold(`dizzy${f.id}`, 'stunned', f.x, f.y + 4);
+      if (f.state === 'attack' && f.grounded && f.hitstop === 0) this.scuff(f);
       if (f.state === 'attack' && f.charge > 6)
         fx.hold(`charge${f.id}`, 'spellCharge', f.x - 9 * f.facing, f.y - 19, {
           ramp: f.faction === 'hell' ? 'ember' : 'grace',
@@ -478,6 +483,30 @@ export class WorldView {
           light: 0.7,
         });
     }
+  }
+
+  /** What a blow does to the ground: it cracks under a weapon driven into it, and dust flies. */
+  private scuff(f: Fighter): void {
+    const { body, windows, heavy } = MOVES[f.moveCls][f.move];
+    const w = windows.find((o) => o.from === f.moveT);
+    if (!w) return;
+    if (body === 'plant') {
+      this.fx.play('groundSlam', f.x + f.facing * 4, f.y, {
+        ramp: f.faction === 'hell' ? 'ember' : 'grace',
+        reach: w.trail.r,
+        last: heavy ? 0.6 : 0.42,
+      });
+      this.kick(heavy ? 3 : 1.2);
+    } else if (body === 'slide' || body === 'ram' || w.trail.from < -60 || w.trail.to < -60)
+      this.parts.burst(f.x + f.facing * 10, f.y - 1, {
+        n: 7,
+        colors: [0xb8ac98, 0x8c8070, 0xe0d8c8],
+        speed: [0.6, 2.4],
+        dir: f.facing > 0 ? -2.6 : -0.55,
+        spread: 0.7,
+        area: 10,
+        gravity: 0.12,
+      });
   }
 
   /** How far the floor is below a point, for sparks and rubble to land on. */
@@ -923,6 +952,10 @@ export class WorldView {
       case 'charge':
         this.strike('parry', e.x, e.y);
         return;
+      case 'ripe':
+        // The weapon glints: its last blow is ready.
+        this.fx.play('collectBurst', e.x, e.y + 26, { ramp, last: 0.45 });
+        return;
       case 'soul':
         this.fx.play('collectBurst', e.x, e.y + 30, { ramp: 'soul' });
         return;
@@ -1105,11 +1138,13 @@ export class WorldView {
       if (p.age > 0)
         this.put(
           g,
-          pickupArt(p.kind, this.side, this.time * 8),
+          pickupArt(p.kind, this.own, this.time * 8),
           p.body.x,
           p.body.y + Math.sin(this.time * 5 + p.body.x) * 1.5,
         );
     this.spells.back(g);
+    const lords = world.enemies.filter((e) => e.kind === 'boss');
+    for (const e of lords) omens(g, world, e, this.time);
     for (const e of world.enemies) this.enemy(g, e);
     this.passing(g);
     for (const s of this.ghosts) {
@@ -1120,6 +1155,7 @@ export class WorldView {
     for (const f of world.fighters) this.fighter(g, f);
     if (world.soul) this.soul(g, world.soul);
     for (const s of world.shots) if (!this.spells.shot(g, s)) this.shot(g, s);
+    for (const e of lords) wonders(g, world, e, this.time);
     this.spells.front(g);
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
@@ -1138,6 +1174,11 @@ export class WorldView {
         alpha: clamp((46 - p.age) / 14, 0, 1),
       });
     }
+    for (const d of props?.portals ?? [])
+      text(g, DOOR_LABELS[d.type], d.x, d.y - 88, {
+        align: 'center',
+        color: mix(roomColor[d.type], 0xffffff, 0.55),
+      });
     if (props?.prompt) {
       const { x, y, text: t } = props.prompt;
       const bob = Math.sin(this.time * 6) * 1.5;
@@ -1429,8 +1470,11 @@ export class WorldView {
   /** The bright sweep that follows a weapon. */
   private trail(g: CanvasRenderingContext2D, f: Fighter, front: boolean): void {
     const m = MOVES[f.moveCls][f.move];
-    if (front !== (m.trail.kind === 'stab' || f.move !== 'up')) return;
-    const t = f.moveT - m.startup + 1;
+    // The stroke under way, or the last one, whose trail still hangs in the air.
+    const w = strokeOf(m, f.moveT);
+    const { kind, from, to, r } = w.trail;
+    if (front !== (kind === 'stab' || f.move !== 'up')) return;
+    const t = f.moveT - w.from + 1;
     const tint: SlashTint =
       f.stats.burn > 0 || f.build.weapon.rarity >= 2 || m.heavy
         ? f.faction === 'hell'
@@ -1449,35 +1493,28 @@ export class WorldView {
       return;
     }
     // Fades soon after the last frame that can hit, so it never promises a hit it cannot give.
-    const life = m.active + 4;
+    const life = w.to - w.from + 4;
     if (t < 1 || t > life) return;
     const k = (t - 1) / life;
     const y = f.y + PIVOT.y;
-    if (m.trail.kind === 'stab') {
-      const mid = (m.trail.from + m.trail.to) / 2;
-      const deg =
-        f.move === 'up' || f.move === 'airUp' || f.move === 'heavyUp'
-          ? 86
-          : f.move === 'spike'
-            ? -88
-            : f.move === 'low'
-              ? -14
-              : mid * 0.05;
+    if (kind === 'stab') {
       g.save();
       g.translate(f.x, y);
       g.scale(f.facing, 1);
-      g.rotate((-deg * Math.PI) / 180);
-      this.put(g, stab(m.trail.r, k, tint), 0, 0);
+      g.rotate((-from * Math.PI) / 180);
+      this.put(g, stab(Math.round(r), k, tint), 0, 0);
       g.restore();
       return;
     }
-    this.put(
-      g,
-      slash(m.trail.from, m.trail.to, Math.round(m.trail.r), k, tint),
-      f.x + f.facing * PIVOT.x,
-      y,
-      f.facing,
-    );
+    g.save();
+    if (f.grounded) {
+      // The part of a sweep that runs through the ground is not seen.
+      g.beginPath();
+      g.rect(f.x - r - 20, f.y - r - 40, r * 2 + 40, r + 42);
+      g.clip();
+    }
+    this.put(g, slash(from, to, Math.round(r), k, tint), f.x + f.facing * PIVOT.x, y, f.facing);
+    g.restore();
   }
 
   private enemy(g: CanvasRenderingContext2D, e: Enemy): void {
@@ -1589,30 +1626,11 @@ export class WorldView {
         align: 'center',
         scale: 2,
       });
-    if (e.kind !== 'boss' && e.hp < e.maxHp) {
-      const w = Math.max(18, e.w);
-      g.fillStyle = '#140a18';
-      g.fillRect(Math.round(e.x - w / 2) - 1, Math.round(top) - 1, w + 2, 4);
-      g.fillStyle = e.elite ? '#ffb040' : '#ff4a50';
-      g.fillRect(
-        Math.round(e.x - w / 2),
-        Math.round(top),
-        Math.ceil(w * clamp(e.hp / e.maxHp, 0, 1)),
-        2,
-      );
-    }
-    if (e.plate > 0) {
-      const w = Math.max(18, e.w);
-      g.fillStyle = '#140a18';
-      g.fillRect(Math.round(e.x - w / 2) - 1, Math.round(top) - 4, w + 2, 4);
-      g.fillStyle = css(TRAITS.plated.color);
-      g.fillRect(
-        Math.round(e.x - w / 2),
-        Math.round(top) - 3,
-        Math.ceil((w * e.plate) / plateOf(e)),
-        2,
-      );
-    }
+    const wide = Math.max(18, e.w);
+    if (e.kind !== 'boss' && e.hp < e.maxHp)
+      bar(g, e.x - wide / 2, top, wide, 2, e.hp / e.maxHp, e.elite ? 0xf0a030 : 0xd83c38);
+    if (e.plate > 0)
+      bar(g, e.x - wide / 2, top - 4, wide, 2, e.plate / plateOf(e), TRAITS.plated.color);
     if (traits.length > 0 && e.state !== 'spawn')
       text(g, traits.map((t) => t.name).join(' '), e.x, top - (e.plate > 0 ? 13 : 10), {
         color: traits[0].color,
@@ -1620,9 +1638,12 @@ export class WorldView {
       });
   }
 
-  /** The earth heaves where a digger passes below. */
+  /** The earth heaves where something passes below. */
   private furrow(g: CanvasRenderingContext2D, e: Enemy): void {
-    this.put(g, moundSprite(7), e.x, e.y + 1.5 + Math.sin(this.time * 22) * 0.8);
+    // Not everyone who is out of sight is in the ground.
+    if (e.kind === 'boss' && e.pattern !== 'bury') return;
+    const wide = e.kind === 'boss' ? 26 : 7;
+    this.put(g, moundSprite(wide), e.x, e.y + 1.5 + Math.sin(this.time * 22) * 0.8);
   }
 
   /** Where a digger is about to break out. */
@@ -1673,6 +1694,7 @@ export class WorldView {
 
   private shot(g: CanvasRenderingContext2D, s: World['shots'][number]): void {
     if (s.kind === 'bolt' || s.kind === 'ember' || s.kind === 'orb') return;
+    if (thrown(g, s, this.time)) return;
     if (s.wait > 0) {
       // A lance that hovers points up until it is its turn.
       g.save();
@@ -1804,6 +1826,10 @@ export class WorldView {
           });
         return;
       }
+      case 'pillar':
+        // The burst itself is not as tall as some of them are.
+        if (z.h > 70) blaze(g, z.x, z.y, z.w, z.h, k, this.time);
+        return;
       case 'column': {
         g.globalCompositeOperation = 'screen';
         const w = z.w * 1.4 * (1 - k * 0.85);

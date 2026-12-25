@@ -1,3 +1,4 @@
+import type { Cutout } from './background';
 import { DENSITY, makeCanvas, type Sprite } from './pixels';
 
 /**
@@ -429,8 +430,8 @@ export class Slab {
     return el;
   }
 
-  /** The drawn part as a sprite, held at the point (0, 0). */
-  sprite(): Sprite {
+  /** The drawn part as raw pixels, held at the point (0, 0). */
+  crop(): Cutout {
     const { d, w, h, k } = this;
     let x0 = w;
     let y0 = h;
@@ -444,7 +445,7 @@ export class Slab {
           if (y < y0) y0 = y;
           y1 = y;
         }
-    if (x1 < 0) return { img: makeCanvas(1, 1), ox: 0, oy: 0, k };
+    if (x1 < 0) return { d: new Uint32Array(1), w: 1, h: 1, ox: 0, oy: 0, k };
     const cw = x1 - x0 + 1;
     const ch = y1 - y0 + 1;
     const part = new Uint32Array(cw * ch);
@@ -452,12 +453,20 @@ export class Slab {
       const from = (y0 + y) * w + x0;
       part.set(d.subarray(from, from + cw), y * cw);
     }
-    const img = makeCanvas(cw, ch);
-    img
-      .getContext('2d')!
-      .putImageData(new ImageData(new Uint8ClampedArray(part.buffer), cw, ch), 0, 0);
-    return { img, ox: this.ox - x0 / k, oy: this.oy - y0 / k, k };
+    return { d: part, w: cw, h: ch, ox: this.ox - x0 / k, oy: this.oy - y0 / k, k };
   }
+
+  /** The drawn part as a sprite, held at the point (0, 0). */
+  sprite(): Sprite {
+    return spriteOf(this.crop());
+  }
+}
+
+export function spriteOf({ d, w, h, ox, oy, k }: Cutout): Sprite {
+  const img = makeCanvas(w, h);
+  const data = new ImageData(new Uint8ClampedArray(d.buffer as ArrayBuffer), w, h);
+  img.getContext('2d')!.putImageData(data, 0, 0);
+  return { img, ox, oy, k };
 }
 
 /** Mixes a stored pixel with a colour. */

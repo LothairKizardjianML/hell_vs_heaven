@@ -1,7 +1,7 @@
 import { saveSettings, settings } from '../core/settings';
 import { PLACES_BY_NAME, type PlaceId } from './ambience';
 import { bankState, onMade, takesOf } from './bank';
-import { fixHeat, music, type TrackId } from './conductor';
+import { fixHeat, fixLate, music, type TrackId } from './conductor';
 import { MATTER, armSound, first, matterOf, type Say } from './cues';
 import { VOLUMES, duck, getMixer, setHurt, setVolume, unlockAudio } from './engine';
 import { PIECES } from './music/pieces';
@@ -90,12 +90,26 @@ const slider = (label: string, value: number, change: (v: number) => void): HTML
   return el('label', {}, label, input);
 };
 
+const tick = (label: string, change: (v: boolean) => void): HTMLElement => {
+  const c = el('input', { type: 'checkbox' });
+  c.onchange = () => change(c.checked);
+  return el('label', {}, c, label);
+};
+
 const TRACKS: Record<TrackId, string> = {
   menu: 'Title: the Fall',
   hell: 'Hell hunts',
   heaven: 'Heaven hunts',
-  'boss.hell': 'A lord of Hell',
-  'boss.heaven': 'A lord of Heaven',
+  moloch: 'Moloch, a lord of Hell',
+  vexa: 'Vexa',
+  cerberus: 'Cerberus',
+  gargoyle: 'The gargoyle',
+  dragon: 'The dragon',
+  justicar: 'Justicar, a lord of Heaven',
+  seraphine: 'Seraphine',
+  wheel: 'The wheel of eyes',
+  ram: 'The ram with the halo',
+  archangel: 'The archangel',
   arena: 'The duel',
   last: 'The last round',
 };
@@ -213,6 +227,10 @@ export function showListeningRoom(canvas: HTMLElement): void {
           (b as HTMLElement).style.opacity = presence(piece.parts[i], v) > 0.05 ? '1' : '0.45';
         });
       }),
+      tick('second half of a boss', (v) => {
+        fixLate(v);
+        start(track);
+      }),
       slider('Wounds', 0, (v) => {
         unlockAudio();
         setHurt(v * 0.8);
@@ -261,11 +279,6 @@ export function showListeningRoom(canvas: HTMLElement): void {
     for (const v of list) s.append(el('option', { value: v, textContent: v }));
     s.onchange = () => change(s.value);
     return el('label', {}, label, s);
-  };
-  const tick = (label: string, change: (v: boolean) => void): HTMLElement => {
-    const c = el('input', { type: 'checkbox' });
-    c.onchange = () => change(c.checked);
-    return el('label', {}, c, label);
   };
   const strike = (): void => {
     hear({ id: armSound('swing', blow.arm, blow.heavy) });

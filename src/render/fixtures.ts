@@ -136,7 +136,6 @@ export const MAP_H = ROWS * 2;
 
 /** A small map of a stage, with its left top corner at a point. */
 export function drawMap(g: G, s: StageSpec, x: number, y: number): void {
-  rect(g, x - 4, y - 3, MAP_W + 8, MAP_H + 5, 0x080606, 0.6);
   const solid = { hell: 0xa86a50, heaven: 0xd8c498, purgatory: 0xa89880 }[s.theme];
   s.rows.slice(FROM, FROM + ROWS).forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {

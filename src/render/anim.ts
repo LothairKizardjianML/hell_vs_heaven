@@ -1,7 +1,7 @@
 import { FOES } from '../art/foes';
 import type { Body } from '../art/heroes';
 import type { Sprite } from '../art/pixels';
-import type { AnimId } from '../art/poses';
+import { blowTime, type AnimId } from '../art/poses';
 import {
   chargerFrame,
   diggerFrame,
@@ -12,29 +12,15 @@ import {
   prepare,
   rigFrame,
 } from '../art/sprites';
-import { otherFaction, type Faction } from '../content/factions';
+import type { Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
 import { SKILLS } from '../content/skills';
 import { clamp } from '../core/math';
-import type { MoveId, Weapon } from '../content/weapons';
-import { MOVES, starter } from '../content/weapons';
+import { MOVES, starter, type Weapon } from '../content/weapons';
 import { INVADER_WINDUP, PRAYER } from '../sim/enemies';
 import type { Enemy, Fighter } from '../sim/entities';
 import { SMALL } from '../sim/traits';
-
-const MOVE_ANIM: Record<MoveId, AnimId> = {
-  light1: 'light1',
-  light2: 'light2',
-  light3: 'light3',
-  up: 'up',
-  low: 'low',
-  air: 'air',
-  airUp: 'airUp',
-  spike: 'spike',
-  heavy: 'heavy',
-  heavyUp: 'heavyUp',
-  slam: 'slam',
-};
+import { lordSprite } from './lords';
 
 /** How spells are cast, for those that are not simply thrown. */
 const SKILL_ANIM: Partial<Record<SkillId, AnimId>> = {
@@ -72,7 +58,7 @@ const SKILL_ANIM: Partial<Record<SkillId, AnimId>> = {
 /** Those who bare themselves stand with open arms. */
 const BARED: readonly SkillId[] = ['spite', 'deadman', 'emptyrobe'];
 
-/** Lines up any swing with the drawn one, which hurts from 0.38 to 0.56. */
+/** Lines up a spell with its gesture, which lets go from 0.38 to 0.56. */
 export function swingTime(t: number, startup: number, active: number, total: number): number {
   if (t < startup) return (0.37 * t) / startup;
   if (t < startup + active) return 0.4 + (0.16 * (t - startup)) / active;
@@ -86,16 +72,10 @@ export function fighterSprite(f: Fighter, alt: boolean, stride: number, time: nu
   switch (f.state) {
     case 'attack': {
       const m = MOVES[f.moveCls][f.move];
-      let id = MOVE_ANIM[f.move];
-      if (
-        (f.moveCls === 'lance' || f.moveCls === 'bow') &&
-        (id === 'light1' || id === 'light2' || id === 'light3' || id === 'heavy')
-      )
-        id = f.moveCls === 'bow' ? 'shoot' : 'stab';
-      const t =
-        f.move === 'slam'
-          ? Math.min(1, f.moveT / (m.startup * 2))
-          : swingTime(f.moveT, m.startup, m.active, m.total);
+      // Only a level shot is drawn like one. The others aim with the whole body.
+      const level = m.arrows.length > 0 && Math.abs(m.arrows[0]) <= 12;
+      const id: AnimId = level ? 'shoot' : f.move;
+      const t = f.move === 'slam' ? Math.min(1, f.moveT / (m.startup * 2)) : blowTime(f.moveT, m);
       return loop(id, t);
     }
     case 'skill': {
@@ -137,36 +117,16 @@ export function poseSprite(
   return rigFrame(look, state === 'heavy' ? 'heavy' : 'light1', clamp(k, 0, 1), false);
 }
 
-const BOSS_ANIM: Record<string, AnimId> = {
-  slam: 'heavy',
-  charge: 'light3',
-  slash: 'light1',
-  leap: 'air',
-  ring: 'raise',
-  call: 'raise',
-  pillars: 'raise',
-  fan: 'cast',
-  blink: 'heavy',
-  rain: 'raise',
-  spiral: 'cast',
-};
-
 const invaderArm = (f: Faction): Weapon => ({ ...starter(f), rarity: 2 });
 
-/** Gets the foes of one side ready while the first room is still calm. The boss comes later on. */
+/** Gets the foes of one side ready while the first room is still calm. */
 export function prepareFoes(faction: Faction): void {
   const common = ['run', 'idle', 'hurt'] as const;
   prepare(FOES.grunt[faction], [...common, 'light3']);
   prepare(FOES.caster[faction], [...common, faction === 'heaven' ? 'shoot' : 'cast']);
   prepare(FOES.brute[faction], [...common, 'heavy']);
   if (faction === 'heaven') prepare(FOES.mourner.heaven, [...common, 'raise', 'cast']);
-  // The other side's bosses come as well, after those of this one.
-  const boss = [...new Set(Object.values(BOSS_ANIM))];
-  for (const side of [faction, otherFaction(faction)]) {
-    prepare(FOES.boss[side], [...common, ...boss]);
-    prepare(FOES.boss2[side], [...common, ...boss]);
-  }
-  prepare(heroFor(otherFaction(faction), true, invaderArm(otherFaction(faction))), [
+  prepare(heroFor(faction, true, invaderArm(faction)), [
     ...common,
     'light1',
     'light2',
@@ -186,11 +146,10 @@ const PACE: Record<string, readonly [number, number, number, number]> = {
   caster: [34, 0, 0, 22],
   brute: [36, 7, 16, 40],
   mourner: [PRAYER.smite, 0, 0, 30],
-  boss: [30, 8, 26, 34],
 };
 
 /** The same swing for a foe: it is raised early and held there, so that it can be read. */
-function foeTime(
+export function foeTime(
   state: Enemy['state'],
   t: number,
   pace: readonly [number, number, number, number],
@@ -224,6 +183,8 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
           ? 'strike'
           : 'move';
   switch (e.kind) {
+    case 'boss':
+      return lordSprite(e, stride, time);
     case 'charger':
       return chargerFrame(e.faction, beast, e.state === 'strike' ? time * 3 : stride / 40, size);
     case 'digger':
@@ -269,22 +230,20 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
         : rig(look, 'idle', time * 0.8, true);
     }
     default: {
-      const look = FOES[e.kind === 'boss' && e.variant ? 'boss2' : e.kind][e.faction];
+      const look = FOES[e.kind][e.faction];
       const bow = e.kind === 'caster' && e.faction === 'heaven';
       const swing: AnimId =
-        e.kind === 'boss'
-          ? (BOSS_ANIM[e.pattern] ?? 'heavy')
-          : e.kind === 'caster'
-            ? bow
-              ? 'shoot'
+        e.kind === 'caster'
+          ? bow
+            ? 'shoot'
+            : 'cast'
+          : e.kind === 'mourner'
+            ? e.pattern === 'raise'
+              ? 'raise'
               : 'cast'
-            : e.kind === 'mourner'
-              ? e.pattern === 'raise'
-                ? 'raise'
-                : 'cast'
-              : e.kind === 'brute'
-                ? 'heavy'
-                : 'light3';
+            : e.kind === 'brute'
+              ? 'heavy'
+              : 'light3';
       const pace =
         e.kind === 'mourner' && e.pattern === 'raise'
           ? ([PRAYER.raise * 0.6, 0, 0, 30] as const)
@@ -293,7 +252,7 @@ export function enemySprite(e: Enemy, stride: number, time: number): Sprite {
         return rig(look, swing, foeTime(e.state, e.t, pace));
       if (e.state === 'stun') return rig(look, 'hurt', time * 4, true);
       return Math.abs(e.vx) > 0.15
-        ? rig(look, 'run', stride / (e.kind === 'boss' ? 70 : e.kind === 'brute' ? 44 : 28), true)
+        ? rig(look, 'run', stride / (e.kind === 'brute' ? 44 : 28), true)
         : rig(look, 'idle', time * 0.8, true);
     }
   }

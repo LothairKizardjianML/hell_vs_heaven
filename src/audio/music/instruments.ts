@@ -1,9 +1,36 @@
 import { Rng } from '../../core/rng';
 import { eq, filter, noise, steep } from '../synth/filter';
-import { bar, blade, church, plate, ring, skin, thump } from '../synth/matter';
+import {
+  bar,
+  blade,
+  bowl,
+  church,
+  held,
+  plate,
+  ring,
+  rubble,
+  scrape,
+  skin,
+  snap,
+  thump,
+  type Mode,
+} from '../synth/matter';
 import { loudness } from '../synth/measure';
 import { pluck } from '../synth/pluck';
-import { RATE, fall, gain, lay, loop, peak, shape, stack, trim, type Wave } from '../synth/wave';
+import {
+  RATE,
+  fall,
+  gain,
+  hump,
+  lay,
+  line,
+  loop,
+  peak,
+  shape,
+  stack,
+  trim,
+  type Wave,
+} from '../synth/wave';
 
 /**
  * The orchestra. Nobody in it is recorded. Every string, throat and pipe is worked out here, player
@@ -27,6 +54,10 @@ export interface Instrument {
   /** Where highs end when it is played softly, and when it is played with full force. */
   soft: number;
   hard: number;
+  /** The same players at full force. The louder a note is, the more of these is heard. */
+  loud?: string;
+  /** Whose chance it shares, so that both are the same people breathing at the same time. */
+  like?: string;
   make: (rng: Rng, f: number, midi: number) => Wave;
 }
 
@@ -68,6 +99,10 @@ interface Players {
   late?: boolean;
   /** How uneven the strength is. */
   sway?: number;
+  /** Cents below the note at which lips find it. */
+  scoop?: number;
+  /** Share of the usual disorder with which they come in. */
+  loose?: number;
 }
 
 /**
@@ -75,7 +110,7 @@ interface Players {
  * back to where it was after `round` seconds.
  */
 function players(rng: Rng, f: number, table: Wave, o: Players): Wave {
-  const { n, round, apart = 8, vibrato = 0, late = false, sway = 0.16 } = o;
+  const { n, round, apart = 8, vibrato = 0, late = false, sway = 0.16, scoop = 0, loose = 1 } = o;
   const a = Math.round(LEAD * RATE);
   const b = even(round);
   const span = b / RATE;
@@ -88,7 +123,7 @@ function players(rng: Rng, f: number, table: Wave, o: Players): Wave {
     const beat = Math.round(rng.range(4.7, 5.9) * span) / span;
     const [p1, p2, p3, p4, p5] = [turn(), turn(), turn(), turn(), turn()];
     const deep = vibrato * rng.range(0.75, 1.2);
-    const enter = rng.range(0, n > 1 ? 0.07 : 0.004);
+    const enter = rng.range(0, n > 1 ? 0.07 : 0.004) * loose;
     let total = 0;
     for (let i = 0; i < steps; i++) {
       const t = (i * STEP - a) / RATE;
@@ -98,7 +133,8 @@ function players(rng: Rng, f: number, table: Wave, o: Players): Wave {
         off +
         deep * grown * (1 + 0.3 * Math.sin(w + p1)) * Math.sin(2 * Math.PI * beat * t + p2) +
         3.5 * Math.sin(w + p3) +
-        2 * Math.sin(2 * w + p4);
+        2 * Math.sin(2 * w + p4) -
+        (scoop ? scoop * (1 + off / 20) * Math.exp(-Math.max(0, t + LEAD - enter) / 0.04) : 0);
       speed[i] = f * Math.pow(2, cents / 1200);
       if (t >= 0) total += (speed[i] * STEP) / RATE;
     }
@@ -244,6 +280,101 @@ function pipes(rng: Rng, f: number): Wave {
   return steep(x, 'low', 5200);
 }
 
+interface Brass extends Players {
+  /** Pairs of players. No two pairs have the same tone. */
+  pairs: number;
+  /** Where the tone begins to fall off, and how steeply. */
+  edge: number;
+  steep: number;
+  /** Resonances of the bell, and of the hand in it. */
+  bell: readonly (readonly [f: number, db: number, q: number])[];
+  top: number;
+  /** Seconds in which the highs arrive. */
+  bloom: number;
+  air: number;
+}
+
+/**
+ * Lips and a tube. The tone is built from below: first the ground note, then, some hundredths of a
+ * second later, everything above it, and a little too much of it at first. Lips look for the note
+ * from beneath, and each player finds it at another moment.
+ */
+function blown(rng: Rng, f: number, o: Brass): Wave {
+  const out = new Float32Array(Math.round(LEAD * RATE) + even(o.round));
+  for (let i = 0; i < o.pairs; i++) {
+    const edge = o.edge * (0.84 + (0.34 * (i + 0.5)) / o.pairs);
+    const table = swing(f, (hz) => 1 / (1 + Math.pow(hz / edge, o.steep)));
+    lay(out, players(rng, f, table, o), 0, 1 / Math.sqrt(o.pairs));
+  }
+  const breath = filter(hiss(rng, o.round, o.air), 'band', Math.min(2400, 420 + f * 1.6), 0.7);
+  shape(breath, (t) => 1 + 3 * Math.exp(-t / 0.05));
+  lay(out, breath);
+  const dark = Math.max(260, f * 1.5);
+  const rise = line(0, 0, o.bloom * 0.35, 0.12, o.bloom, 1.12, o.bloom * 2.2, 1);
+  steep(body(out, o.bell), 'low', (t) => dark * Math.pow(o.top / dark, Math.min(1.05, rise(t))));
+  return shape(out, line(0, 0.25, 0.03, 0.8, 0.07, 1.16, 0.19, 0.94, 0.36, 1));
+}
+
+/** Six French horns: the bell points backwards and a hand sits in it, so all is round and dark. */
+const HORN: Omit<Brass, 'edge' | 'steep' | 'top' | 'bloom' | 'air'> = {
+  pairs: 3,
+  n: 2,
+  round: 4,
+  apart: 8,
+  vibrato: 2,
+  sway: 0.09,
+  scoop: 34,
+  loose: 0.65,
+  bell: [
+    [340, 5, 1.3],
+    [760, 2.5, 1.6],
+    [2900, -4, 1],
+  ],
+};
+/** Three trombones and a tuba. */
+const TROMBONE: typeof HORN = {
+  pairs: 2,
+  n: 2,
+  round: 4,
+  apart: 7,
+  vibrato: 2,
+  sway: 0.08,
+  scoop: 26,
+  loose: 0.5,
+  bell: [
+    [230, 3, 1.2],
+    [520, 4, 1.4],
+    [1500, 2, 1.2],
+  ],
+};
+const TRUMPET: typeof HORN = {
+  pairs: 2,
+  n: 2,
+  round: 3,
+  apart: 6,
+  vibrato: 5,
+  sway: 0.07,
+  scoop: 22,
+  loose: 0.3,
+  bell: [
+    [1150, 5, 1.2],
+    [2200, 3, 1.4],
+    [420, -2, 0.9],
+  ],
+};
+
+/** A choir that says one short syllable: lips open, and it is over. */
+function shout(rng: Rng, f: number, size: number, mouth: 'a' | 'o', sec: number): Wave {
+  const x = sung(rng, f, { n: 8, round: 1, apart: 14, vibrato: 0, sway: 0.1 }, mouth, size, 0.5);
+  const out = shape(x.slice(0, Math.round((sec + 0.1) * RATE)), (t) =>
+    t < 0.03 ? t / 0.03 : Math.exp((-3.2 * (t - 0.03)) / sec) * Math.min(1, (sec + 0.1 - t) / 0.06),
+  );
+  const lips = shape(noise(rng, 0.06), (t) => Math.min(1, t / 0.004) * Math.exp(-t / 0.013));
+  return lay(out, filter(lips, 'band', mouth === 'a' ? 3400 : 1700, 0.8), 0.004, 0.22);
+}
+
+const ROCK = (rng: Rng, f: number): Mode[] => plate(rng, f, f * 7, 16, 0.16, 0.8);
+
 const every = (from: number, to: number, step: number): number[] => {
   const out: number[] = [];
   for (let p = from; p <= to; p += step) out.push(p);
@@ -337,7 +468,7 @@ export const INSTRUMENTS = {
     make: (rng, f) => ring(rng, church(f, 7.5), 6.5, { ms: 0.9, vary: 0.2, beat: 0.0012 }),
   },
   men: {
-    pitches: every(36, 64, 4),
+    pitches: every(36, 68, 4),
     db: -24,
     round: 4,
     wide: true,
@@ -471,6 +602,380 @@ export const INSTRUMENTS = {
         [thump(150, 90, 0.1), 0, 0.4],
       ),
   },
+  // From here on: whoever only plays for a boss.
+  corni: {
+    pitches: every(40, 76, 4),
+    db: -23,
+    round: 4,
+    wide: true,
+    rise: 0.035,
+    fade: 0.32,
+    soft: 1100,
+    hard: 9000,
+    loud: 'corni.ff',
+    make: (rng, f) =>
+      blown(rng, f, { ...HORN, edge: 430, steep: 2.7, top: 3000, bloom: 0.13, air: 0.1 }),
+  },
+  'corni.ff': {
+    pitches: every(40, 76, 4),
+    db: -22,
+    round: 4,
+    wide: true,
+    rise: 0.02,
+    fade: 0.32,
+    soft: 1100,
+    hard: 9000,
+    like: 'corni',
+    make: (rng, f) =>
+      blown(rng, f, { ...HORN, edge: 880, steep: 1.75, top: 8200, bloom: 0.085, air: 0.1 }),
+  },
+  trombones: {
+    pitches: every(29, 61, 4),
+    db: -23,
+    round: 4,
+    wide: true,
+    rise: 0.03,
+    fade: 0.3,
+    soft: 1000,
+    hard: 8500,
+    loud: 'trombones.ff',
+    make: (rng, f) =>
+      blown(rng, f, { ...TROMBONE, edge: 520, steep: 2.5, top: 3200, bloom: 0.11, air: 0.1 }),
+  },
+  'trombones.ff': {
+    pitches: every(29, 61, 4),
+    db: -21.5,
+    round: 4,
+    wide: true,
+    rise: 0.02,
+    fade: 0.3,
+    soft: 1000,
+    hard: 8500,
+    like: 'trombones',
+    make: (rng, f) =>
+      blown(rng, f, { ...TROMBONE, edge: 1250, steep: 1.6, top: 9000, bloom: 0.07, air: 0.1 }),
+  },
+  trumpets: {
+    pitches: every(56, 84, 4),
+    db: -24,
+    round: 3,
+    wide: true,
+    rise: 0.02,
+    fade: 0.24,
+    soft: 1800,
+    hard: 11000,
+    loud: 'trumpets.ff',
+    make: (rng, f) =>
+      blown(rng, f, { ...TRUMPET, edge: 1150, steep: 2.3, top: 5200, bloom: 0.06, air: 0.08 }),
+  },
+  'trumpets.ff': {
+    pitches: every(56, 84, 4),
+    db: -23,
+    round: 3,
+    wide: true,
+    rise: 0.015,
+    fade: 0.24,
+    soft: 1800,
+    hard: 11000,
+    like: 'trumpets',
+    make: (rng, f) =>
+      blown(rng, f, { ...TRUMPET, edge: 2300, steep: 1.7, top: 11500, bloom: 0.045, air: 0.08 }),
+  },
+  /** A low reed, alone. A tube closed at one end has hardly any even overtones. */
+  reed: {
+    pitches: every(41, 77, 4),
+    db: -23,
+    round: 3,
+    rise: 0.06,
+    fade: 0.16,
+    soft: 900,
+    hard: 5200,
+    make: (rng, f) => {
+      const table = swing(
+        f,
+        (hz, k) => (k % 2 ? 1 / Math.pow(k, 1.05) : 0.1 / k) / (1 + Math.pow(hz / 1500, 2)),
+      );
+      const x = players(rng, f, table, {
+        n: 1,
+        round: 3,
+        vibrato: 9,
+        late: true,
+        sway: 0.09,
+        scoop: 28,
+      });
+      const air = filter(hiss(rng, 3, 0.16), 'band', 1900, 0.5);
+      shape(air, (t) => 1 + 1.6 * Math.exp(-t / 0.06));
+      lay(x, air);
+      return steep(body(x, [[1500, 3, 1.2]]), 'low', 5200);
+    },
+  },
+  /** One violin, close by. */
+  fiddle: {
+    pitches: every(55, 87, 4),
+    db: -24,
+    round: 3,
+    rise: 0.09,
+    fade: 0.2,
+    soft: 1500,
+    hard: 7000,
+    make: (rng, f) =>
+      bowed(rng, f, { n: 1, round: 3, vibrato: 24, late: true, sway: 0.12 }, VIOLIN, 8000, 0.26),
+  },
+  pizz: {
+    pitches: every(30, 66, 4),
+    db: -22,
+    round: 0,
+    rise: 0.002,
+    fade: 0.3,
+    soft: 900,
+    hard: 4800,
+    make: (rng, f, midi) => {
+      const x = new Float32Array(Math.round(1.1 * RATE));
+      // Four fingers, not one.
+      for (let i = 0; i < 4; i++)
+        lay(
+          x,
+          pluck(rng, f * (1 + rng.range(-0.0035, 0.0035)), 1.1, {
+            t60: 1.15 - (midi - 30) * 0.013,
+            soft: 0.46,
+            at: 0.24,
+            bright: 1500 + f * 3,
+          }),
+          rng.range(0, 0.016),
+          0.5,
+        );
+      return body(lay(x, thump(130, 80, 0.06), 0, 0.2), CELLO);
+    },
+  },
+  /** Low strings that strike with the bow. */
+  chop: {
+    pitches: every(28, 68, 4),
+    db: -20,
+    round: 0,
+    rise: 0.001,
+    fade: 0.1,
+    soft: 700,
+    hard: 6500,
+    make: (rng, f) => {
+      const x = bowed(rng, f, { n: 5, round: 1, apart: 9 }, CELLO, 6500, 0.7);
+      const y = shape(x.slice(Math.round(0.05 * RATE), Math.round(0.5 * RATE)), (t) =>
+        t < 0.006 ? t / 0.006 : Math.exp(-(t - 0.006) / 0.085),
+      );
+      return lay(y, shape(filter(noise(rng, 0.05), 'band', 1800, 0.6), fall(0.035)), 0, 0.35);
+    },
+  },
+  /** Wet fingers on the rims of glasses. */
+  glass: {
+    pitches: every(60, 92, 4),
+    db: -27,
+    round: 4,
+    wide: true,
+    rise: 0.35,
+    fade: 1.1,
+    soft: 3000,
+    hard: 9000,
+    make: (rng, f) => {
+      const o = { round: 4, vibrato: 0, sway: 0.24 };
+      const x = players(
+        rng,
+        f,
+        swing(f, (_, k) => [0, 1, 0.09, 0.05, 0.02][k] ?? 0),
+        {
+          ...o,
+          n: 3,
+          apart: 6,
+        },
+      );
+      // The next way a bowl can swing is no whole multiple of the first.
+      lay(
+        x,
+        players(
+          rng,
+          f * 2.32,
+          swing(f * 2.32, (_, k) => (k === 1 ? 1 : 0)),
+          { ...o, n: 2, apart: 5 },
+        ),
+        0,
+        0.12,
+      );
+      lay(x, filter(hiss(rng, 4, 0.05), 'band', Math.min(9000, f * 4), 2), 0, 0.5);
+      return x;
+    },
+  },
+  /** The same glasses, struck. */
+  chime: {
+    pitches: every(60, 96, 4),
+    db: -25,
+    round: 0,
+    rise: 0.001,
+    fade: 0.9,
+    soft: 2600,
+    hard: 12000,
+    make: (rng, f) =>
+      stack(
+        [ring(rng, bowl(f, 2.6, 6), 2.6, { ms: 0.25, vary: 0.25, beat: 0.0016 }), 0, 1],
+        [snap(rng, 5200, 0.8, 0.012), 0, 0.05],
+      ),
+  },
+  /** A shepherd's pipe: a double reed in a narrow tube of wood. */
+  pipe: {
+    pitches: every(57, 85, 4),
+    db: -25,
+    round: 3,
+    rise: 0.045,
+    fade: 0.13,
+    soft: 2200,
+    hard: 8000,
+    make: (rng, f) => {
+      const table = swing(f, (_, k) => 1 / Math.pow(k, 0.75));
+      const x = players(rng, f, table, {
+        n: 1,
+        round: 3,
+        vibrato: 15,
+        late: true,
+        sway: 0.08,
+        scoop: 40,
+      });
+      lay(x, filter(hiss(rng, 3, 0.14), 'band', 3000, 0.6));
+      return steep(
+        body(x, [
+          [980, 8, 1.8],
+          [2700, 5, 1.6],
+          [300, -7, 0.8],
+        ]),
+        'low',
+        6200,
+      );
+    },
+  },
+  /** The horn of a ram: no valves, no mercy. It is found from far below, and never quite held. */
+  shofar: {
+    pitches: every(50, 74, 4),
+    db: -22,
+    round: 3,
+    rise: 0.02,
+    fade: 0.2,
+    soft: 1500,
+    hard: 9000,
+    make: (rng, f) => {
+      const x = blown(rng, f, {
+        pairs: 1,
+        n: 2,
+        round: 3,
+        apart: 13,
+        vibrato: 11,
+        sway: 0.2,
+        scoop: 260,
+        edge: 950,
+        steep: 1.5,
+        top: 6800,
+        bloom: 0.09,
+        air: 0.5,
+        bell: [
+          [620, 7, 1.6],
+          [1350, 6, 2],
+          [2400, 3, 2],
+        ],
+      });
+      return x;
+    },
+  },
+  /** Women and men who only say "ta" and "ho". */
+  ta: {
+    pitches: every(57, 81, 4),
+    db: -22,
+    round: 0,
+    rise: 0.001,
+    fade: 0.2,
+    soft: 1800,
+    hard: 8000,
+    make: (rng, f) => shout(rng, f, 0.9, 'a', 0.2),
+  },
+  ho: {
+    pitches: every(36, 64, 4),
+    db: -21,
+    round: 0,
+    rise: 0.001,
+    fade: 0.25,
+    soft: 900,
+    hard: 6000,
+    make: (rng, f) => shout(rng, f, 1.08, 'o', 0.3),
+  },
+  /** A drum as wide as a cart. */
+  gran: {
+    pitches: [0, 1],
+    drum: true,
+    db: -17,
+    round: 0,
+    rise: 0.002,
+    fade: 1.4,
+    soft: 260,
+    hard: 2600,
+    make: (rng) =>
+      stack(
+        [skin(rng, 38 * rng.range(0.98, 1.02), 2.4, 0.45), 0, 1],
+        [thump(74, 32, 0.6, 0.006), 0, 0.8],
+        [shape(filter(noise(rng, 0.2, 'pink'), 'low', 500), fall(0.14)), 0, 0.8],
+      ),
+  },
+  /** One hoof on hard ground. */
+  hoof: {
+    pitches: [0, 1, 2, 3],
+    drum: true,
+    db: -19,
+    round: 0,
+    rise: 0.001,
+    fade: 0.3,
+    soft: 700,
+    hard: 6500,
+    make: (rng) =>
+      stack(
+        [ring(rng, bar(rng.range(330, 420), 4, 0.07), 0.1, { ms: 0.7 }), 0, 0.55],
+        [thump(rng.range(120, 140), 58, 0.17), 0, 1],
+        [rubble(rng, 0.1, 0.7, 16), 0.012, 0.18],
+      ),
+  },
+  /** Stone on stone, struck, and dragged. */
+  stone: {
+    pitches: [0, 1, 2],
+    drum: true,
+    db: -19,
+    round: 0,
+    rise: 0.001,
+    fade: 0.5,
+    soft: 900,
+    hard: 9000,
+    make: (rng) =>
+      stack(
+        [ring(rng, ROCK(rng, 190), 0.4, { ms: 0.5 }), 0, 1],
+        [ring(rng, ROCK(rng, 620), 0.16, { ms: 0.2 }), rng.range(0.004, 0.02), 0.5],
+        [thump(105, 44, 0.3), 0, 0.9],
+        [rubble(rng, 0.5, 1.1, 40), 0.03, 0.3],
+      ),
+  },
+  drag: {
+    pitches: [0, 1, 2],
+    drum: true,
+    db: -26,
+    round: 0,
+    rise: 0.01,
+    fade: 1,
+    soft: 1600,
+    hard: 7000,
+    make: (rng) => {
+      const sec = rng.range(1.9, 2.6);
+      const level = hump(sec * rng.range(0.55, 0.75), sec, 1.4);
+      return stack(
+        [
+          scrape(rng, held(ROCK(rng, 150), 1.3), sec, line(0, 22, sec * 0.7, 75, sec, 30), level),
+          0,
+          1,
+        ],
+        [filter(shape(noise(rng, sec, 'brown'), level), 'band', 260, 0.7), 0, 1.6],
+        [rubble(rng, sec * 0.5, 1.4, 26), sec * 0.45, 0.22],
+      );
+    },
+  },
 } satisfies Record<string, Instrument>;
 
 export type InstrumentId = keyof typeof INSTRUMENTS;
@@ -482,7 +987,7 @@ export const hertz = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 1
 export function bakeNote(id: InstrumentId, midi: number): Wave {
   const it = instrument(id);
   let seed = 77 + midi * 131;
-  for (const c of id) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+  for (const c of it.like ?? id) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
   const x = it.make(new Rng(seed), it.drum ? 0 : hertz(midi), midi);
   gain(x, Math.pow(10, (it.db - loudness(x, 0.2)) / 20));
   const top = peak(x);

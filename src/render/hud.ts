@@ -1,8 +1,8 @@
 import { LINE, measure, paragraph, text, wrap } from '../art/font';
-import { icon, weaponArt } from '../art/icons';
-import { mix, paste } from '../art/pixels';
-import { heroFor, rigFrame } from '../art/sprites';
-import { ENEMIES, bossName } from '../content/enemies';
+import { mix } from '../art/pixels';
+import { heroFor } from '../art/sprites';
+import { bossName } from '../content/bosses';
+import { ENEMIES } from '../content/enemies';
 import { DECREES, type Decree } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
 import { TRAITS } from '../content/traits';
@@ -32,8 +32,11 @@ import {
   bar,
   cardColor,
   choiceArt,
+  drawChampion,
   drawIcon,
+  drawPrizeArm,
   drawSkill,
+  drawStones,
   panel,
   rect,
 } from './ui';
@@ -61,6 +64,8 @@ function skills(g: G, f: Fighter, x: number, y: number, keys: readonly string[])
       keys[i] ?? '',
       color,
       more,
+      s?.rites?.length ?? 0,
+      f.spare[i],
     );
   });
 }
@@ -94,14 +99,15 @@ function bagButton(g: G, b: Build, x: number, y: number, key: string, time: numb
   }
 }
 
-/** Darkens the sky behind the readout, which is pale and would be lost against Heaven's. */
-function shadeTop(g: G, v: View): void {
-  const fade = g.createLinearGradient(0, v.y, 0, v.y + 88);
-  fade.addColorStop(0, 'rgba(8, 6, 6, 0.62)');
-  fade.addColorStop(0.6, 'rgba(8, 6, 6, 0.4)');
-  fade.addColorStop(1, 'rgba(8, 6, 6, 0)');
-  g.fillStyle = fade;
-  g.fillRect(v.x, v.y, v.w, 88);
+/** Ink behind the readouts, which are pale and would be lost against Heaven's sky. */
+function shadeTop(g: G, v: View, x: number, right: number): void {
+  g.save();
+  g.beginPath();
+  g.rect(v.x, v.y, v.w, v.h);
+  g.clip();
+  band(g, x + 52, -14, 330, 74, 0x0a0708, 0.72, false);
+  band(g, right - 24, -10, 190, 58, 0x0a0708, 0.66, false);
+  g.restore();
 }
 
 /** Phase 1 readout for one player, inside their part of the screen. */
@@ -139,7 +145,8 @@ export function drawRunHud(
   const x = v.x + (split && player === 1 ? 42 : 8);
   const k = clamp(f.hp / f.stats.maxHp, 0, 1);
   const hurt = k < 0.3 && Math.sin(time * 10) > 0;
-  shadeTop(g, v);
+  const right = v.x + v.w - (split && player === 0 ? 42 : 8);
+  shadeTop(g, v, x, right);
   bar(g, x, 9, 112, 8, k, hurt ? 0xffffff : 0xb8302c);
   text(g, `${Math.max(0, Math.ceil(f.hp))}/${f.stats.maxHp}`, x + 56, 10, { align: 'center' });
   bar(g, x, 20, 112, 3, b.xp / xpNeeded(b.level), 0x7ca0b8);
@@ -154,13 +161,11 @@ export function drawRunHud(
   const low = v.x + 8;
 
   skills(g, f, low, v.y + v.h - 34, spellKeys(input, player));
-  const w = weaponArt(b.weapon.cls, b.faction, b.weapon.rarity);
   const arms = low + 3 * SLOT + 2;
   panel(g, arms, v.y + v.h - 34, 24, 24, RARITY_COLORS[b.weapon.rarity]);
-  g.drawImage(w, arms + 1, v.y + v.h - 33, 22, 22);
+  drawPrizeArm(g, b.weapon, b.faction, arms + 12, v.y + v.h - 22, 22);
   bagButton(g, b, arms + SLOT, v.y + v.h - 34, input.label(player, 'Bag'), time);
 
-  const right = v.x + v.w - (split && player === 0 ? 42 : 8);
   text(g, `Room ${s.room}`, right, 9, { align: 'right', color: fac.pale });
   text(g, ROOM_LABELS[s.type], right, 20, { align: 'right', color: 0xb4a88c });
   if (decree) {
@@ -185,10 +190,9 @@ export function drawRunHud(
     bosses.forEach((e, i) => {
       const bx = v.x + (v.w - all) / 2 + i * (w2 + 8);
       const name = bossName(e.faction, e.variant);
-      text(g, n > 1 ? name.split(',')[0] : name, bx + w2 / 2, 54, {
-        align: 'center',
-        color: 0xffd0b0,
-      });
+      const short = n > 1 ? name.split(',')[0] : name;
+      const look = { align: 'center', color: 0xf0cca8, scale: 1.5 } as const;
+      text(g, short, bx + w2 / 2, 50, look);
       bar(g, bx, 65, w2, 5, e.hp / e.maxHp, 0xff4030);
     });
     if (s.later && !s.pick)
@@ -283,7 +287,15 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
   if (item.sold) return;
   const d = describeChoice(item.choice, s.build);
   const color = cardColor(d.rarity, s.build.faction);
-  choiceArt(g, item.choice, s.build.faction, x, y - 28 + Math.sin(time * 3 + item.x) * 2, 1);
+  choiceArt(
+    g,
+    item.choice,
+    s.build.faction,
+    x,
+    y - 28 + Math.sin(time * 3 + item.x) * 2,
+    1,
+    s.build,
+  );
   const can = s.build.coins >= item.price;
   text(g, `${item.price}`, x, y - 9, { align: 'center', color: can ? 0xffe9a0 : 0xff7070 });
   // A glint marks what would complete a fusion.
@@ -346,7 +358,7 @@ function drawTraits(g: G, s: RunSession, v: View): void {
   const { enemies } = s.world;
   const kinds = [...new Set(enemies.map((e) => e.kind))].flatMap((k) => {
     const { hint, names } = ENEMIES[k];
-    return hint ? [{ name: names[s.faction], text: hint, color: 0xe8c890 }] : [];
+    return hint ? [{ name: names[s.realm], text: hint, color: 0xe8c890 }] : [];
   });
   const traits = [
     ...kinds,
@@ -359,7 +371,7 @@ function drawTraits(g: G, s: RunSession, v: View): void {
     const y = v.y + v.h - low - (traits.length - 1 - i) * LINE;
     const split = right - measure(t.text) - 6;
     const left = split - measure(t.name);
-    rect(g, left - 4, y - 2, right - left + 8, LINE, 0x080606, 0.5);
+    band(g, (left + right) / 2, y - 2, right - left + 70, LINE + 1, 0x0a0708, 0.62, false);
     text(g, t.text, right, y, { align: 'right', color: 0xd8ccb0 });
     text(g, t.name, split, y, { align: 'right', color: t.color });
   });
@@ -405,28 +417,25 @@ export function drawArenaHud(
     const w = 206;
     const x = i === 0 ? 88 : 640 - 88 - w;
     const y = 306;
-    panel(g, x, y, w, 46, fac.color, false, 0.84);
-    const s = rigFrame(heroFor(f.faction, alts[i], f.build.weapon), 'idle', time * 0.8, true);
+    panel(g, x, y, w, 46, fac.color, false, 0.88);
+    // The champion looks out over the edge of the frame.
     g.save();
     g.beginPath();
-    g.rect(x + 2, y + 2, 40, 42);
+    g.rect(x + 1, y - 30, 48, 75);
     g.clip();
-    paste(g, s, x + 20, y + 62, 1.6);
+    const look = heroFor(f.faction, alts[i], f.build.weapon);
+    drawChampion(g, look, 'idle', time * 0.8, x + 22, y + 66, 1.75);
     g.restore();
-    text(g, names[i], x + 46, y + 5, { color: fac.pale });
+    text(g, names[i], x + 50, y + 5, { color: fac.pale });
     const p = Math.round(f.percent);
     const heat = clamp(p / 150, 0, 1);
     const color =
-      heat < 0.5 ? mix(0xffffff, 0xffc040, heat * 2) : mix(0xffc040, 0xff2020, heat * 2 - 1);
+      heat < 0.5 ? mix(0xf4ecdc, 0xffc040, heat * 2) : mix(0xffc040, 0xff2020, heat * 2 - 1);
     const jolt = f.flash > 0 ? (m.world.frame % 2 ? 2 : -2) : 0;
-    text(g, f.stocks > 0 ? `${p}%` : 'Out', x + 46 + jolt, y + 16, { scale: 2, color });
-    for (let n = 0; n < f.stocks; n++) {
-      rect(g, x + 46 + n * 11, y + 35, 8, 7, 0x0c0908);
-      rect(g, x + 47 + n * 11, y + 36, 6, 5, fac.color);
-      rect(g, x + 47 + n * 11, y + 36, 6, 1, 0xffffff, 0.6);
-    }
+    text(g, f.stocks > 0 ? `${p}%` : 'Out', x + 50 + jolt, y + 16, { scale: 2.5, color });
+    drawStones(g, x + 50, y + 36, f.stocks, fac.color);
     for (let n = 0; n < Math.min(f.build.trophies, 3); n++)
-      g.drawImage(icon('trophy'), x + 92 + n * 10, y + 33, 11, 11);
+      drawIcon(g, 'trophy', x + 88 + n * 10, y + 35, 0.5);
     const human = i === 0 || !solo;
     skills(g, f, x + w - 88, y + 15, human ? spellKeys(input, i as 0 | 1) : []);
   });

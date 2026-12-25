@@ -476,7 +476,13 @@ export function heroKit(faction: Faction, alt: boolean, weapon: Weapon): Body {
   return {
     ...body,
     ...HOLD[cls],
-    actor: { stance: STANCES[cls], trail: (move) => MOVES[cls][move].trail },
+    actor: {
+      stance: STANCES[cls],
+      blow: (move) => {
+        const { body, windows } = MOVES[cls][move];
+        return { body, strokes: windows.map((w) => w.trail) };
+      },
+    },
     weapon: (s) => drawArm(s, cls, rarity),
     front: cls === 'bow' ? (s, j, p) => bowString(s, j, p, rarity) : undefined,
   };

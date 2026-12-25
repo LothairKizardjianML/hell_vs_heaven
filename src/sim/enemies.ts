@@ -1,132 +1,17 @@
-import { boxOf, groundAhead, makeBody, moveBody, touchesHazard } from './body';
+import { boxOf, groundAhead, moveBody, touchesHazard } from './body';
+import { bossBrain, stepSigns } from './bosses';
 import { HURL, applyHit, stepStatus } from './combat';
-import type { Enemy, EnemyKind, EnemyState, Fallen, Fighter, Hit } from './entities';
+import type { Enemy, EnemyKind, Fallen, Fighter, Hit } from './entities';
+import { bodyHit, face, go, hitOf, newEnemy, quake, swipe, warn } from './foe';
 import { T, TILE } from './tilemap';
 import { stepTraits } from './traits';
 import type { World } from './world';
+import { bossOf } from '../content/bosses';
 import { ENEMIES } from '../content/enemies';
-import type { Faction } from '../content/factions';
 import { approach, clamp, overlaps } from '../core/math';
 
-export const ENEMY_TEAM = 9;
-
-/** Grows faster in deep rooms, except for bosses, whose fights are long enough. */
-export const depthHealth = (depth: number, boss = false): number =>
-  1 +
-  0.115 * (depth - 1) +
-  0.006 * (depth - 1) ** 2 +
-  (boss ? 0 : 0.008 * Math.max(0, depth - 12) ** 2);
-/** Grows a little faster in deep rooms. Players have no more health there than their relics give. */
-export const depthDamage = (depth: number): number =>
-  0.88 + 0.038 * (depth - 1) + 0.002 * Math.max(0, depth - 10) ** 2;
-
-export function newEnemy(
-  w: World,
-  kind: EnemyKind,
-  faction: Faction,
-  x: number,
-  y: number,
-  depth: number,
-  elite = false,
-  variant: 0 | 1 = 0,
-): Enemy {
-  const s = ENEMIES[kind];
-  // Justicar cuts across the room so much that it is hard to hit for long.
-  const nimble = kind === 'boss' && faction === 'heaven' && variant === 0;
-  const hp = s.hp * depthHealth(depth, kind === 'boss') * (elite ? 2.2 : 1) * (nimble ? 0.8 : 1);
-  return {
-    ...makeBody(x, y, s.w, s.h),
-    type: 'enemy',
-    id: w.id(),
-    team: ENEMY_TEAM,
-    faction,
-    kind,
-    facing: w.rng.chance(0.5) ? 1 : -1,
-    hitstop: 0,
-    invuln: 0,
-    flash: 0,
-    burn: null,
-    marks: null,
-    bind: null,
-    slow: 0,
-    loose: 0,
-    hp,
-    maxHp: hp,
-    dmg: s.dmg * depthDamage(depth) * (elite ? 1.25 : 1),
-    mass: s.mass * (elite ? 1.4 : 1),
-    elite,
-    traits: [],
-    plate: 0,
-    calm: 0,
-    prowl: 0,
-    small: false,
-    state: 'spawn',
-    t: 0,
-    rest: 40 + w.rng.int(0, 40),
-    stun: 0,
-    struck: new Set(),
-    poise: 0,
-    variant,
-    loot: 1,
-    thief: 0,
-    pattern: '',
-    aimX: 0,
-    aimY: 0,
-    phase: 1,
-    hurler: null,
-    carries: [],
-    raised: false,
-    dead: false,
-  };
-}
-
-function go(e: Enemy, s: EnemyState): void {
-  e.state = s;
-  e.t = 0;
-}
-
-function hitOf(e: Enemy, k: number, angle: number, extra: Partial<Hit> = {}): Hit {
-  return {
-    dmg: e.dmg * k,
-    angle,
-    base: 3.4,
-    growth: 0,
-    dir: e.facing,
-    heavy: false,
-    source: 'body',
-    element: e.faction === 'hell' ? 'fire' : 'holy',
-    attacker: e,
-    ...extra,
-  };
-}
-
-/** Swings at a box in front of the enemy. */
-function swipe(
-  w: World,
-  e: Enemy,
-  reach: number,
-  h: number,
-  k: number,
-  angle: number,
-  up = 0,
-): void {
-  const x = e.facing > 0 ? e.x : e.x - reach;
-  w.strike({ x, y: e.y - h - up, w: reach, h }, e.team, hitOf(e, k, angle), e.struck);
-}
-
-const bodyHit = (w: World, e: Enemy, k: number): number =>
-  w.strike(
-    { x: e.x - e.w / 2 + 2, y: e.y - e.h + 2, w: e.w - 4, h: e.h - 4 },
-    e.team,
-    hitOf(e, k, 40),
-    e.struck,
-  );
-
-function warn(w: World, e: Enemy): void {
-  e.struck.clear();
-  go(e, 'windup');
-  w.emit('warn', e.x, e.y - e.h - 6, { id: e.id, tag: e.kind });
-}
+export { ENEMY_TEAM, depthDamage, depthHealth, newEnemy } from './foe';
+export { enrage } from './bosses';
 
 /** What is left of the speed of a foe that wades through something thick. */
 const MIRE = 0.42;
@@ -144,6 +29,7 @@ function prey(w: World, e: Enemy): Fighter {
 
 export function stepEnemy(w: World, e: Enemy): void {
   if (e.flash > 0) e.flash--;
+  if (e.signs.length) stepSigns(e);
   stepStatus(w, e);
   if (e.dead) return;
   if (e.hitstop > 0) {
@@ -153,9 +39,12 @@ export function stepEnemy(w: World, e: Enemy): void {
   e.t++;
   if (e.rest > 0) e.rest--;
   const foe = prey(w, e);
-  const flies = e.kind === 'flyer';
+  const boss = e.kind === 'boss';
+  const flies = e.kind === 'flyer' || (boss && bossOf(e).flies === true);
+  const falls = !flies || (boss && bossOf(e).heavy === true);
 
-  if (e.state === 'under') return burrow(w, e, foe);
+  // A lord who is out of reach goes on with the move that took it there.
+  if (e.state === 'under') return boss ? bossBrain(w, e, foe) : burrow(w, e, foe);
   if (e.state === 'spawn') {
     if (e.t > 30) go(e, 'roam');
     return;
@@ -173,7 +62,7 @@ export function stepEnemy(w: World, e: Enemy): void {
     }
   } else if (e.state === 'stun') {
     e.vx *= e.grounded ? 0.86 : 0.97;
-    if (!flies || e.vy < 0) e.vy = Math.min(e.vy + 0.34, 7);
+    if (falls || e.vy < 0) e.vy = Math.min(e.vy + 0.34, 7);
     else e.vy *= 0.9;
     if (e.t >= e.stun) {
       go(e, 'roam');
@@ -255,10 +144,6 @@ function tumble(w: World, e: Enemy, by: Fighter, rush: number): void {
 
 const canSee = (e: Enemy, f: Fighter, rx: number, ry: number): boolean =>
   f.state !== 'dead' && Math.abs(f.x - e.x) < rx && Math.abs(f.y - e.y) < ry;
-
-function face(e: Enemy, f: Fighter): void {
-  if (Math.abs(f.x - e.x) > 3) e.facing = f.x > e.x ? 1 : -1;
-}
 
 /** The last of a pack go looking for the player, so that nobody has to look for them. */
 const SEEK = { left: 2, speed: 1.5, jump: -7.6, near: 40 } as const;
@@ -759,301 +644,5 @@ function invaderBrain(w: World, e: Enemy, f: Fighter): void {
       go(e, 'roam');
       e.rest = 26 + w.rng.int(0, 24);
     }
-  }
-}
-
-/** Ground shockwaves rolling out both ways. */
-function quake(w: World, e: Enemy, k: number, speed: number): void {
-  w.emit('land', e.x + e.facing * 18, e.y, { n: 9 });
-  for (const dir of [1, -1])
-    w.shoot(
-      'shock',
-      e.team,
-      e.x + dir * 20,
-      e.y - 7,
-      dir * speed,
-      0,
-      hitOf(e, k, 70, { source: 'shot' }),
-      {
-        r: 8,
-        life: 60,
-        pierce: true,
-      },
-    );
-}
-
-const BOSS_MOVES: Record<Faction, readonly [readonly string[], readonly string[]]> = {
-  hell: [
-    ['slam', 'charge', 'leap', 'ring', 'call'],
-    ['blink', 'rain', 'spiral', 'slash'],
-  ],
-  heaven: [
-    ['slash', 'pillars', 'leap', 'fan', 'call'],
-    ['blink', 'rain', 'spiral', 'charge'],
-  ],
-};
-/** Moves left out when the player is already close. */
-const FAR_MOVES = ['charge', 'fan', 'blink'];
-
-/** Warning frames for each boss move. */
-const BOSS_WINDUP: Record<string, number> = {
-  slam: 40,
-  charge: 34,
-  leap: 26,
-  ring: 36,
-  call: 40,
-  slash: 26,
-  pillars: 34,
-  fan: 30,
-  blink: 40,
-  rain: 34,
-  spiral: 32,
-};
-/** Frame of the warning on which a blink moves the boss. */
-const BLINK_AT = 14;
-
-/** Vanishes and turns up behind the player, still winding up. */
-function blinkBehind(w: World, e: Enemy, f: Fighter): void {
-  w.emit('spawn', e.x, e.y - e.h / 2, { tag: e.faction });
-  const edge = 2 * TILE + e.w / 2;
-  let x = f.x - f.facing * 52;
-  if (x < edge || x > w.map.pxW - edge) x = f.x + f.facing * 52;
-  e.x = clamp(x, edge, w.map.pxW - edge);
-  w.emit('spawn', e.x, e.y - e.h / 2, { tag: e.faction });
-}
-
-/** Strikes the whole floor except for one gap within reach of the player. */
-function rain(w: World, e: Enemy, f: Fighter): void {
-  const step = 34;
-  const side = w.rng.chance(0.5) ? 1 : -1;
-  const far = f.x + side * w.rng.range(40, 100);
-  const inside = far > 60 && far < w.map.pxW - 60;
-  const gap = inside ? far : f.x - side * 70;
-  for (let x = step; x < w.map.pxW; x += step) {
-    if (Math.abs(x - gap) < step * 1.25) continue;
-    w.zone(
-      e.faction === 'hell' ? 'pillar' : 'column',
-      e.team,
-      x,
-      e.y,
-      30,
-      96,
-      hitOf(e, 0.75, 80, { source: 'zone' }),
-      { delay: 52, life: 10 },
-    );
-  }
-}
-
-/** The second half of a boss fight: everything comes faster, and some moves do more. */
-export function enrage(w: World, e: Enemy): void {
-  if (e.phase === 2) return;
-  e.phase = 2;
-  w.emit('explode', e.x, e.y - e.h / 2, { n: 60, tag: e.faction === 'hell' ? 'rage' : 'aegis' });
-}
-
-/** Two bosses take turns, so there is never more than one attack to read. */
-const waits = (w: World, e: Enemy): boolean =>
-  w.enemies.some(
-    (o) =>
-      o !== e && o.kind === 'boss' && !o.dead && (o.state === 'windup' || o.state === 'strike'),
-  );
-
-function bossBrain(w: World, e: Enemy, f: Fighter): void {
-  if (e.hp < e.maxHp / 2) enrage(w, e);
-  const quick = e.phase === 2 ? 0.75 : 1;
-
-  if (e.state === 'roam') {
-    stalk(w, e, f, ENEMIES.boss.speed / quick);
-    if (e.rest === 0 && f.state !== 'dead' && !waits(w, e)) {
-      const pool = BOSS_MOVES[e.faction][e.variant].filter(
-        (m) => m !== e.pattern && (m !== 'call' || w.enemies.length < 3),
-      );
-      const near = Math.abs(f.x - e.x) < 80;
-      const good = pool.filter((m) => (near ? !FAR_MOVES.includes(m) : m !== 'slam'));
-      e.pattern = w.rng.pick(good.length ? good : pool);
-      e.aimY = 0;
-      warn(w, e);
-    }
-    return;
-  }
-
-  if (e.state === 'windup') {
-    e.vx *= 0.8;
-    if (e.pattern === 'blink' && e.t === BLINK_AT) blinkBehind(w, e, f);
-    face(e, f);
-    if (e.t >= BOSS_WINDUP[e.pattern] * quick) {
-      e.struck.clear();
-      e.aimX = f.x;
-      go(e, 'strike');
-    }
-    return;
-  }
-
-  if (e.state === 'recover') {
-    e.vx *= 0.85;
-    if (e.t > 34 * quick) {
-      go(e, 'roam');
-      e.rest = Math.round(34 * quick);
-    }
-    return;
-  }
-
-  const rage = e.phase === 2;
-  switch (e.pattern) {
-    case 'slam':
-      if (e.t < 8) swipe(w, e, 70, 60, 1.2, 50);
-      if (e.t === 3) quake(w, e, 0.7, rage ? 4.2 : 3.2);
-      if (rage && e.t === 20) quake(w, e, 0.7, 2.6);
-      if (e.t > 26) go(e, 'recover');
-      break;
-    case 'blink':
-      if (e.t === 1) e.vx = e.facing * 3;
-      if (e.t < 8) swipe(w, e, 62, 54, 1.1, 50);
-      // Angry, it does it again at once, with a shorter warning.
-      if (e.t > 16 && rage && e.aimY === 0) {
-        e.aimY = 1;
-        warn(w, e);
-        e.t = BLINK_AT - 1;
-      } else if (e.t > 22) {
-        e.aimY = 0;
-        go(e, 'recover');
-      }
-      break;
-    case 'rain':
-      if (e.t === 1) rain(w, e, f);
-      if (rage && e.t === 46) rain(w, e, f);
-      if (e.t > (rage ? 104 : 62)) go(e, 'recover');
-      break;
-    case 'spiral':
-      if (e.t % 6 === 1 && e.t < 74) {
-        const arms = rage ? 4 : 3;
-        for (let i = 0; i < arms; i++) {
-          const a = (i / arms) * Math.PI * 2 + e.t * 0.045 * e.facing;
-          w.shoot(
-            e.faction === 'hell' ? 'orb' : 'feather',
-            e.team,
-            e.x,
-            e.y - 34,
-            Math.cos(a) * 2.3,
-            Math.sin(a) * 2.3,
-            hitOf(e, 0.5, 40, { source: 'shot' }),
-            { r: 4, life: 170, ghost: true },
-          );
-        }
-        if (e.t % 18 === 1)
-          w.emit('shoot', e.x, e.y - 34, { tag: e.faction === 'hell' ? 'fire' : 'arrow' });
-      }
-      if (e.t > 84) go(e, 'recover');
-      break;
-    case 'charge':
-    case 'slash':
-      // The Justicar cuts through twice, turning after the first pass.
-      e.vx = e.facing * (e.pattern === 'charge' ? 5.2 : 6.2);
-      swipe(w, e, 60, 50, 1, 45);
-      if (e.wall !== 0 || e.t > (e.pattern === 'charge' ? 56 : 24)) {
-        if (e.pattern === 'slash' && e.aimY === 0) {
-          e.aimY = 1;
-          e.struck.clear();
-          face(e, f);
-          e.t = 0;
-        } else {
-          if (e.wall !== 0 && e.pattern === 'charge') quake(w, e, 0.6, 3);
-          e.aimY = 0;
-          go(e, 'recover');
-        }
-      }
-      break;
-    case 'leap':
-      if (e.t === 1) {
-        e.vy = -9.5;
-        e.vx = clamp((f.x - e.x) / 46, -5, 5);
-        e.grounded = false;
-      }
-      if (e.t > 6) bodyHit(w, e, 1);
-      if (e.t > 6 && e.grounded) {
-        e.vx = 0;
-        quake(w, e, 0.7, 3.6);
-        go(e, 'recover');
-      }
-      break;
-    case 'ring': {
-      if (e.t === 2 || (rage && e.t === 26)) {
-        const n = rage ? 14 : 10;
-        const off = e.t === 2 ? 0 : 0.5;
-        for (let i = 0; i < n; i++) {
-          const a = ((i + off) / n) * Math.PI * 2;
-          w.shoot(
-            'orb',
-            e.team,
-            e.x,
-            e.y - 34,
-            Math.cos(a) * 2.6,
-            Math.sin(a) * 2.6,
-            hitOf(e, 0.7, 40, { source: 'shot' }),
-            {
-              r: 5,
-              life: 150,
-              ghost: true,
-            },
-          );
-        }
-        w.emit('shoot', e.x, e.y - 34, { tag: 'fire' });
-      }
-      if (e.t > 40) go(e, 'recover');
-      break;
-    }
-    case 'pillars':
-      if (e.t % 12 === 1 && e.t < (rage ? 74 : 50)) {
-        const x = f.x + f.vx * 16;
-        const y = w.map.floorBelow(x, f.y - 4, 20) ?? e.y;
-        w.zone('column', e.team, x, y, 28, 170, hitOf(e, 0.6, 80, { source: 'zone' }), {
-          delay: 30,
-          life: 8,
-        });
-      }
-      if (e.t > 80) go(e, 'recover');
-      break;
-    case 'fan':
-      if (e.t % 14 === 1 && e.t < (rage ? 44 : 30)) {
-        const a0 = Math.atan2(f.y - 13 - (e.y - 34), f.x - e.x);
-        for (let i = -2; i <= 2; i++) {
-          const a = a0 + i * 0.24;
-          w.shoot(
-            'feather',
-            e.team,
-            e.x,
-            e.y - 34,
-            Math.cos(a) * 3.6,
-            Math.sin(a) * 3.6,
-            hitOf(e, 0.6, 35, { source: 'shot' }),
-            {
-              r: 4,
-              life: 110,
-            },
-          );
-        }
-        w.emit('shoot', e.x, e.y - 34, { tag: 'arrow' });
-      }
-      if (e.t > 50) go(e, 'recover');
-      break;
-    case 'call':
-      if (e.t === 2)
-        for (const dir of [1, -1]) {
-          const x = clamp(e.x + dir * 70, 2 * TILE, w.map.pxW - 2 * TILE);
-          const add = newEnemy(
-            w,
-            dir > 0 ? 'grunt' : 'flyer',
-            e.faction,
-            x,
-            e.y - 30,
-            1 + e.maxHp / 400,
-          );
-          w.enemies.push(add);
-          w.emit('spawn', x, e.y - 20, { tag: e.faction });
-        }
-      if (e.t > 24) go(e, 'recover');
-      break;
-    default:
-      go(e, 'recover');
   }
 }

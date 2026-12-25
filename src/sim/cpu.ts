@@ -6,12 +6,14 @@ import { Habits, openingOf } from './habits';
 import { PLANK, pitOf } from './planks';
 import type { Difficulty } from './run';
 import { panBelow, standsOn } from './scales';
+import { castable, hasRite } from './rites';
+import { keysOf, openings, reaches } from './routes';
 import { soulReady } from './soul';
 import { CLIMBS, CRAFT, fits, holdOf, isHeld, ownBait, pressOf, steerSpell } from './spellcraft';
 import { STAGE_FLOOR } from '../content/stages';
 import { T, TILE } from './tilemap';
 import type { World } from './world';
-import { MOVES } from '../content/weapons';
+import { MOVES, type MoveId } from '../content/weapons';
 import { B } from '../core/buttons';
 import type { Rng } from '../core/rng';
 
@@ -31,6 +33,8 @@ interface Skill {
   greed: number;
   /** How far it goes by what its foe usually does. */
   read: number;
+  /** Chance to go on after a blow that landed, each time. */
+  string: number;
 }
 
 const LEVELS: Record<Difficulty, Skill> = {
@@ -43,6 +47,7 @@ const LEVELS: Record<Difficulty, Skill> = {
     heavy: 0.2,
     greed: 0.5,
     read: 0,
+    string: 0.2,
   },
   normal: {
     react: 12,
@@ -53,6 +58,7 @@ const LEVELS: Record<Difficulty, Skill> = {
     heavy: 0.3,
     greed: 0.75,
     read: 0.8,
+    string: 0.55,
   },
   hard: {
     react: 6,
@@ -63,6 +69,7 @@ const LEVELS: Record<Difficulty, Skill> = {
     heavy: 0.36,
     greed: 0.95,
     read: 1,
+    string: 0.88,
   },
 };
 
@@ -108,6 +115,11 @@ export class CpuBrain {
   /** Frames left to keep the shield up. */
   private guard = 0;
   private beat = 0;
+  /** The blow it means to go over into, and which one it comes out of. */
+  private next: MoveId | null = null;
+  private after: Set<number> | null = null;
+  /** Frames left to strike again at a foe it has jumped after. */
+  private juggle = 0;
   private chasing = false;
   /** The last soul seen, and whether it is worth going for. */
   private soul = { id: 0, wanted: false };
@@ -141,6 +153,10 @@ export class CpuBrain {
     if (me.state === 'dizzy') return this.pulse(B.Attack);
     // Struggles against whatever holds it, as fast as it can press.
     if (me.bind) return this.rng.chance(this.skill.dodge) ? this.pulse(B.Attack) : 0;
+    if (me.state === 'skill' && hasRite(me, me.casting, 'wayout') && this.menaced(w, me, foe))
+      return this.pulse(B.Dash) | (me.x < foe.x ? B.Left : B.Right);
+    const string = this.goOn(w, me, foe);
+    if (string !== null) return string;
     if (isHeld(me) && this.pour-- > 0) return steerSpell(me, foe);
     if (this.guard > 0) {
       this.guard--;
@@ -178,7 +194,13 @@ export class CpuBrain {
       if (over ? low || (at(me.x)?.state === 'gone' && me.y > floor - 34) : near) {
         const side = me.x - a < b - me.x ? -1 : 1;
         this.chasing = false;
-        return this.climb(me, over ? side : -side, over ? Math.min(me.x - a, b - me.x) : 0, floor);
+        return this.climb(
+          w,
+          me,
+          over ? side : -side,
+          over ? Math.min(me.x - a, b - me.x) : 0,
+          floor,
+        );
       }
     }
     // Getting back to the stage comes first, unless there is air left to chase with.
@@ -188,7 +210,7 @@ export class CpuBrain {
       me.y < floor - 30 &&
       this.chasing &&
       foe.state !== 'dead';
-    if (off && !bold) return this.recover(me, left, right, floor);
+    if (off && !bold) return this.recover(w, me, left, right, floor);
 
     if (this.wait-- <= 0) {
       this.wait = this.skill.react + this.rng.int(0, 5);
@@ -230,7 +252,51 @@ export class CpuBrain {
     return out;
   }
 
-  private recover(me: Fighter, left: number, right: number, floor: number): number {
+  /** Strings blows together. Returns the buttons for it, or null if there is nothing to go on with. */
+  private goOn(w: World, me: Fighter, foe: Fighter): number | null {
+    const floor = w.map.floorBelow(foe.x, Math.min(foe.y, me.y) - 2, 12) ?? me.y;
+    const dir = Math.sign(foe.x - me.x) || me.facing;
+    const lands = (id: MoveId): boolean => reaches(me, foe, id, floor) !== null;
+    if (me.state === 'attack' && me.connected) {
+      if (me.hitstop > 0) return 0;
+      if (this.after !== me.struck) {
+        this.after = me.struck;
+        this.next = null;
+        if (foe.state !== 'stun' || !this.rng.chance(this.skill.string)) return null;
+        const ways = openings(me).filter(lands);
+        // Blows that lead on come before those that end it, and the last one before all others.
+        const on = ways.filter((id) => MOVES[me.moveCls][id].links.length > 0);
+        if (ways.includes('finish')) this.next = 'finish';
+        else if (ways.length) this.next = this.rng.pick(on.length ? on : ways);
+        else if (me.y - foe.y > 24 && me.jumpsLeft + (me.grounded ? 1 : 0) > 0) this.juggle = 26;
+      }
+      if (this.juggle > 0) return this.pulse(B.Jump) | (dir > 0 ? B.Right : B.Left);
+      if (!this.next) return null;
+      const keys = keysOf(this.next, dir);
+      return (keys & ~(B.Attack | B.Heavy)) | this.pulse(keys & (B.Attack | B.Heavy));
+    }
+    if (this.juggle <= 0) return null;
+    this.juggle--;
+    if (foe.state !== 'stun' || me.state !== 'free' || me.grounded) return null;
+    const ways = (['airUp', 'air', 'airSide', 'spike'] as const).filter(lands);
+    if (ways.length) {
+      this.juggle = 0;
+      return keysOf(this.rng.pick(ways), dir);
+    }
+    return (dir > 0 ? B.Right : B.Left) | (me.vy < 0 ? B.Jump : 0);
+  }
+
+  /** A blow to start with that would land from here, if there is one. */
+  private opener(w: World, me: Fighter, foe: Fighter): MoveId | null {
+    const floor = w.map.floorBelow(foe.x, Math.min(foe.y, me.y) - 2, 12) ?? me.y;
+    const all: readonly MoveId[] = me.grounded
+      ? ['light1', 'light1', 'low', 'side', 'up']
+      : ['air', 'airSide', 'airUp', 'spike'];
+    const ways = all.filter((id) => reaches(me, foe, id, floor) !== null);
+    return ways.length ? this.rng.pick(ways) : null;
+  }
+
+  private recover(w: World, me: Fighter, left: number, right: number, floor: number): number {
     this.chasing = false;
     const under = me.y > floor + 40 && me.x > left && me.x < right;
     let dir = me.x < (left + right) / 2 ? 1 : -1;
@@ -240,11 +306,27 @@ export class CpuBrain {
     if (me.state !== 'free' || (me.vy < 0.4 && !under)) return out;
     if (under && me.dashesLeft > 0 && me.dashCd <= 0) return out | this.pulse(B.Dash);
     if (under) return out | (me.jumpsLeft > 1 ? this.pulse(B.Jump) : 0);
-    return this.climb(me, dir, dir > 0 ? left - me.x : me.x - right, floor);
+    return this.climb(w, me, dir, dir > 0 ? left - me.x : me.x - right, floor);
+  }
+
+  /** Whether a swing or a shot is about to land. */
+  private menaced(w: World, me: Fighter, foe: Fighter): boolean {
+    const swing =
+      foe.state === 'attack' &&
+      foe.moveT < MOVES[foe.moveCls][foe.move].startup + 2 &&
+      Math.abs(foe.x - me.x) < reachOf(foe) + 34;
+    const shot = w.shots.some(
+      (s) =>
+        s.team !== me.team &&
+        Math.abs(s.x - me.x) < 60 &&
+        Math.abs(s.y - me.y + 13) < 34 &&
+        Math.sign(s.vx) === Math.sign(me.x - s.x),
+    );
+    return swing || shot;
   }
 
   /** Gets back up to an edge `gap` away, one move at a time. */
-  private climb(me: Fighter, dir: number, gap: number, floor: number): number {
+  private climb(w: World, me: Fighter, dir: number, gap: number, floor: number): number {
     const out = dir > 0 ? B.Right : B.Left;
     if (me.state !== 'free' || me.vy < 0.4) return out;
     // Too low to reach the edge by hand, a wall is still good for a leap.
@@ -253,7 +335,9 @@ export class CpuBrain {
     const line = floor - Math.min(70, gap * 0.45);
     if (me.y < line) return out | (me.faction === 'heaven' ? B.Jump : 0);
     if (me.jumpsLeft > 0) return out | this.pulse(B.Jump);
-    const climb = me.build.skills.findIndex((s, i) => s && CLIMBS.includes(s.id) && me.cd[i] <= 0);
+    const climb = me.build.skills.findIndex(
+      (s, i) => s && CLIMBS.includes(s.id) && castable(w, me, i),
+    );
     if (climb >= 0) return out | B.Up | this.pulse(SPELL_BUTTONS[climb]);
     if (canRise(me)) return out | B.Up | this.pulse(B.Heavy);
     if (me.dashesLeft > 0 && me.dashCd <= 0) return out | B.Up | this.pulse(B.Dash);
@@ -285,18 +369,8 @@ export class CpuBrain {
     }
 
     // Dodges a swing or a shot that is about to land.
-    const swing =
-      foe.state === 'attack' &&
-      foe.moveT < MOVES[foe.moveCls][foe.move].startup + 2 &&
-      dist < reachOf(foe) + 34;
-    const shot = w.shots.some(
-      (s) =>
-        s.team !== me.team &&
-        Math.abs(s.x - me.x) < 60 &&
-        Math.abs(s.y - me.y + 13) < 34 &&
-        Math.sign(s.vx) === Math.sign(me.x - s.x),
-    );
-    if (swing || shot) {
+    const menaced = this.menaced(w, me, foe);
+    if (menaced) {
       // A counter is one button, so even a slow player gets it up in time now and then.
       const see = { struck: true, hurt: false, room: () => true };
       const counter = me.build.skills.findIndex(
@@ -308,7 +382,7 @@ export class CpuBrain {
       }
     }
     const alert = 1 + (this.habits.alert(openingOf(foe)) - 1) * skill.read;
-    if ((swing || shot) && rng.chance(skill.dodge * alert)) {
+    if (menaced && rng.chance(skill.dodge * alert)) {
       if (me.grounded && me.shield > 12 && rng.chance(skill.shield)) {
         this.guard = 12 + rng.int(0, 10);
         this.hold = 0;
@@ -354,7 +428,7 @@ export class CpuBrain {
       return;
     }
 
-    if (this.useSkill(w, me, foe, toward, swing || shot, left, right)) return;
+    if (this.useSkill(w, me, foe, toward, menaced, left, right)) return;
 
     // Never swings while flying toward the edge.
     const flight = me.vx > 0 ? B.Right : B.Left;
@@ -391,11 +465,14 @@ export class CpuBrain {
       const ripe = me.faction === 'hell' && (foe.burn?.stacks ?? 0) >= 2;
       const kill = foe.percent > 70 || foe.state === 'shield' || me.grudge > 0 || ripe;
       if (rng.chance(kill ? skill.heavy * 2 : skill.heavy * 0.6)) {
-        this.tap = B.Heavy | toward;
-        this.hold = toward;
-        this.charge = kill ? 0 : rng.int(0, 14);
+        // Low sweeps catch those who are close, on whatever side they get to.
+        const low = me.grounded && dist < 30 && rng.chance(0.3);
+        this.tap = B.Heavy | (low ? B.Down : toward);
+        this.hold = low ? 0 : toward;
+        this.charge = kill || low ? 0 : rng.int(0, 14);
       } else {
-        this.tap = B.Attack | (rng.chance(0.25) ? B.Up : rng.chance(0.2) ? B.Down : toward);
+        const start = this.opener(w, me, foe);
+        this.tap = start ? keysOf(start, dx > 0 ? 1 : -1) : B.Attack | toward;
         this.wait = Math.min(this.wait, 7);
       }
       return;

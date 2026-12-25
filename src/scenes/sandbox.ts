@@ -7,7 +7,7 @@ import { FACTIONS } from '../content/factions';
 import { B } from '../core/buttons';
 import { rumbleFor } from '../input/rumble';
 import { drawArenaHud } from '../render/hud';
-import { DECREE_COLOR, EVOLVED, panel, rect } from '../render/ui';
+import { band, DECREE_COLOR, EVOLVED, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { ROWS, Sandbox, isFusedRow, newSetup, type Setup } from '../sim/sandbox';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
@@ -15,7 +15,7 @@ import { PauseMenu } from './menus';
 import { TitleScene } from './title';
 
 const VIEW: View = { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H };
-const ROW_H = 17;
+const ROW_H = 16;
 
 /** What was tried last, so that coming back does not mean starting over. */
 let last: Setup = newSetup('hell');
@@ -32,7 +32,11 @@ export class SandboxScene implements Scene {
 
   constructor(private readonly game: Game) {
     this.setup = last;
-    this.pause = new PauseMenu(game, () => game.go(() => new TitleScene(game)));
+    this.pause = new PauseMenu(
+      game,
+      () => game.go(() => new TitleScene(game)),
+      () => this.sandbox.match.world.fighters[0].build.weapon.cls,
+    );
     game.input.solo = true;
     game.track('arena');
     this.begin();
@@ -139,7 +143,7 @@ export class SandboxScene implements Scene {
     ROWS.forEach((r, i) => {
       const y = 56 + i * ROW_H;
       const on = i === this.row;
-      if (on) rect(g, 134, y - 1, 372, ROW_H - 3, color, 0.26);
+      if (on) band(g, 320, y - 3, 400, ROW_H, color, 0.34, false);
       text(g, r.label, 146, y + 3, { color: on ? 0xffffff : 0xb0a48c });
       text(g, r.value(setup), 370, y + 3, {
         align: 'center',

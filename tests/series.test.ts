@@ -238,7 +238,8 @@ describe('the cards the computer takes', () => {
       ];
       const rng = new Rng(seed);
       for (let n = 0; n < 6; n++) takeCard(b, rollChoices(b, 'level', rng, 12), rng);
-      expect(b.skills.slice(0, 2).map((k) => k?.id)).toEqual(['howler', 'blackroad']);
+      // It may turn one into its neighbour, but it stays a fused spell.
+      expect(b.skills.slice(0, 2).every((k) => k !== null && isFused(k.id))).toBe(true);
       expect(b.spill).toBeNull();
     }
   });

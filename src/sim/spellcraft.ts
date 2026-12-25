@@ -1,5 +1,6 @@
 import type { Entity, Fighter, Thing } from './entities';
 import { SPELL_BUTTONS } from './fighter';
+import { castable } from './rites';
 import { SKILL_CASTS } from './spells';
 import { thingsOf } from './things';
 import type { World } from './world';
@@ -149,7 +150,12 @@ export function fits(w: World, me: Fighter, foe: Entity, slot: number, see: Sigh
   const cast = SKILL_CASTS[s.id];
   if (me.again[slot] > 0 && cast.again && s.rank >= (cast.againFrom ?? 1))
     if (anew(w, me, foe, s.id, see)) return true;
-  if (me.cd[slot] > 0) return false;
+  if (!castable(w, me, slot)) return false;
+  // Blood is only worth it while there is plenty, and for a spell that is nearly back.
+  if (me.cd[slot] > 0 && !me.spare[slot]) {
+    const safe = w.mode === 'run' ? me.hp > me.stats.maxHp * 0.7 : me.percent < 70;
+    if (!safe || me.cd[slot] > me.cdMax[slot] * 0.45) return false;
+  }
   const u = CRAFT[s.id];
   const dx = Math.abs(foe.x - me.x);
   const dy = foe.y - me.y;

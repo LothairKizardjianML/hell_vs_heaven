@@ -18,7 +18,7 @@ const foe = (stance: Stance, parts: Parts): Body => ({
   ink: 0x0b080c,
   back: [0xd87a40, 0.4],
   ...parts,
-  actor: { stance, trail: () => null },
+  actor: { stance, blow: () => null },
 });
 const none = (): void => {};
 
@@ -1499,8 +1499,221 @@ const seraphine = foe(
   },
 );
 
+/** Ribbons of light where wings should be. They burn upward, and lean with whatever he does. */
+function lights(s: Slab, x: number, y: number, p: Pose, far: boolean): void {
+  const n = 7;
+  const [deep, mid, hot] = [0xc8983c, 0xfbeab0, 0xffffff];
+  const spread = 0.5 + p.wing * 1.1;
+  const layers: readonly (readonly [number, number])[] = far
+    ? [[deep, 1]]
+    : [
+        [deep, 1],
+        [mid, 0.62],
+        [hot, 0.26],
+      ];
+  for (const [color, k] of layers)
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1);
+      const long = (50 - Math.abs(u - 0.3) * 30) * (0.72 + p.wing * 0.4) * (far ? 0.9 : 1);
+      const a = -1.95 - u * spread * 1.15 + Math.sin((p.wave + u * 0.8) * Math.PI * 2) * 0.06;
+      const bend = 0.34 + p.flow * 0.5;
+      const w = 3.4 * k * (1 - u * 0.3);
+      const pts: number[] = [];
+      const back: number[] = [];
+      for (let j = 0; j <= 7; j++) {
+        const v = j / 7;
+        const q = a - bend * v * v;
+        const ripple = Math.sin((v * 1.4 - p.wave + u) * Math.PI * 2) * 1.6 * v;
+        const [cx, cy] = [
+          x + Math.cos(q) * long * v - Math.sin(q) * ripple,
+          y + Math.sin(q) * long * v + Math.cos(q) * ripple,
+        ];
+        const half = w * Math.sin(Math.min(1, v * 2.4 + 0.25) * Math.PI * 0.5) * (1 - v ** 2.2);
+        pts.push(cx - Math.sin(q) * half, cy + Math.cos(q) * half);
+        back.unshift(cx + Math.sin(q) * half, cy - Math.cos(q) * half);
+      }
+      s.fill([...pts, ...back], color);
+    }
+}
+
+/** Raguel the Sealed Helm: armour that went on giving orders after whoever wore it had left. */
+const raguelBody: Parts = {
+  ink: 0x15111a,
+  back: [0xffeab0, 0.65],
+  leg: [11.4, 11.2],
+  arm: [10.4, 10.4],
+  torso: 16.4,
+  broad: 5,
+  hips: 2.8,
+  grip: -13,
+  reach: [40, 1],
+  frame: BIG,
+  behind(s, j, p) {
+    const [x, y] = j.chest;
+    lights(s, x + 3, y + 1, p, true);
+    lights(s, x - 4, y + 2, p, false);
+    const e = edges({
+      x: x - 3,
+      y: y + 6,
+      len: 36,
+      angle: 7 + p.flow * 48,
+      curl: p.flow * 18 - 2,
+      wave: 7,
+      phase: p.wave,
+      wide: [9, 16],
+    });
+    drape(
+      s,
+      e,
+      T.linen,
+      folds(
+        [0, 0.2, 2, 0.95],
+        [0.2, 0.36, 4, 1],
+        [0.36, 0.5, 2, 0.88],
+        [0.5, 0.74, 3, 0.98],
+        [0.74, 0.84, 1, 0.84],
+        [0.84, 1, 3, 0.95],
+      ),
+    );
+  },
+  thigh(s) {
+    s.carve('-3.4,-1.8 3.4,-2 4,4.4 2.6,11 -2.4,11 -4,4.4', T.gilt, { rim: 1.6, top: 5 });
+    s.carve('-3.8,3 4.2,2.6 3.8,6.4 -3.4,6.8', T.silver, { rim: 1, top: 5 });
+  },
+  shin(s) {
+    s.carve('-2.6,.6 3,.2 3.8,4.4 2.2,11 -2,11 -3.2,4.4', T.gilt, { rim: 1.5, top: 5 });
+    s.score('1.6,1 2,4.6 1.2,10.4', T.gilt[5]);
+    // Knees like the prow of a ship.
+    s.carve('-3,-2.4 1.6,-4.6 6.8,-3 3.2,3.2 -2.6,2.6', T.silver, { as: 'ridge', top: 5 });
+  },
+  foot(s) {
+    s.carve('-3,-1.6 1.6,-2 8.4,1 8.2,1.5 -3.2,1.5', T.gilt, { rim: 1, top: 5 });
+    s.score('1.8,-1.6 1.6,1.2', T.gilt[1]);
+    s.score('4.4,-.6 4.2,1.2', T.gilt[1]);
+  },
+  upperArm: (s) => s.carve('-2.6,-1.4 2.6,-1.4 2.6,10 -2.4,10', T.silver, { rim: 1.2 }),
+  foreArm(s) {
+    s.carve('-2.6,-.6 2.8,-1 3.6,3.4 2.2,9.8 -2,9.8 -3.4,3.8', T.gilt, { rim: 1.5, top: 5 });
+    s.carve('-3,-2.4 2,-3 7,-7 4.4,1 2.4,2.6 -2.2,2.4', T.silver, { as: 'ridge', top: 5 });
+  },
+  hand(s) {
+    s.carve('-2.2,-1.4 2.2,-1.8 3,1 1.6,3 -1.8,2.8 -2.6,.6', T.silver, { rim: 1 });
+    s.score('-1,1.6 2.2,1.4', T.silver[1]);
+  },
+  chest(s) {
+    s.carve('-4.4,8.6 4.6,8.6 5,15.6 -4.8,15.6', T.silver, { rim: 1 });
+    s.carve(
+      '-6.6,-3.4 ~-1,-5.6 3.4,-4 ~9.4,-1.6 8.6,4.4 ~7,9.2 3.8,11 -3.8,11.2 ~-7,7.6 -7.6,1.8',
+      T.gilt,
+      { rim: 2.6, top: 5 },
+    );
+    // Something was torn out of his breast. It still shines there.
+    s.carve('1.4,-2 5.6,1.6 1.8,7.4 -2,1.8', T.silver, { as: 'ridge', top: 5 });
+    s.fill('1.6,.2 3.6,1.8 1.8,4.8 0,1.9', 0xfbeab0);
+    s.fill('1.7,1 2.6,1.9 1.8,3.4 .9,1.9', 0xffffff);
+    s.score('-6,-1 -3,2.6 -4,8.6', T.gilt[1]);
+    s.score('6.6,-.6 6.6,3.6 4,9.6', T.gilt[1]);
+    s.carve('-4.6,11.6 5.2,11.6 5.6,14.6 -5,14.6', T.brass, { rim: 0.8, top: 5 });
+    s.carve('-4,-5.6 3.6,-6 4.8,-2.8 -4.4,-2.2', T.silver, { rim: 1, top: 5 });
+  },
+  waist(s, j, p) {
+    skirt(
+      s,
+      j,
+      T.linen,
+      15,
+      folds(
+        [0, 0.2, 2, 0.95],
+        [0.2, 0.42, 4, 1],
+        [0.42, 0.54, 2, 0.9],
+        [0.54, 0.76, 4, 0.98],
+        [0.76, 1, 3, 0.94],
+      ),
+      5.4,
+    );
+    // Plates that hang over it, one in front and one behind.
+    for (const [x, turn] of [
+      [-4.4, -8],
+      [3.8, 10],
+    ])
+      s.at(j.hip[0] + x, j.hip[1] - 2, turn - p.flow * 30, () => {
+        s.carve('-3.6,-1 3.6,-1 4.4,6 0,13 -4.4,6', T.gilt, { rim: 1.4, top: 5 });
+        s.score('0,0 0,11', T.gilt[1]);
+      });
+  },
+  head(s, p) {
+    // A crest of rays, like the points of a crown that has grown.
+    for (let i = 0; i < 7; i++) {
+      const a = ((-172 + i * 20) * Math.PI) / 180;
+      const l = 15 + (i % 2 ? 2 : 6) - Math.abs(i - 3) * 0.8;
+      s.at(0, -5, (a * 180) / Math.PI, () =>
+        s.carve([4, -1.5, l * 0.7, -1.3, l, 0, l * 0.7, 1.2, 4, 1.5], T.gilt, {
+          as: 'ridge',
+          top: 5,
+        }),
+      );
+    }
+    s.carve(
+      '-5.4,2.6 -6.4,-3 ~-6.4,-11.6 0,-12.4 ~5.6,-12 6.6,-6.4 7.4,-1 5.6,3.6 2,7 -2,4',
+      T.silver,
+      { rim: 2.4, top: 5 },
+    );
+    // Where a face should be, one unbroken plate, closed with wax and strips of prayer.
+    s.carve('.6,-10.6 6.2,-6.6 7.2,-1 5.4,3.6 2.2,6.4 .4,1', T.gilt, { as: 'ridge', top: 5 });
+    s.score('.8,-3.6 6.8,-3.2', T.gilt[1]);
+    s.score('3.4,-8 3.6,4.6', T.gilt[1]);
+    s.dots('1.6,-4.6 5.8,-4.2 1.6,-2.4 5.8,-2', T.gilt[0]);
+    for (const [x, y, turn] of [
+      [5.2, 1.4, 12],
+      [-0.4, 1.6, -6],
+    ])
+      s.at(x, y, turn + p.flow * 40, () => {
+        s.carve('-1.3,0 1.3,0 1.5,7 .2,6 -1.1,7.6', T.linen, { rim: 0.5, top: 5 });
+        s.score('-.6,2 .8,2', T.linen[1]);
+        s.score('-.6,3.6 .8,3.6', T.linen[1]);
+        oval(s, 0, 0, 1.7, 1.6, 0x7d2824);
+        s.dots('-.5,-.5', 0xd87a58);
+      });
+    // Light leaks out at the seams.
+    s.score('-1,3.4 -4,3', 0xffffff);
+    s.score('.4,-10 .2,0', 0xfbeab0);
+  },
+  shoulder(s, far) {
+    s.carve('-5,2 5.8,1.6 4.8,6.6 -4.2,7', T.silver, { rim: 1, lift: far ? -1 : 0, top: 5 });
+    s.carve('-7.2,1.6 ~-7.4,-5.4 0,-6.4 ~7,-5.8 7.4,1 ~.4,4.4 -7.2,1.6', T.gilt, {
+      rim: 2.2,
+      top: 5,
+    });
+    // Two blades stand up from each.
+    s.carve('-5,-4 -11.6,-13 -.6,-6', T.gilt, { as: 'ridge', top: 5 });
+    s.carve('-1,-5.4 -4.6,-15 4,-5.6', T.gilt, { as: 'ridge', top: 5, lift: 1 });
+    s.score('-6.4,1.2 .4,3.2 6.8,.8', T.gilt[1]);
+  },
+};
+const raguelStance: Stance = {
+  ...{ af: 14, ef: 64, ab: 34, eb: 60, wp: 8, two: 1, lean: 4, wing: 0.5 },
+};
+const raguel = foe(raguelStance, {
+  ...raguelBody,
+  weapon(s) {
+    s.carve('-34,-.9 26,-.9 26,.9 -34,.9', T.leather, { rim: 0.6 });
+    for (let x = -30; x < 24; x += 9)
+      s.carve([x, -1.4, x + 2, -1.4, x + 2, 1.4, x, 1.4], T.gilt, { rim: 0.5, top: 5 });
+    s.carve('-39,0 -34,-1.8 -33,0 -34,1.8', T.gilt, { as: 'ridge', top: 5 });
+    // The head of the spear is the ray of a sun, with the sun behind it.
+    for (let i = 0; i < 8; i++)
+      s.at(25, 0, i * 45 + 22, () => s.carve('2,-1 7.4,0 2,1', T.gilt, { as: 'ridge', top: 5 }));
+    oval(s, 25, 0, 3.6, 3.6, 0xc8983c);
+    oval(s, 25, 0, 2.2, 2.2, 0xffffff);
+    s.carve('27,-1.6 33,-4 50,0 33,4 27,1.6', T.silver, { as: 'ridge', top: 5 });
+    s.line('30,0 47,0', 0xfbeab0);
+  },
+});
+/** While his spear stands somewhere else. */
+const raguelBare = foe(raguelStance, raguelBody);
+
 export const FOES: Record<
-  'grunt' | 'caster' | 'brute' | 'mourner' | 'boss' | 'boss2',
+  'grunt' | 'caster' | 'brute' | 'mourner' | 'boss' | 'boss2' | 'raguel' | 'raguelBare',
   Record<Faction, Body>
 > = {
   grunt: { hell: imp, heaven: zealot },
@@ -1510,4 +1723,7 @@ export const FOES: Record<
   mourner: { hell: mourner, heaven: mourner },
   boss: { hell: moloch, heaven: justicar },
   boss2: { hell: vexa, heaven: seraphine },
+  // Heaven alone has him.
+  raguel: { hell: raguel, heaven: raguel },
+  raguelBare: { hell: raguelBare, heaven: raguelBare },
 };
