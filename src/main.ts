@@ -1,3 +1,4 @@
+import { loadRock } from './scenery/rock';
 import { openBank } from './audio/bank';
 import { setVolume, unlockAudio } from './audio/engine';
 import { beat } from './core/beat';
@@ -54,7 +55,8 @@ function start(): void {
     }
     beat.part = behind / STEP;
     g.setTransform(scale, 0, 0, scale, 0, 0);
-    g.imageSmoothingEnabled = false;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
     game.draw(g);
     requestAnimationFrame(frame);
   };
@@ -75,8 +77,10 @@ if (params.has('listen')) {
   // The page gets to show that it is loading first.
   requestAnimationFrame(() =>
     setTimeout(() => {
-      start();
-      document.getElementById('loading')?.remove();
+      void loadRock().then(() => {
+        start();
+        document.getElementById('loading')?.remove();
+      });
     }),
   );
 }

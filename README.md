@@ -148,10 +148,12 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 - **Physics is custom** (`src/sim/body.ts`). Coyote time, one-way platforms, ledge grabs, hit pause
   and percentage knockback are rules, not forces, and a rigid-body engine would have to be fought
   for each of them.
-- **All assets are made in code.** Champions are painted by `src/puppet/`. Foes, terrain, skies,
-  icons and lettering are drawn by `src/art/`. Music and sound effects are synthesized by `src/audio/`. Hit, magic and fire effects
-  come from [pixelfx](https://github.com/patch-gg/pixelfx) (MIT), kept in `src/vendor/pixelfx`.
-  There are no asset files. The look is described in [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
+- **Nearly all assets are made in code.** Champions are painted by `src/puppet/`. Foes, icons and
+  lettering are drawn by `src/art/`, the ground by `src/scenery/`. Music and sound effects are
+  synthesized by `src/audio/`. Some hit, magic and fire effects come from
+  [pixelfx](https://github.com/patch-gg/pixelfx) (MIT), kept in `src/vendor/pixelfx`. The only pictures
+  that were not made here are the paintings and the photograph of rock listed under
+  [Sources](#sources). The look is described in [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
 - **The simulation never touches the screen.** `src/sim/` runs at a fixed 60 steps per second from
   seeded random numbers, so tests can play whole matches without a browser.
 
@@ -159,7 +161,8 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 | -------------- | ----------------------------------------------------- |
 | `src/content/` | Weapons, spells, foes, bosses, rooms, stages          |
 | `src/sim/`     | Physics, combat, enemies, both phases, computer rival |
-| `src/art/`     | Everything carved: foes, places, icons, letters       |
+| `src/art/`     | Everything carved: foes, props, icons, letters        |
+| `src/scenery/` | Paintings behind the fight, rock, fog                 |
 | `src/puppet/`  | Painted champions, their weapons, cloth and motion    |
 | `src/audio/`   | Everything heard                                      |
 | `src/render/`  | Camera, particles, HUD                                |
@@ -202,3 +205,23 @@ each side, weapon, spell and relic wins. Run it after changing any number in `sr
 `npx vite-node tools/pace.ts` lets a bot play phase 1 with a player's buttons and prints rooms, levels,
 upgrades, deaths and coins for each round. `npx vite-node tools/bosses.ts` does the same for the ten
 bosses: how long each fight lasts, and what it costs.
+
+## Sources
+
+The backgrounds are cut from paintings in the public domain, from Wikimedia Commons. `tools/paintings.py`
+crops them, takes out colour and adds haze.
+
+| Painter                      | Painting                          | Used for                           |
+| ---------------------------- | --------------------------------- | ---------------------------------- |
+| Caspar David Friedrich       | Ruine Eldena im Riesengebirge     | Purgatory Gate                     |
+| Arnold Böcklin               | Die Toteninsel, third version     | Styx Crossing                      |
+| John Martin                  | The Last Judgement triptych       | Cloud Throne, the inside of Heaven |
+| John Martin                  | Pandemonium                       | Scales of Minos                    |
+| John Martin                  | The Bard                          | Belfry of the Last Hour            |
+| John Martin                  | The Great Day of His Wrath        | Hell                               |
+| Thomas Cole                  | The Course of Empire: Desolation  | Broken Causeway                    |
+| Thomas Cole                  | Expulsion from the Garden of Eden | Heaven                             |
+| Philip James de Loutherbourg | Coalbrookdale by Night            | The inside of Hell                 |
+
+The grain of rock is made by `tools/rock.py` from
+[Rock030](https://ambientcg.com/view?id=Rock030) by ambientCG (CC0).

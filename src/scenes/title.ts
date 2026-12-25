@@ -2,7 +2,7 @@ import { heroDoll } from '../puppet/cast';
 import { text } from '../art/font';
 import type { Doll } from '../puppet/doll';
 import { logo, type Logo } from '../art/logo';
-import { DENSITY, paste, silhouette } from '../art/pixels';
+import { paste, silhouette } from '../art/pixels';
 import { drawPlace, paintAhead } from '../art/place';
 import { drawTerrain, type Terrain } from '../art/terrain';
 import { play } from '../audio/sfx';
@@ -165,7 +165,7 @@ export class TitleScene implements Scene {
   private ledge(g: CanvasRenderingContext2D): void {
     const { img, reach, more } = road();
     if (!reach(0, GROUND[0].length * TILE, 3)) more();
-    g.drawImage(img, ROAD_X, 0, img.width / DENSITY, img.height / DENSITY);
+    g.drawImage(img, ROAD_X, 0, GROUND[0].length * TILE, (FLOOR + GROUND.length) * TILE);
     const look = (side: Faction, cls: WeaponClass): Doll =>
       heroDoll(side, false, { cls, rarity: 1, affixes: [] });
     drawChampion(g, look('hell', 'scythe'), 'idle', 92, FLOOR * TILE, 2.5);

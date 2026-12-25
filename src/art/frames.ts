@@ -1,11 +1,11 @@
 import { Slab, type Tones } from './carve';
 import { dice } from './paint';
-import { css, makeCanvas, mix, shade } from './pixels';
+import { DENSITY, css, makeCanvas, mix, shade } from './pixels';
 import { metal } from './titles';
 
 /**
- * What the interface is made of: cut stone, old metal and dry brush. Each piece is drawn once for its
- * size, never stretched, and has two pixels to a unit like everything else.
+ * What the interface is made of: cut stone, old metal and dark veils. Each piece is drawn once for its
+ * size and never stretched.
  */
 
 /** Room around a frame, for what sticks out of it. */
@@ -155,38 +155,33 @@ function tablet(w: number, h: number, color: number, lit: boolean): Frame {
   return { field: field.canvas(), rim: rim.canvas() };
 }
 
-/**
- * Dark ink laid down with a broad brush: full in the middle, with a swollen outline and a few hairs
- * that let go at both ends.
- */
+/** A dark veil to read on, that fades toward both ends and has no edge. */
 export const brush = (w: number, h: number, color: number): HTMLCanvasElement =>
   keep(`b${w}|${h}|${color}`, () => {
-    const [pw, ph] = [Math.round(w * 2), Math.round(h * 2)];
-    const el = makeCanvas(pw, ph);
+    const el = makeCanvas(w * DENSITY, h * DENSITY);
     const g = el.getContext('2d')!;
-    const seed = 932 + ph;
-    const square = ph > 80 ? 3 : 4;
-    const thick = Math.max(3, Math.min(11, Math.round(ph / 9)));
-    // Three washes, each a little smaller than the one below it.
-    [0.3, 0.42, 1].forEach((alpha, layer) => {
-      g.fillStyle = css(color, alpha);
-      for (let y = 0; y < ph; y++) {
-        const inset = layer * 1.5;
-        const v = Math.abs(((y + 0.5) / ph) * 2 - 1) * (1 + (inset * 2) / ph);
-        if (v >= 1) continue;
-        const swell = 0.5 * (1 - (1 - v ** square) ** (1 / square));
-        for (let side = 0; side < 2; side++) {
-          // Hairs lie together in locks, and each lock ends in a point.
-          const lock = Math.floor(y / thick);
-          const pull =
-            dice(lock * 5 + side, seed) * 0.07 +
-            dice(Math.floor(lock / 3) + side * 9, seed + 1) * 0.06;
-          const tip = Math.abs((y % thick) - thick / 2) * (3 + dice(lock, seed + 2) * 5);
-          const x = Math.round(pw * (0.015 + layer * 0.028 + swell * 0.86 + pull) + tip);
-          if (x < pw / 2) g.fillRect(side ? pw / 2 : x, y, pw / 2 - x, 1);
-        }
-      }
-    });
+    const across = g.createLinearGradient(0, 0, el.width, 0);
+    for (const [u, a] of [
+      [0, 0],
+      [0.14, 0.3],
+      [0.32, 0.78],
+      [0.5, 0.88],
+      [0.68, 0.78],
+      [0.86, 0.3],
+      [1, 0],
+    ])
+      across.addColorStop(u, css(color, a));
+    g.fillStyle = across;
+    g.fillRect(0, 0, el.width, el.height);
+    g.globalCompositeOperation = 'destination-in';
+    const edge = Math.min(0.5, (h > 60 ? 30 : 7) / h);
+    const down = g.createLinearGradient(0, 0, 0, el.height);
+    down.addColorStop(0, '#0000');
+    down.addColorStop(edge, '#000');
+    down.addColorStop(1 - edge, '#000');
+    down.addColorStop(1, '#0000');
+    g.fillStyle = down;
+    g.fillRect(0, 0, el.width, el.height);
     return el;
   });
 

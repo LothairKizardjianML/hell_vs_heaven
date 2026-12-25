@@ -115,12 +115,14 @@ export interface Form {
   rim?: readonly [number, number];
 }
 
+/** Layers that a soft shadow is built from. */
+const SOFT = 6;
 /** Light comes from above and a little from the front. */
 const LIGHT = [0.5, -0.87] as const;
 
 /**
- * Paints flat, clean shapes the way animated films do: one colour, a shadow with a hard edge, a
- * line of light, and thin ink around it.
+ * Paints shapes the way old masters laid in armour: a dark ground, soft shadow that gathers at the
+ * edge turned from the light, and one thin line of light on the other.
  */
 export class Brush {
   constructor(
@@ -141,7 +143,7 @@ export class Brush {
   }
 
   form(o: Line, t: Tones, f: Form = {}): void {
-    const { ink = 0.2, shade = 0.8, glint = 0.32, lift = 0, rim = this.back } = f;
+    const { ink = 0.07, shade = 0.8, glint = 0.3, lift = 0, rim = this.back } = f;
     const { g } = this;
     const p = pathOf(o);
     const tone = (i: number): number => toned(t, i + lift);
@@ -158,19 +160,30 @@ export class Brush {
       cy + LIGHT[1] * (v - mid),
     ];
     const wash = g.createLinearGradient(...end(hi), ...end(lo));
-    wash.addColorStop(0, css(tone(3.5)));
-    wash.addColorStop(0.45, css(tone(3)));
-    wash.addColorStop(1, css(tone(2.35)));
+    wash.addColorStop(0, css(tone(3.2)));
+    wash.addColorStop(0.4, css(tone(2.6)));
+    wash.addColorStop(1, css(tone(1.7)));
     g.save();
     g.fillStyle = wash;
     g.fill(p);
     g.clip(p);
-    if (shade) {
-      this.beyond(p, LIGHT[0] * shade, LIGHT[1] * shade, tone(2), 1);
-      this.beyond(p, LIGHT[0] * shade * 0.42, LIGHT[1] * shade * 0.42, tone(1.3), 0.75);
+    // Shadow thickens toward the edge in thin layers, the way oil does.
+    if (shade)
+      for (let i = SOFT; i > 0; i--) {
+        const r = (shade * 1.7 * i) / SOFT;
+        this.beyond(p, LIGHT[0] * r, LIGHT[1] * r, tone(0.7), 0.2);
+      }
+    if (glint) {
+      for (let i = SOFT; i > 0; i--) {
+        const r = (glint * 2.6 * i) / SOFT;
+        this.beyond(p, -LIGHT[0] * r, -LIGHT[1] * r, tone(3.9), 0.13);
+      }
+      this.beyond(p, -LIGHT[0] * glint * 0.42, -LIGHT[1] * glint * 0.42, tone(4.6), 0.7);
     }
-    if (rim[1] > 0) this.beyond(p, 0.34, -0.04, rim[0], rim[1]);
-    if (glint) this.beyond(p, -LIGHT[0] * glint, -LIGHT[1] * glint, tone(4.4), 0.95);
+    if (rim[1] > 0) {
+      this.beyond(p, 0.5, 0, rim[0], rim[1] * 0.3);
+      this.beyond(p, 0.2, -0.02, rim[0], rim[1]);
+    }
     g.restore();
     if (ink) this.contour(p, t[0], ink);
   }
@@ -216,9 +229,9 @@ export class Brush {
 
   /** A strip of metal with a line of ink on both sides, and light along it. */
   trim(o: Line, t: Tones, w: number): void {
-    this.stroke(o, t[0], w + 0.26, 1, 0.8);
-    this.stroke(o, t[3], w, 1, 0.75);
-    this.stroke(o, t[4], w * 0.42, 1);
+    this.stroke(o, t[0], w + 0.14, 0.9, 0.8);
+    this.stroke(o, t[2], w, 1, 0.75);
+    this.stroke(o, t[4], w * 0.42, 0.85);
   }
 
   /** Fine lines cut into metal: a dark one with light caught on its lower lip. */
@@ -282,6 +295,38 @@ export class Brush {
     g.globalAlpha = alpha;
     g.fillStyle = w;
     g.fillRect(x - r, y - r, r * 2, r * 2);
+    g.restore();
+  }
+
+  /** Scratches, soot and dents, scattered over whatever is painted already. */
+  wear(
+    box: readonly [number, number, number, number],
+    seed: number,
+    n: number,
+    dark: number,
+    light: number,
+  ): void {
+    const { g } = this;
+    let q = (seed * 7919 + 13) % 2147483647;
+    const roll = (): number => (q = (q * 48271) % 2147483647) / 2147483647;
+    const [x0, y0, x1, y1] = box;
+    g.save();
+    g.globalCompositeOperation = 'source-atop';
+    g.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const x = x0 + (x1 - x0) * roll();
+      const y = y0 + (y1 - y0) * roll();
+      const cut = roll() < 0.4;
+      const a = cut ? roll() * 1.2 - 0.9 : Math.PI / 2 + (roll() - 0.5) * 0.9;
+      const l = cut ? 0.3 + roll() * 0.9 : 0.6 + roll() * 1.8;
+      g.globalAlpha = cut ? 0.12 + roll() * 0.22 : 0.06 + roll() * 0.12;
+      g.strokeStyle = css(cut && roll() < 0.6 ? light : dark);
+      g.lineWidth = cut ? 0.05 : 0.3 + roll() * 0.7;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+      g.stroke();
+    }
     g.restore();
   }
 

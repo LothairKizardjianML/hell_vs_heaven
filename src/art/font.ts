@@ -2,8 +2,10 @@ import { MARKED, MARKS, SHEET } from './letters';
 import { DENSITY, makeCanvas } from './pixels';
 import { TITLE_PAD, hasTitle, title, titleWidth } from './titles';
 
-/** Sizes here are in pixels, half a unit each, until they leave the file. */
-const PX = 1 / DENSITY;
+/** Sizes here are in the pixels the letters are drawn in, half a unit each, until they leave the file. */
+const PX = 0.5;
+/** Screen pixels to one of those: corners are rounded off in between. */
+const UPON = 2;
 const SPACE = 4;
 /** Room above and below the capitals in a drawn line, for its outline, accents and tails. */
 const [UP, DOWN] = [2, 21];
@@ -71,43 +73,83 @@ export function wrap(text: string, width: number): string[] {
 }
 
 const cache = new Map<string, HTMLCanvasElement>();
-const css = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+/** The outline: how far it reaches each way, darker below, and how strong it is there. */
+const RIM: readonly (readonly [dx: number, dy: number, k: number])[] = [
+  [-1, 0, 1],
+  [1, 0, 1],
+  [0, -1, 1],
+  [0, 1, 1],
+  [-2, 0, 0.7],
+  [2, 0, 0.7],
+  [0, -2, 0.7],
+  [0, 2, 0.95],
+  [-1, 2, 0.8],
+  [1, 2, 0.8],
+  [-1, -1, 0.8],
+  [1, -1, 0.8],
+  [0, 3, 0.7],
+  [0, 4, 0.4],
+];
 
-/** One line of text with room for its outline: one pixel all around, and a second one below. */
+/** One line of text with room for its outline: two pixels to each side, and more below. */
 function render(text: string, color: number, edge: number | null): HTMLCanvasElement {
   const key = `${text}|${color}|${edge}`;
   const known = cache.get(key);
   if (known) return known;
-  if (cache.size > 900) cache.clear();
-  const el = makeCanvas(pixels(text) + 2, UP + DOWN);
-  const g = el.getContext('2d')!;
-  const lay = (dx: number, dy: number): void => {
-    let x = 1 + dx;
-    for (const c of text) {
-      if (c === ' ') {
-        x += SPACE + 1;
-        continue;
-      }
-      const { w, px } = glyph(c);
-      for (const [gx, gy] of px) g.fillRect(x + gx, UP + gy + dy, 1, 1);
-      x += w + 1;
+  if (cache.size > 500) cache.clear();
+  const [w, h] = [pixels(text) + 4, UP + DOWN];
+  const ink = new Float32Array(w * h);
+  let left = 2;
+  for (const c of text) {
+    if (c === ' ') {
+      left += SPACE + 1;
+      continue;
     }
-  };
-  if (edge !== null) {
-    g.fillStyle = css(edge);
-    for (const [dx, dy] of [
-      [-1, 0],
-      [1, 0],
-      [0, -1],
-      [0, 1],
-      [1, 1],
-      [-1, 1],
-      [0, 2],
-    ])
-      lay(dx, dy);
+    const { w: wide, px } = glyph(c);
+    for (const [gx, gy] of px) if (UP + gy >= 0 && UP + gy < h) ink[(UP + gy) * w + left + gx] = 1;
+    left += wide + 1;
   }
-  g.fillStyle = css(color);
-  lay(0, 0);
+  const [bw, bh] = [w * UPON, h * UPON];
+  const at = (x: number, y: number): number =>
+    x < 0 || y < 0 || x >= w || y >= h ? 0 : ink[y * w + x];
+  // How much of a letter covers each pixel: between two drawn ones the edge runs smoothly.
+  const cover = new Float32Array(bw * bh);
+  for (let y = 0; y < bh; y++)
+    for (let x = 0; x < bw; x++) {
+      const [u, v] = [(x + 0.5) / UPON - 0.5, (y + 0.5) / UPON - 0.5];
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      const [fx, fy] = [u - i, v - j];
+      const c =
+        (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) +
+        (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy;
+      cover[y * bw + x] = Math.max(0, Math.min(1, (c - 0.26) / 0.42));
+    }
+  const el = makeCanvas(bw, bh);
+  const g = el.getContext('2d')!;
+  const img = g.createImageData(bw, bh);
+  const [r1, g1, b1] = [color >> 16, (color >> 8) & 255, color & 255];
+  const [r0, g0, b0] = [(edge ?? 0) >> 16, ((edge ?? 0) >> 8) & 255, (edge ?? 0) & 255];
+  for (let y = 0, i = 0; y < bh; y++)
+    for (let x = 0; x < bw; x++, i++) {
+      const a = cover[i];
+      let e = 0;
+      if (edge !== null && a < 1)
+        for (const [dx, dy, k] of RIM) {
+          const [px, py] = [x - dx, y - dy];
+          if (px >= 0 && py >= 0 && px < bw && py < bh) e = Math.max(e, cover[py * bw + px] * k);
+        }
+      const all = a + e * (1 - a);
+      if (all <= 0) continue;
+      // Lit from above, like letters cut in metal.
+      const lit = 1.06 - 0.2 * Math.max(0, Math.min(1, (y / UPON - UP) / 14));
+      const mix = (hi: number, lo: number): number =>
+        Math.min(255, (hi * lit * a + lo * e * (1 - a)) / all);
+      img.data[i * 4] = mix(r1, r0);
+      img.data[i * 4 + 1] = mix(g1, g0);
+      img.data[i * 4 + 2] = mix(b1, b0);
+      img.data[i * 4 + 3] = all * 255;
+    }
+  g.putImageData(img, 0, 0);
   cache.set(key, el);
   return el;
 }
@@ -141,11 +183,12 @@ export function text(
   const img = large ? title(str, size, color, edge) : render(str, color, edge);
   const k = large ? 1 : Math.max(1, Math.round(scale));
   const w = large ? titleWidth(str, size) : measure(str) * k;
-  const [px, py] = large ? [TITLE_PAD, TITLE_PAD] : [PX * k, UP * PX * k];
+  const [px, py] = large ? [TITLE_PAD, TITLE_PAD] : [2 * PX * k, UP * PX * k];
   const left = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
   const old = g.globalAlpha;
   g.globalAlpha = old * Math.min(1, alpha);
-  g.drawImage(img, snap(left - px), snap(y - py), img.width * PX * k, img.height * PX * k);
+  const unit = large ? 1 / DENSITY : (PX / UPON) * k;
+  g.drawImage(img, snap(left - px), snap(y - py), img.width * unit, img.height * unit);
   g.globalAlpha = old;
 }
 

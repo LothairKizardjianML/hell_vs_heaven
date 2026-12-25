@@ -14,8 +14,6 @@ export interface Cutout {
 }
 
 export interface Answer {
-  /** A sheet of a place. */
-  img?: ImageBitmap;
   /** A frame of a figure. */
   cut?: Cutout;
 }

@@ -2,8 +2,9 @@
 
 The game should look like something one patient person carved and painted: ruined grandeur, buildings
 too big for whoever is left in them, old gold light over decay. The mood is that of dark fantasy at
-dusk. No character, place, emblem or lettering comes from another game, and every picture is made by
-code in this repository.
+dusk, and the mood of Elden Ring and Dark Souls 3 is what it is measured against. No character, place,
+emblem or lettering comes from another game. Behind the fight stand old paintings that belong to
+everyone, and all else is drawn by code in this repository.
 
 ## What was wrong before
 
@@ -23,34 +24,31 @@ Written after looking at every screen of the previous look, so that it does not 
 
 ## Rules
 
-1. **Carve, do not texture.** Every form is an outline written by hand, cut like a relief
-   (`src/art/carve.ts`). Its edges face the light or turn from it, and that picks one of six flat
-   tones. No noise, no dithering, no gradient inside a form.
-2. **One light.** It comes from above, a little in front, and out of the picture. A coloured light
-   from behind draws the back edge of each figure.
-3. **One size of pixel.** Two pixels to a unit, for everything: figures, ground, sky, effects,
-   letters. The world is drawn on a film at that size, then shown as large as the camera wants.
-4. **Six tones for a material.** They live in `src/art/tones.ts`, from ink to glint. Shadows lean to
-   violet or green, lights to old gold. Do not invent colours beside them.
-5. **Depth is air.** Far things are the same materials mixed toward the colour of the air
-   (`hazed`), with a veil of fog between one sheet and the next.
-6. **Calm and dense.** Detail gathers at edges and landmarks. Rock goes dark and quiet a few steps
-   in. The band behind the fighters stays pale and soft.
-7. **Wear has a cause.** Rust runs down from rivets, dirt from ledges, steps are hollow in the
-   middle, grass grows where nobody walks.
+1. **Slender.** Whoever fights is about seven heads tall, with long legs, a narrow waist and a small
+   head. A weapon is thinner than one would think, and longer.
+2. **Muted.** Blackened iron, pale plate, bone, dry blood, old brass. Pure colour belongs to fire,
+   magic and danger alone, so that it can be seen.
+3. **One light.** It comes from above, a little in front. Surfaces go softly from lit to dark, with one
+   thin bright edge where they meet the sky. A coloured light from behind draws the back.
+4. **Fine and smooth.** Things that are carved have four pixels to a unit (`DENSITY`), the ground has
+   three, and light and smoke have fewer because they have no edges. Never show a pixel as a square.
+5. **Depth is air.** What is far fades into the colour of the air (`AIR` in `src/scenery/air.ts`).
+   Banks of fog drift between the painting, the ground and the eye.
+6. **Real grain.** All stone and wood gets its grain from one photograph of rock, in the tones of its
+   place. Never lay noise over a thing to make it look rich.
+7. **Wear has a cause.** Rust runs down from rivets, corners are knocked off, courses of stone have
+   fallen out of a wall, grass grows where nobody walks.
 8. **Nothing comes twice in one view** without a difference one can name.
 9. **Blows have weight.** They gather, stop for a moment, land fast, go too far and settle. The
    weapon follows the very sweep that hurts.
-10. **The fight reads first.** Fighters have a dark line around them and the strongest contrast. The
-    edge one stands on is the brightest line near it. Danger from foes is always red.
+10. **The fight reads first.** Paintings are drained of colour and veiled below, so fighters have the
+    strongest contrast. The edge one stands on is the brightest line near it. Danger from foes is
+    always red.
 
 ## Painted figures
 
-The look is moving from carved pixels to painted figures, the way hero games on phones and Japanese
-animation draw them: slender parts, clean ink, flat colour with one hard shadow. The world keeps its
-theme: worn plate, old gold, thorns, decay and dusk. So far this covers the champions of both sides,
-their weapons, their cuts, and invaders. Foes, lords, places, effects and the interface still follow
-the rules above, until they are painted too.
+Champions, their weapons and invaders are painted dolls that move without frames. Foes and lords are
+still carved one frame at a time, until they are painted too.
 
 1. **Parts, not frames.** A figure is a doll (`src/puppet/doll.ts`) of about fifteen pieces. Each is
    painted once, at the size it will be seen, and then moved. Nothing may be redrawn frame by frame.
@@ -62,62 +60,69 @@ the rules above, until they are painted too.
 4. **Looks never touch the rules.** The simulation knows nothing of dolls. Blows still pass through
    the same angles at the same step, and pictures between two steps only show the way
    (`src/core/beat.ts`).
-5. **Ink holds it together.** One dark line runs around the whole figure, a thinner one around each
-   form. Limbs on the far side stand in shadow.
-6. **Light from above and a little in front, warm light on the back.** `Brush.form` does both. One
-   ramp of six colours for a material, from `palette.ts`.
-7. **A face says something.** Calm, fierce, hurt, and a blink now and then.
-8. **The two sides differ in shape.** Hell is spikes, tears and one great horn. Heaven is leaves,
-   feathers and a ring. Second outfits change the colours only.
+5. **Form comes from shading.** `Brush.form` lays soft shadow in many thin layers and one highlight.
+   The line around a figure is only as strong as it must be to part it from the ground.
+6. **Six colours for a material**, from `palette.ts`, and `wear` for scratches and soot.
+7. **No faces.** A visor with embers behind it, or a golden mask without a mouth. What someone feels
+   shows in how they stand.
+8. **The two sides differ in shape.** Hell is spikes, tears and one long horn. Heaven is feathers, a
+   hood and a cracked ring. Second outfits change the colours only.
 
 ## Places
 
-Each has one landmark, one story, and a few colours.
+Each stands before a painting from the eighteenth or nineteenth century, cut, drained and veiled by
+`tools/paintings.py`. The README lists where they come from. A new place needs a painting that nobody
+owns any more, a line in that tool, a colour of air, and a ground in `src/scenery/grounds.ts`.
 
-| Place                   | Landmark                                              | Colours                       |
-| ----------------------- | ----------------------------------------------------- | ----------------------------- |
-| Purgatory Gate          | A door as tall as a mountain, ajar, between penitents | Mauve dusk, one blade of gold |
-| Styx Crossing           | A drowned aqueduct and the ferryman's barge           | Green black, a slit of rust   |
-| Cloud Throne            | A king who died sitting, above a sea of cloud         | Cream, blue shadow, gold      |
-| Broken Causeway         | Endless arches over a chasm in the rain               | Slate, one warm break         |
-| Scales of Minos         | The judge at the bottom of a pit of circles           | Umber, crimson, furnace light |
-| Belfry of the Last Hour | A stopped clock over the roofs at sunset              | Dusty violet, peach           |
+| Place                   | Painting                                      | Colours              |
+| ----------------------- | --------------------------------------------- | -------------------- |
+| Purgatory Gate          | Friedrich, a ruined abbey under the mountains | Mauve, dull yellow   |
+| Styx Crossing           | Böcklin, the island of the dead               | Green black, slate   |
+| Cloud Throne            | Martin, the plains of heaven                  | Cream, pale blue     |
+| Broken Causeway         | Cole, the last column of an empire            | Brown, moonlight     |
+| Scales of Minos         | Martin, the palace of all demons              | Umber, furnace light |
+| Belfry of the Last Hour | Martin, the castle in the gorge               | Grey violet          |
+| Hell, outside           | Martin, the great day of his wrath            | Crimson, storm grey  |
+| Hell, inside            | Loutherbourg, furnaces at night               | Black, orange        |
+| Heaven, outside         | Cole, the garden before the expulsion         | Gold, sage           |
+| Heaven, inside          | Martin, the last judgement                    | Ivory, dust          |
 
 ## Tools
 
-| File             | What it gives                                                             |
-| ---------------- | ------------------------------------------------------------------------- |
-| `art/carve.ts`   | `Slab`: `carve`, `fill`, `line`, `score`, `dots`, `at` to move and turn   |
-| `art/tones.ts`   | `T`: every material                                                       |
-| `art/cloth.ts`   | `drape`, `edges`, `folds`: capes, robes and banners, fold by fold         |
-| `art/figure.ts`  | `Kit` and `drawFigure`: a skeleton that wears hand-drawn parts            |
-| `art/poses.ts`   | Every animation, as key poses                                             |
-| `art/heroes.ts`  | The champions. `art/arms.ts` has their weapons, at five rarities          |
-| `art/paint.ts`   | Skies, clouds, fog, light shafts, weather on stone                        |
-| `art/place.ts`   | Places made of sheets at different depths. One file each in `art/places/` |
-| `art/masonry.ts` | Ground, laid stone by stone, and the thin platforms                       |
-| `art/props.ts`   | Things that stand on the ground, and which place they belong to           |
-| `art/light.ts`   | `glow`, `spot` and `fire`                                                 |
-| `art/bursts.ts`  | Every effect, frame by frame, and the strokes they are made of            |
-| `art/icons.ts`   | `icon` and `weaponArt`, carved at any size                                |
-| `art/etch.ts`    | `Etch`: the calls of `Pix`, but carved                                    |
-| `render/kit.ts`  | Drops, shots and warnings for new content                                 |
+| File            | What it gives                                                           |
+| --------------- | ----------------------------------------------------------------------- |
+| `art/carve.ts`  | `Slab`: `carve`, `fill`, `line`, `score`, `dots`, `at` to move and turn |
+| `art/tones.ts`  | `T`: every material                                                     |
+| `art/cloth.ts`  | `drape`, `edges`, `folds`: capes, robes and banners, fold by fold       |
+| `art/figure.ts` | `Kit` and `drawFigure`: a skeleton that wears hand-drawn parts          |
+| `art/poses.ts`  | Every animation, as key poses                                           |
+| `art/heroes.ts` | The champions. `art/arms.ts` has their weapons, at five rarities        |
+| `art/paint.ts`  | Limbs, ovals, and weather on stone                                      |
+| `art/place.ts`  | A painting with fog and rays of light, behind the fight                 |
+| `scenery/`      | Rock, laid stones, thin platforms, what grows on them, and the air      |
+| `art/airy.ts`   | Melts flat shapes into fire, light and smoke                            |
+| `art/props.ts`  | Things that stand on the ground, and which place they belong to         |
+| `art/light.ts`  | `glow`, `spot` and `fire`                                               |
+| `art/bursts.ts` | Every effect, frame by frame, and the strokes they are made of          |
+| `art/icons.ts`  | `icon` and `weaponArt`, carved at any size                              |
+| `art/etch.ts`   | `Etch`: the calls of `Pix`, but carved                                  |
+| `render/kit.ts` | Drops, shots and warnings for new content                               |
 
 ## New content
 
-`src/render/kit.ts` has what a new spell, weapon or relic needs. Everything it draws keeps to the
-shared grid of pixels and to the light of its side or rarity.
+`src/render/kit.ts` has what a new spell, weapon or relic needs. Everything it draws keeps to
+the light of its side or rarity.
 
-| To draw                         | Call                                                       |
-| ------------------------------- | ---------------------------------------------------------- |
-| Something won, on the ground    | `drawDrop(g, prize, x, y, rarity, age, time)`              |
-| The same, flat, in a menu       | `drawPrize(g, prize, x, y, rarity, zoom)`                  |
-| A shot                          | `drawShot(g, side, x, y, r, angle, time, tones?)`          |
-| Ground that is about to be hit  | `drawWarning(g, side, x, y, w, h, k, time, foe?)`          |
-| A pillar of light               | `column(g, x, y, w, h, tones, alpha, time)`                |
-| A ring, part of one, or a wedge | `ring`, `arc`, `beam`: never the arcs of the canvas itself |
-| A blast, a hit, a pillar        | `fx.play(id, x, y, { ramp, size, height, reach, angle })`  |
-| Something that lasts            | `fx.hold(key, id, x, y, { … })`, once in every frame       |
+| To draw                         | Call                                                      |
+| ------------------------------- | --------------------------------------------------------- |
+| Something won, on the ground    | `drawDrop(g, prize, x, y, rarity, age, time)`             |
+| The same, flat, in a menu       | `drawPrize(g, prize, x, y, rarity, zoom)`                 |
+| A shot                          | `drawShot(g, side, x, y, r, angle, time, tones?)`         |
+| Ground that is about to be hit  | `drawWarning(g, side, x, y, w, h, k, time, foe?)`         |
+| A pillar of light               | `column(g, x, y, w, h, tones, alpha, time)`               |
+| A ring, part of one, or a wedge | `ring`, `arc`, `beam`                                     |
+| A blast, a hit, a pillar        | `fx.play(id, x, y, { ramp, size, height, reach, angle })` |
+| Something that lasts            | `fx.hold(key, id, x, y, { … })`, once in every frame      |
 
 A prize is `{ icon: 'horn' }` or `{ weapon: 'blade', side: 'heaven' }`. The six tones of a side are
 `LIT.hell` and `LIT.heaven`, those of a rarity `RARE[0]` to `RARE[4]`, both in `art/tones.ts`.

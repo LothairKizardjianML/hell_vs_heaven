@@ -1,5 +1,5 @@
 import type { Cutout } from './background';
-import { DENSITY, makeCanvas, type Sprite } from './pixels';
+import { DENSITY, makeCanvas, mix, type Sprite } from './pixels';
 
 /**
  * The one drawing tool behind every asset. Shapes are written down by hand as outlines, then carved
@@ -77,6 +77,23 @@ export interface Cut {
 
 const pack = (c: number, a = 255): number =>
   ((a << 24) | ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 255)) >>> 0;
+
+/** Steps between one tone and the next. */
+const FINE = 12;
+const ramps = new WeakMap<Tones, Uint32Array>();
+/** All the colours from the ink of a material to its glint, ready to be written. */
+function rampOf(t: Tones): Uint32Array {
+  let r = ramps.get(t);
+  if (!r) {
+    r = new Uint32Array(5 * FINE + 1);
+    for (let i = 0; i < r.length; i++) {
+      const lo = Math.min(4, Math.floor(i / FINE));
+      r[i] = pack(mix(t[lo], t[lo + 1], i / FINE - lo));
+    }
+    ramps.set(t, r);
+  }
+  return r;
+}
 
 /** Shared scratch space, grown when needed. */
 let mask = new Uint8Array(1 << 14);
@@ -268,6 +285,7 @@ export class Slab {
         }
     }
     if (cast) this.dim(x0, y0, w, h);
+    const ramp = rampOf(t);
     const up = this.lift + lift;
     // How much each pixel to the right or down loses to `fall`.
     let gx = 0;
@@ -294,11 +312,11 @@ export class Slab {
           const s = Math.sin(tilt) / (d || 1);
           l = (outX[i] * LX + outY[i] * LY) * s + LZ * Math.cos(tilt);
         }
-        let v = l < -0.3 ? 1 : l < 0.16 ? 2 : l < 0.6 ? 3 : l < 0.86 ? 4 : 5;
-        v += up;
+        let v =
+          up +
+          (l < -0.07 ? 2 + (l + 0.07) * 1.6 : l < LZ ? 2 + (l + 0.07) * 1.6 : 3 + (l - LZ) * 5);
         if (fall) v -= Math.max(0, g0 + gx * k + gy * j);
-        v = Math.round(v);
-        this.d[at] = pack(t[v < 0 ? 0 : v > top ? top : v]);
+        this.d[at] = ramp[v <= 0 ? 0 : ((v > top ? top : v) * FINE) | 0];
       }
     }
   }

@@ -215,7 +215,7 @@ export function drawPool(
     const top = y + 0.5 + wave(x + at + 2, 0);
     g.fillStyle = side === 'hell' ? '#26232a' : '#fff8dc';
     const l = 3 + (i % 3) * 1.5;
-    g.fillRect(Math.round((x + at) * 2) / 2, top - 0.5, l, 1);
-    g.fillRect(Math.round((x + at + 1) * 2) / 2, top + 0.5, l - 1.5, 0.5);
+    g.fillRect(x + at, top - 0.5, l, 1);
+    g.fillRect(x + at + 1, top + 0.5, l - 1.5, 0.5);
   }
 }

@@ -1,6 +1,7 @@
 import { Slab } from './carve';
-import { dice, halo } from './paint';
-import { makeCanvas, type Sprite } from './pixels';
+import { airy } from './airy';
+import { dice } from './paint';
+import { DENSITY, makeCanvas, type Sprite } from './pixels';
 
 /** A round glow for lights, laid on by adding. */
 const glows = new Map<number, HTMLCanvasElement>();
@@ -21,8 +22,7 @@ export function glow(color: number): HTMLCanvasElement {
   return el;
 }
 
-const spots = new Map<string, HTMLCanvasElement>();
-/** The light around a far lamp: a few flat rounds with torn edges, one pixel of art for one of the picture. */
+/** The light around a lamp, wide and soft. */
 export function spot(
   g: CanvasRenderingContext2D,
   x: number,
@@ -31,36 +31,8 @@ export function spot(
   color: number,
   alpha: number,
 ): void {
-  const key = `${r}|${color}`;
-  let el = spots.get(key);
-  if (!el) {
-    const s = new Slab(r * 2 + 1, r * 2 + 1, r + 0.5, r + 0.5);
-    halo(
-      s,
-      0,
-      0,
-      r * 0.92,
-      r * 0.84,
-      [
-        [color, 0.62],
-        [color, 0.44],
-        [color, 0.3],
-        [color, 0.19],
-        [color, 0.1],
-      ],
-      r,
-      0.26,
-    );
-    spots.set(key, (el = s.canvas()));
-  }
-  g.globalAlpha = alpha;
-  g.drawImage(
-    el,
-    Math.round((x - r - 0.5) * 2) / 2,
-    Math.round((y - r - 0.5) * 2) / 2,
-    r * 2 + 1,
-    r * 2 + 1,
-  );
+  g.globalAlpha = Math.min(1, alpha);
+  g.drawImage(glow(color), x - r, y - r, r * 2, r * 2);
   g.globalAlpha = 1;
 }
 
@@ -91,7 +63,7 @@ export function fire(id: FlameId, size: number, time: number): Sprite {
 
 function burn(id: FlameId, size: number, t: number): Sprite {
   const [w, h] = [Math.max(6, 26 * size), Math.max(9, 36 * size)];
-  const s = new Slab(w, h + 2, w / 2, h);
+  const s = new Slab(w, h + 2, w / 2, h, size < 0.4 ? DENSITY : 2);
   const colors = FLAMES[id];
   const tongues = size < 0.4 ? 1 : 5;
   colors.forEach((c, k) => {
@@ -133,5 +105,5 @@ function burn(id: FlameId, size: number, t: number): Sprite {
       }
     }
   });
-  return s.sprite();
+  return airy(s.sprite(), size);
 }

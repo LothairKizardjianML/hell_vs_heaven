@@ -15,6 +15,8 @@ export interface Part {
   paint(b: Brush): void;
   /** Light that surrounds it: its reach in units, its colour and its strength. */
   aura?: readonly [number, number, number];
+  /** Never scratched: cloth, light, feathers. */
+  clean?: boolean;
 }
 
 export type LimbId =
@@ -59,6 +61,8 @@ export interface Doll extends Bones {
   actor: Actor;
   ink: number;
   back: readonly [number, number];
+  /** Marks of use to a square unit, and the colours of soot and of bare metal. */
+  wear?: readonly [number, readonly [number, number]];
   limbs: Partial<Record<LimbId, Part>>;
   /** Drawn over the near shoulder only, when it is not the same as the far one. */
   chest: Part;
@@ -85,7 +89,7 @@ export interface Tex {
 }
 
 /** Thickness of the line around the whole figure, in units. */
-export const CONTOUR = 0.2;
+export const CONTOUR = 0.07;
 /** Pixels to a unit that pieces are painted at. The next larger one is taken. */
 const FINE = [3, 5, 8, 12, 20] as const;
 export const fineFor = (k: number): number => FINE.find((f) => f >= k * 0.85) ?? FINE[4];
@@ -109,7 +113,10 @@ export function bake(part: Part, doll: Doll, k: number, far: boolean): Tex {
   const img = makeCanvas(w * k, h * k);
   const g = img.getContext('2d')!;
   g.setTransform(k, 0, 0, k, -x * k, -y * k);
-  part.paint(new Brush(g, doll.back));
+  const b = new Brush(g, doll.back);
+  part.paint(b);
+  if (doll.wear && !part.clean)
+    b.wear(part.box, w * 31 + h * 17, Math.round(w * h * doll.wear[0]), ...doll.wear[1]);
   if (far) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-atop';

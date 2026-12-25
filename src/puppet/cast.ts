@@ -12,11 +12,11 @@ const dolls = new Map<string, Doll>();
 
 /** Length and half width of those so big that the ground stops them. */
 const REACH: Partial<Record<WeaponClass, readonly [number, number]>> = {
-  hellfang: [27, 2.6],
-  maul: [27, 7.4],
-  blade: [27.6, 1.8],
-  lance: [39.8, 2.8],
-  censer: [29, 6],
+  hellfang: [27, 1.8],
+  maul: [26.6, 5.4],
+  blade: [27.6, 1.1],
+  lance: [39.8, 1.8],
+  censer: [28.8, 4],
 };
 
 const actorFor = (cls: WeaponClass): Actor => ({

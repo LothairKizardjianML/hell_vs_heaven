@@ -4,7 +4,7 @@ import { FILM } from '../render/anim';
 import { Slab } from '../art/carve';
 import { paragraph, text } from '../art/font';
 import { fire } from '../art/light';
-import { DENSITY, mix, paste, type Sprite } from '../art/pixels';
+import { mix, paste, type Sprite } from '../art/pixels';
 import { drawPlace, paintAhead, type PlaceId } from '../art/place';
 import { drawTerrain, type Terrain } from '../art/terrain';
 import { metal } from '../art/titles';
@@ -184,7 +184,13 @@ function drawGround(g: CanvasRenderingContext2D, side: Faction, i: number, time:
     grounds.set(side + i, (t = drawTerrain(map, HOMES[side], (side === 'hell' ? 5 : 8) + i * 6)));
   }
   if (!t.reach(0, 320, 3)) t.more();
-  g.drawImage(t.img, 0, STAND - 4 * TILE, t.img.width / DENSITY, t.img.height / DENSITY);
+  // Without the first row, where a roof would begin.
+  const row = t.img.height / 12;
+  g.drawImage(
+    t.img,
+    ...([0, row, t.img.width, t.img.height - row] as const),
+    ...([0, STAND - 3 * TILE, 20 * TILE, 11 * TILE] as const),
+  );
   for (const l of t.lights)
     if (l.flame) paste(g, fire(side, l.flame, time + l.x), l.x, l.y + STAND - 4 * TILE);
   for (const [y, a] of [

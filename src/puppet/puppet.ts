@@ -214,9 +214,9 @@ export class Puppet {
         out.push({ key, at, deg, far, sx: 0.8 + s * 0.2, sy: s });
       }
     };
-    row('quill', 9, (v) => 1.12 - v * 0.52 + o * 0.12, 1);
-    row('down', 8, (v) => 1.25 - v * 0.35, 0.92);
-    row('down', 7, (v) => 0.72 - v * 0.12, 0.84);
+    row('quill', 13, (v) => 1.12 - v * 0.52 + o * 0.12, 1);
+    row('down', 12, (v) => 1.25 - v * 0.35, 0.92);
+    row('down', 10, (v) => 0.72 - v * 0.12, 0.84);
     return out;
   }
 
@@ -313,12 +313,12 @@ export class Puppet {
       g.stroke();
     };
     g.lineJoin = 'round';
-    line(0xf4ead0, 0.28, at(-3.8, -14.4), nock, at(-3.8, 14.4));
+    line(0xd8ccb0, 0.14, at(-3.8, -14.4), nock, at(-3.8, 14.4));
     if (!drawn) return;
-    line(this.doll.ink, 0.95, nock, at(6.4, 0));
-    line(arrow, 0.5, nock, at(6, 0));
-    line(0xfffbe8, 0.8, at(6, 0), at(7.6, 0));
-    line(0xfffbe8, 0.9, nock, at(grip * p.two + 1.8, 0));
+    line(this.doll.ink, 0.5, nock, at(6.4, 0));
+    line(arrow, 0.28, nock, at(6, 0));
+    line(0xfffbe8, 0.42, at(6, 0), at(7.6, 0));
+    line(0xfffbe8, 0.5, nock, at(grip * p.two + 1.8, 0));
   }
 
   /** Moves on to the time of `s` and draws the figure. `flat` paints all of it in one colour. */
@@ -366,7 +366,8 @@ export class Puppet {
       const [rx, ry] = out(at);
       const chain = this.chains[i];
       chain.move(dt, rx, ry, deg * facing + (spin / RAD) * -1, floor);
-      return () => new Ribbon(g, chain.x, chain.y, facing, c.wide, s.time + i, c.ripple);
+      return () =>
+        new Ribbon(g, chain.x, chain.y, facing, c.wide, s.time + i, c.ripple, floor + 0.3);
     });
     const { behind, back, front } = this.lay(p, j, this.mood(s.mood));
     g.save();

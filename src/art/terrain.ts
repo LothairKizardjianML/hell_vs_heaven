@@ -1,12 +1,15 @@
 import { Slab, type Tones } from './carve';
 import { glow } from './light';
-import { GROUNDS, layBlocks, ledge, type Block, type GroundId } from './masonry';
 import { dice } from './paint';
-import { DENSITY, makeCanvas } from './pixels';
+import { DENSITY, css, makeCanvas } from './pixels';
 import { FURNITURE, PROPS, type Prop, type PropId } from './props';
 import { T } from './tones';
 import { T as Tile, TILE, type TileMap } from '../sim/tilemap';
 import type { StageSpec } from '../content/stages';
+import { AIR } from '../scenery/air';
+import { FINE, layGround } from '../scenery/ground';
+import { GROUNDS, type GroundId } from '../scenery/grounds';
+import { lay, sheetOf } from '../scenery/rock';
 
 export { glow };
 export type Theme = StageSpec['theme'];
@@ -42,16 +45,51 @@ export interface Terrain {
 /** Maps are drawn in strips this many tiles wide, so that entering one does not stop the game. */
 const STRIP = 4;
 
+/** Furniture stands behind the edge of the floor, a little in shadow. */
+interface Stand {
+  x: number;
+  y: number;
+  id: PropId;
+  seed: number;
+  flip: number;
+}
+
+const carved = new Map<string, HTMLCanvasElement>();
+/** Room around a piece of furniture for what sticks out of it. */
+const ROOM = 8;
+function furniture(id: PropId, seed: number, haze: number): HTMLCanvasElement {
+  const key = `${id}|${seed}|${haze}`;
+  let c = carved.get(key);
+  if (c) return c;
+  const prop: Prop = PROPS[id];
+  const s = new Slab(
+    prop.half * 2 + ROOM * 2,
+    prop.tall + ROOM * 2,
+    prop.half + ROOM,
+    prop.tall + ROOM,
+  );
+  prop.draw(s, seed);
+  c = s.canvas();
+  const g = c.getContext('2d')!;
+  // The grain of old things, then the air between them and the eye.
+  g.globalCompositeOperation = 'source-atop';
+  g.globalAlpha = 0.16;
+  g.fillStyle = lay(g, sheetOf(T.ash, 0, 5), seed * 31, seed * 17, 300);
+  g.fillRect(0, 0, c.width, c.height);
+  const air = g.createLinearGradient(0, 0, 0, c.height);
+  air.addColorStop(0, css(haze));
+  air.addColorStop(1, '#000000');
+  g.globalAlpha = 0.24;
+  g.fillStyle = air;
+  g.fillRect(0, 0, c.width, c.height);
+  carved.set(key, c);
+  return c;
+}
+
 export function drawTerrain(map: TileMap, place: GroundId, seed: number): Terrain {
-  const ground = GROUNDS[place];
-  const s = new Slab(map.pxW, map.pxH);
   const lights: Light[] = [];
   const pools: Pool[] = [];
-  const blocks: Block[] = [
-    ...furnish(map, place, seed, lights),
-    ...shelves(map, place, seed),
-    ...layBlocks(map, ground, seed),
-  ];
+  const stands = furnish(map, place, seed, lights);
   for (let ty = 0; ty < map.h; ty++)
     for (let tx = 0; tx < map.w; tx++) {
       if (map.get(tx, ty) !== Tile.Hazard || map.get(tx - 1, ty) === Tile.Hazard) continue;
@@ -67,17 +105,12 @@ export function drawTerrain(map: TileMap, place: GroundId, seed: number): Terrai
       });
     }
 
-  const img = makeCanvas(s.w, s.h);
+  const haze = AIR[place];
+  const bed = layGround(map, GROUNDS[place], haze, seed);
+  const img = makeCanvas(map.pxW * FINE, map.pxH * FINE);
   const g = img.getContext('2d')!;
-  const data = new ImageData(new Uint8ClampedArray(s.d.buffer as ArrayBuffer), s.w, s.h);
   const wide = STRIP * TILE;
   const count = Math.ceil(map.w / STRIP);
-  const strips: Block[][] = Array.from({ length: count }, () => []);
-  for (const b of blocks) {
-    const from = Math.max(0, Math.floor(b.x / wide));
-    const to = Math.min(count - 1, Math.floor((b.x + b.w) / wide));
-    for (let i = from; i <= to; i++) strips[i].push(b);
-  }
   const done = new Array<boolean>(count).fill(false);
   let left = count;
   let near = 0;
@@ -85,10 +118,37 @@ export function drawTerrain(map: TileMap, place: GroundId, seed: number): Terrai
     if (done[i]) return;
     done[i] = true;
     left--;
-    const x = i * wide * DENSITY;
-    s.clip = [x, x + wide * DENSITY];
-    for (const b of strips[i]) b.draw(s);
-    g.putImageData(data, 0, 0, x, 0, wide * DENSITY, s.h);
+    const x = i * wide;
+    // Painted apart, because shadows are laid on whatever is there already.
+    const c = (sheet ??= makeCanvas(wide * FINE, map.pxH * FINE));
+    if (c.height < map.pxH * FINE) c.height = map.pxH * FINE;
+    const h = c.getContext('2d')!;
+    h.setTransform(1, 0, 0, 1, 0, 0);
+    h.clearRect(0, 0, c.width, c.height);
+    h.setTransform(FINE, 0, 0, FINE, -x * FINE, 0);
+    h.save();
+    bed.strip(h, x, wide);
+    h.restore();
+    g.save();
+    g.setTransform(FINE, 0, 0, FINE, 0, 0);
+    g.beginPath();
+    g.rect(x, 0, wide, map.pxH);
+    g.clip();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    for (const p of stands) {
+      const { half, tall }: Prop = PROPS[p.id];
+      const reach = half + ROOM;
+      if (p.x + reach < x || p.x - reach > x + wide) continue;
+      const pic = furniture(p.id, p.seed, haze);
+      g.save();
+      g.translate(p.x, p.y + 0.5);
+      g.scale(p.flip, 1);
+      g.drawImage(pic, -reach, -tall - ROOM, pic.width / DENSITY, pic.height / DENSITY);
+      g.restore();
+    }
+    g.drawImage(c, 0, 0, c.width, map.pxH * FINE, x, 0, wide, map.pxH);
+    g.restore();
   };
   return {
     img,
@@ -115,38 +175,19 @@ export function drawTerrain(map: TileMap, place: GroundId, seed: number): Terrai
     },
   };
 }
+let sheet: HTMLCanvasElement | null = null;
 
 /** Places on Heaven's side, where light pools instead of lava. */
 const HEAVENLY = new Set<GroundId>(['throne', 'belfry', 'terraces', 'cloister']);
 
-function shelves(map: TileMap, place: GroundId, seed: number): Block[] {
-  const out: Block[] = [];
-  for (let ty = 0; ty < map.h; ty++)
-    for (let tx = 0; tx < map.w; tx++) {
-      if (map.get(tx, ty) !== Tile.Platform || map.get(tx - 1, ty) === Tile.Platform) continue;
-      let n = 1;
-      while (map.get(tx + n, ty) === Tile.Platform) n++;
-      const [x, y, w] = [tx * TILE, ty * TILE, n * TILE];
-      const draw = (s: Slab): void => ledge(s, GROUNDS[place], x, y, w, seed + tx * 5 + ty);
-      out.push({ x: x - 8, y: y - 34, w: w + 16, h: 60, draw });
-    }
-  return out;
-}
-
 /** Puts things on the floors: a few together, then nothing for a while. */
-function furnish(map: TileMap, place: GroundId, seed: number, lights: Light[]): Block[] {
-  const out: Block[] = [];
+function furnish(map: TileMap, place: GroundId, seed: number, lights: Light[]): Stand[] {
+  const out: Stand[] = [];
   const kinds: readonly PropId[] = FURNITURE[place];
   const put = (id: PropId, x: number, y: number, n: number): void => {
     const prop: Prop = PROPS[id];
     const flip = dice(seed + n, 3) < 0.5 ? -1 : 1;
-    out.push({
-      x: x - prop.half - 6,
-      y: y - prop.tall,
-      w: prop.half * 2 + 12,
-      h: prop.tall,
-      draw: (s) => s.at(x, y + 0.5, 0, () => prop.draw(s, seed + n), flip, 1),
-    });
+    out.push({ x, y, id, seed: seed + n, flip });
     for (const [fx, fy, size] of prop.fire ?? [])
       lights.push({
         x: x + fx * flip,

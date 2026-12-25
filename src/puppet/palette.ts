@@ -1,10 +1,22 @@
 import type { Tones } from '../art/carve';
 
 /**
- * Colours of the painted figures: ink, two shadows, the colour itself, light and glint. Richer than
- * the stone around them, but from the same dusk: shadows lean to violet, lights to old gold.
+ * Colours of the painted figures: ink, two shadows, the colour itself, light and glint. Muted, as if
+ * seen through dust: metal is dark until light strikes it, and only fire and grace are bright.
  */
 export const P = {
+  /** Steel that went through fire and was never cleaned. */
+  scorched: [0x070709, 0x141417, 0x25252a, 0x3e3d42, 0x7c7670, 0xe0d2bc],
+  /** Steel that was silver, under rain and candle smoke. */
+  pale: [0x14161a, 0x363a40, 0x5f646a, 0x959894, 0xcdc9ba, 0xfff8e4],
+  brass: [0x140e08, 0x35260f, 0x5e4520, 0x8e6f36, 0xc6a45a, 0xf8e6b0],
+  oxblood: [0x100507, 0x260a0d, 0x431316, 0x651f1f, 0x8c3a2e, 0xc67a56],
+  slate: [0x0c1015, 0x1c232b, 0x323c46, 0x505c66, 0x7a8688, 0xbcc0b6],
+  sackcloth: [0x1c1814, 0x443c32, 0x71675a, 0xa39985, 0xd2c8b0, 0xf8f0dc],
+  soot: [0x060608, 0x100f13, 0x1c1a1f, 0x2e2a2f, 0x4c4546, 0x8a7c70],
+  mail: [0x08080a, 0x17171a, 0x2a2a2e, 0x434346, 0x716e6a, 0xc4bcac],
+  moss: [0x080c0a, 0x18211c, 0x2e3b31, 0x4c5c4a, 0x84906c, 0xdadcb0],
+  driftwood: [0x14100e, 0x342a24, 0x5a4a3e, 0x87735e, 0xb8a488, 0xeee0c4],
   /** Black plate with the violet of a bruise in it. */
   night: [0x0a0810, 0x1c1824, 0x302a3c, 0x4a4258, 0x7f748c, 0xe2d2cc],
   /** Plate that was white before it fell from the sky. */

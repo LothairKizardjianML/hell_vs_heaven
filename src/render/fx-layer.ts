@@ -424,8 +424,8 @@ export class FxLayer {
         const e: Effect = BURSTS[l.id];
         if ((layer === 'back') !== (e.back ?? false)) continue;
         const i = Math.floor(l.age / e.hold) % e.frames;
-        const x = Math.round(l.x * 2) / 2;
-        const y = Math.round((l.y - (e.above ? (l.ask.height ?? 0) : 0)) * 2) / 2;
+        const x = l.x;
+        const y = l.y - (e.above ? (l.ask.height ?? 0) : 0);
         const shine = burstLight(l.id, i, l.ask);
         if (shine) {
           const [dy, r, a] = shine;

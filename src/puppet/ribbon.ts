@@ -17,6 +17,8 @@ export class Ribbon {
     /** Seconds, for the ripples that run through it. */
     readonly time: number,
     private readonly ripple = 0,
+    /** Height of the ground, which cloth lies on and does not sink into. */
+    private readonly floor = Infinity,
   ) {
     const beads = x.length;
     const fine = 3;
@@ -60,7 +62,10 @@ export class Ribbon {
     const ny = na[1] + (nb[1] - na[1]) * k;
     const sway = this.ripple * v * Math.sin(v * 5 - this.time * 4.6 + u * 1.9);
     const half = this.wide(v) * u + sway;
-    return [a[0] + (b[0] - a[0]) * k + nx * half, a[1] + (b[1] - a[1]) * k + ny * half];
+    return [
+      a[0] + (b[0] - a[0]) * k + nx * half,
+      Math.min(this.floor, a[1] + (b[1] - a[1]) * k + ny * half),
+    ];
   }
 
   /** Lays the outline of a strip. Each end is a list of places, so that hems can be torn. */

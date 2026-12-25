@@ -263,7 +263,7 @@ export class SpellFx {
     const { facing = 1, rot = 0, flash = false, scale = 1, alpha = 1 } = o;
     g.save();
     g.globalAlpha *= alpha;
-    g.translate(Math.round(x * 2) / 2, Math.round(y * 2) / 2);
+    g.translate(x, y);
     if (facing < 0) g.scale(-1, 1);
     if (rot) g.rotate(rot);
     paste(g, flash ? { ...s, img: silhouette(s.img) } : s, 0, 0, scale);

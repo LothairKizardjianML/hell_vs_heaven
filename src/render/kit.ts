@@ -3,7 +3,7 @@ import { burst, burstLight, type Asked } from '../art/bursts';
 import { ARM_SIZE, SIZE, icon, weaponArt, type IconId } from '../art/icons';
 import { spot } from '../art/light';
 import { droppedWeapon } from '../art/pickups';
-import { css, outline, paste } from '../art/pixels';
+import { DENSITY, css, outline, paste } from '../art/pixels';
 import { LIT, RARE } from '../art/tones';
 import type { Faction } from '../content/factions';
 import type { WeaponClass } from '../content/weapons';
@@ -31,7 +31,7 @@ export function drawPrize(
   const img = own
     ? icon(prize.icon, zoom)
     : weaponArt(prize.weapon, prize.side, rarity, (zoom * SIZE) / ARM_SIZE);
-  const [w, h] = [img.width / 2, img.height / 2];
+  const [w, h] = [img.width / DENSITY, img.height / DENSITY];
   g.drawImage(img, snap(x - w / 2), snap(y - h / 2), w, h);
 }
 

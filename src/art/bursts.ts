@@ -1,3 +1,4 @@
+import { airy } from './airy';
 import { Slab, type Tones } from './carve';
 import { dice, drift } from './paint';
 import type { Sprite } from './pixels';
@@ -1195,6 +1196,8 @@ export const isBurst = (id: string): id is BurstId => id in BURSTS;
 /** Turned pictures are made for this many directions. */
 const TURNS = 32;
 const pictures = new Map<string, Sprite>();
+/** Pixels to a unit: light and smoke have no hard edges, so they need fewer. */
+const SOFT = 2;
 
 export interface Asked extends BurstSpec {
   c: Tones;
@@ -1228,9 +1231,9 @@ export function burst(id: BurstId, i: number, o: Asked): Sprite {
   let s = pictures.get(key);
   if (!s) {
     const [side, up, down] = e.room(m).map(Math.ceil);
-    const slab = new Slab(side * 2, up + down, side, up);
+    const slab = new Slab(side * 2, up + down, side, up, SOFT);
     slab.at(0, 0, (turn / TURNS) * 360, () => e.draw(slab, m));
-    pictures.set(key, (s = slab.sprite()));
+    pictures.set(key, (s = airy(slab.sprite(), 1, m.i + m.v * 7)));
   }
   return s;
 }

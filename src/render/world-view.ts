@@ -23,7 +23,7 @@ import {
 import { drawTerrain, glow, plankArt, type Light, type Terrain, type Theme } from '../art/terrain';
 import { fire, type FlameId } from '../art/light';
 import { dice } from '../art/paint';
-import { drawPlace, type PlaceId } from '../art/place';
+import { drawMist, drawPlace, type PlaceId } from '../art/place';
 import { FACTIONS, type Faction } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
 import { MOVES, strokeOf } from '../content/weapons';
@@ -1118,7 +1118,7 @@ export class WorldView {
     }
     const g = film.getContext('2d')!;
     g.setTransform(this.fine, 0, 0, this.fine, 0, 0);
-    g.imageSmoothingEnabled = false;
+    g.imageSmoothingEnabled = true;
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     const { world } = this;
@@ -1134,8 +1134,8 @@ export class WorldView {
     const { k } = this.between;
     const { time, cam, was } = this;
     const { zoom } = cam;
-    // Carved things stay sharp at any whole multiple of the size they were made at.
-    this.fine = DENSITY * Math.max(1, Math.ceil(screen.getTransform().a / DENSITY));
+    // No finer than the screen can show, and no finer than things are made.
+    this.fine = Math.max(2, Math.min(DENSITY, Math.ceil(screen.getTransform().a)));
     this.time = lerp(was.time, time, k);
     cam.zoom = lerp(was.zoom, zoom, k);
     this.glide.show(k, () => this.picture(screen, view, k, props));
@@ -1224,6 +1224,10 @@ export class WorldView {
       const bob = Math.sin(this.time * 6) * 1.5;
       text(g, `${props.key}  ${t}`, x, y - 8 + bob, { align: 'center', color: 0xffe9a0 });
     }
+    g.save();
+    g.translate(camX, camY);
+    drawMist(g, this.place, camX - world.map.pxW / 2, vw + 1, vh + 1, this.time);
+    g.restore();
     this.show(screen, view, cam.x - sx - camX, cam.y - sy - camY, vw, vh);
   }
 
@@ -1240,9 +1244,9 @@ export class WorldView {
     // At rest every pixel of the film falls on one of the screen. Any other zoom is smoothed.
     const plain = Math.abs(w - view.w) < 0.01;
     const at = (v: number): number => (plain ? Math.round(v * k) : v * k);
-    g.imageSmoothingEnabled = !plain;
+    g.imageSmoothingEnabled = true;
     g.drawImage(this.film, at(x), at(y), w * k, h * k, view.x, view.y, view.w, view.h);
-    g.imageSmoothingEnabled = false;
+    g.imageSmoothingEnabled = true;
     g.drawImage(vignette(), view.x, view.y, view.w, view.h);
     for (const f of this.flashes) {
       g.globalAlpha = f.k;
@@ -1380,8 +1384,8 @@ export class WorldView {
     g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < e.marks.n; i++) {
       const a = this.time * 2.4 + i * Math.PI;
-      const x = Math.round((e.x + Math.cos(a) * (e.w / 2 + 9)) * 2) / 2;
-      const top = Math.round((y - 4 + Math.sin(a) * 5) * 2) / 2;
+      const x = e.x + Math.cos(a) * (e.w / 2 + 9);
+      const top = y - 4 + Math.sin(a) * 5;
       star(g, x, top);
     }
     g.globalCompositeOperation = 'source-over';
@@ -1403,7 +1407,7 @@ export class WorldView {
           const x = lerp(f.x, f.to.x, q);
           const y = lerp(f.y, f.to.y - 14, q) - Math.sin(q * Math.PI) * (18 + i * 8);
           g.globalAlpha = alpha;
-          star(g, Math.round(x * 2) / 2, Math.round(y * 2) / 2);
+          star(g, x, y);
         }
       }
     g.globalAlpha = 1;
@@ -1748,7 +1752,7 @@ export class WorldView {
       const q = (this.time * 0.9 + i / 7) % 1;
       const x = lerp(e.x + e.facing * 6, dead.x, q);
       const y = lerp(e.y - 24, dead.y - 8, q) - Math.sin(q * Math.PI) * 22;
-      g.fillRect(Math.round(x * 2) / 2 - 0.5, Math.round(y * 2) / 2 - 0.5, 1.5, 1.5);
+      g.fillRect(x - 0.5, y - 0.5, 1.2, 1.2);
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';

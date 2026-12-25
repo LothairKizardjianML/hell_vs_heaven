@@ -1,389 +1,345 @@
 import type { Tones } from '../art/carve';
-import { eye, lock, tabard } from './common';
+import { mail, plume, rag, sized } from './common';
 import type { Cloth, Doll, Mood, Part } from './doll';
 import { P } from './palette';
 
 /**
- * The Damned: a prince who was crowned below. Black plate edged in gold that has gone dull, a crown
- * grown together with his horns, ash-white hair, and coals where his heart should be.
+ * The Damned: a knight who swore to a king that burned. Thin as a blade in blackened plate, a helm
+ * that closed over him and never opened again, and a crown of thorns driven through the steel.
  */
 export interface DamnedDress {
   plate: Tones;
   trim: Tones;
   cloth: Tones;
-  lining: Tones;
-  hair: Tones;
-  skin: Tones;
+  wrap: Tones;
+  horn: Tones;
   fire: Tones;
 }
 
 const thigh = (d: DamnedDress): Part => ({
-  box: [-3, -2, 3.4, 8],
+  box: [-2.2, -2, 2.4, 8.6],
   paint(b) {
-    b.form('-1.9,-1.4 1.8,-1.4 2.1,1.6 1.5,4.6 !1.3,7.2 !-1.1,7.2 -1.7,4.2 -2.2,1.4', P.leather, {
-      lift: -0.6,
+    mail(b, '-1.4,-1.4 1.35,-1.4 1.45,1.8 1,5 !.8,8.2 !-.8,8.2 -1.05,5 -1.5,1.6');
+    b.form('!-1.35,.9 .2,.4 !1.5,.8 1.4,3 1,5.4 !.85,6.9 !-.85,6.9 -1.05,5 -1.45,2.8', d.plate, {
+      shade: 0.6,
     });
-    b.form('!-1.9,.2 .4,-.6 !2.3,.1 2.5,2.4 1.9,4.6 !.7,5.9 -1.1,4.8 -2.1,2.6', d.plate, {
-      shade: 1,
-    });
-    b.trim('-1.9,2.8 -.8,4.6 .7,5.6 1.7,4.5 2.4,2.5', d.trim, 0.25);
-    b.stroke('.5,.1 .9,2 .7,4.6', d.plate[4], 0.3, 0.8);
+    b.stroke('.5,1 .65,3.4 .35,6.6', d.plate[4], 0.16, 0.8);
+    b.engrave('-1.3,2.4 0,3 1.35,2.3', d.plate, 0.12);
+    b.trim('-1.25,1 .2,.6 1.4,.95', d.trim, 0.13);
   },
 });
 
 const shin = (d: DamnedDress): Part => ({
-  box: [-3, -3, 4.4, 8],
+  box: [-2.8, -2.6, 2.8, 8.4],
   paint(b) {
-    b.form('!-1.5,-.4 1.3,-.6 1.9,1.8 1.3,4.4 !1.1,7 !-.9,7 -1.3,4.4 -2.1,2', d.plate, {
-      shade: 1,
+    b.form('!-.95,-.3 1,-.3 1.3,1.6 .95,4.4 !.7,7.6 !-.65,7.6 -.95,4.8 -1.5,2.3', d.plate, {
+      shade: 0.6,
     });
-    b.stroke('.7,.6 1,2.8 .5,6.6', d.plate[4], 0.34, 0.9);
-    b.trim('-1.2,5.9 .1,5.5 1.2,5.8', d.trim, 0.24);
-    b.stroke('-1.3,2.2 -.4,3.4 -.9,4.8', d.plate[1], 0.24, 0.9);
-    // A knee like the beak of a bird.
-    b.form('!-1.8,-.3 -1.3,-1.8 .6,-2.2 !3.9,-2.3 2.3,-.6 !1.4,1.7 -.2,1.1', d.plate, {
-      shade: 0.7,
+    // The shinbone of the plate, sharp as a keel.
+    b.stroke('.55,1 .75,3 .3,7.4', d.plate[5], 0.15, 0.75);
+    b.stroke('-.8,1.8 -.5,4 -.35,7', d.plate[0], 0.14, 0.7);
+    b.trim('-.85,6.5 0,6.25 .8,6.45', d.trim, 0.12);
+    b.form('!-.9,-.9 !-2.3,-1.9 !-1.1,.6', d.plate, { shade: 0.3 });
+    b.form('!-1.15,.5 -1.1,-.9 .1,-1.6 !2.1,-1.5 1.7,-.2 !1.15,1.3 0,1.5', d.plate, {
+      shade: 0.5,
     });
-    b.trim('-1.5,-.2 .3,.3 1.5,1.3', d.trim, 0.21);
-    b.gem(0.5, -0.8, 0.44, d.fire, d.trim);
+    b.stroke('-.8,-.6 .3,-1.1 1.6,-1.2', d.plate[5], 0.12, 0.7);
   },
 });
 
 const foot = (d: DamnedDress): Part => ({
-  box: [-3, -2.4, 6.4, 2],
+  box: [-2, -2, 5.4, 1.9],
   paint(b) {
-    b.form('!-1.5,-1.6 .9,-1.7 1.8,-.7 3.6,.2 !5.7,1.3 !-2.1,1.4 -2.3,.2', d.plate, { shade: 0.5 });
-    b.stroke('.5,-1 1.2,-.1 1,1.2', d.plate[0], 0.2);
-    b.stroke('1.9,-.4 2.3,.3 2.1,1.2', d.plate[0], 0.2);
-    b.trim('-1.6,-1.2 -.2,-.9 1.1,-1.3', d.trim, 0.22);
-    b.stroke('-1.8,1.15 1.4,1.1 5.2,1.2', d.trim[3], 0.3);
+    b.form('!-.62,-1.3 .5,-1.4 1.1,-.4 2.4,.6 !4.8,1.38 !-.75,1.4 !-1.1,1.1 -.95,.2', d.plate, {
+      shade: 0.45,
+    });
+    for (const o of ['.7,-1 1,-.2 .7,1.2', '1.5,-.2 1.8,.4 1.6,1.3', '2.4,.4 2.6,.8 2.5,1.3'])
+      b.stroke(o, d.plate[0], 0.13, 0.9);
+    b.stroke('.9,-1 1.9,.1 3.4,.8', d.plate[4], 0.12, 0.7);
   },
 });
 
 const upper = (d: DamnedDress): Part => ({
-  box: [-2.6, -2, 2.6, 6.4],
+  box: [-1.8, -1.6, 1.8, 6.4],
   paint(b) {
-    b.form('-1.4,-1.2 1.3,-1.2 1.5,1.4 !1.2,5.5 !-1.1,5.5 -1.5,1.4', P.leather, { lift: -0.6 });
-    b.form('!-1.6,1.6 1.5,1.5 1.6,3 !1.4,4.7 -1.3,4.8', d.plate, { shade: 0.6 });
-    b.trim('-1.5,4.5 0,4.8 1.4,4.4', d.trim, 0.2);
+    mail(b, '-.95,-1 .95,-1 1.05,1.6 !.75,6 !-.75,6 -1,1.6');
+    b.form('!-1,1.6 0,1.4 !1.05,1.6 1,3.2 !.8,4.9 0,5.1 !-.85,4.9 -1,3.2', d.plate, {
+      shade: 0.45,
+    });
+    b.stroke('.4,1.8 .5,3.2 .3,4.8', d.plate[4], 0.13, 0.75);
   },
 });
 
 const fore = (d: DamnedDress): Part => ({
-  box: [-5, -3.6, 3.2, 6.2],
+  box: [-3.4, -2.2, 1.9, 6.4],
   paint(b) {
-    b.form('!-1.6,-.8 1.4,-1 2,1.2 1.4,3.6 !1.1,5.3 !-1.1,5.3 -1.5,3.4 -2,1.2', d.plate, {
-      shade: 0.9,
+    mail(b, '-.75,-.6 .75,-.6 .8,1.4 !-.8,1.4');
+    b.form('!-.95,.6 0,.3 !1,.5 1.1,1.7 .75,4 !.95,5.7 !-.85,5.8 -.75,4 -1.15,1.8', d.plate, {
+      shade: 0.5,
     });
-    // The elbow runs out into a thorn.
-    b.form('!1.7,.7 .6,-1.6 -1.2,-1.9 !-4.4,-3 -2.9,-.8 !-1.7,1.3', d.plate, { shade: 0.6 });
-    b.trim('-1.8,1.2 0,.6 1.8,.8', d.trim, 0.21);
-    b.trim('-1.2,4.7 0,4.4 1.2,4.6', d.trim, 0.25);
-    b.stroke('.6,1.6 .7,3 .4,4', d.plate[4], 0.3);
+    b.stroke('.45,.9 .5,2.6 .3,5', d.plate[5], 0.13, 0.75);
+    b.trim('-.75,4.7 0,4.5 .8,4.6', d.trim, 0.11);
+    // A single thorn at the elbow.
+    b.form('!.95,.3 .7,-.9 -.3,-1.2 !-3,-1.7 -1.5,-.2 !-.7,.9', d.plate, { shade: 0.35 });
   },
 });
 
 const hand = (d: DamnedDress): Part => ({
-  box: [-2.6, -2, 3, 3],
+  box: [-1.6, -1.2, 1.9, 2.5],
   paint(b) {
-    b.form('!-1.3,-1 1.2,-1.1 1.9,.3 1.5,1.7 .3,2.2 -1.1,1.8 -1.7,.5', d.plate, { shade: 0.6 });
-    for (const x of [-0.5, 0.3, 1])
-      b.stroke(`${x},.3 ${x + 0.15},1.1 ${x - 0.1},1.9`, d.plate[0], 0.2);
-    b.stroke('-1.1,-.4 .2,-.7 1.4,-.3', d.trim[3], 0.32);
+    b.form('!-.75,-.5 .75,-.6 1.15,.5 .95,1.5 .2,1.9 -.75,1.5 -1,.5', d.plate, { shade: 0.4 });
+    for (const x of [-0.3, 0.2, 0.65])
+      b.stroke(`${x},.4 ${x + 0.08},1 ${x - 0.08},1.7`, d.plate[0], 0.12, 0.9);
+    b.stroke('-.5,-.2 .3,-.3 .9,.3', d.plate[4], 0.12, 0.8);
   },
 });
 
 const shoulder = (d: DamnedDress): Part => ({
-  box: [-7.4, -7, 4.6, 5],
+  box: [-4.6, -4.8, 2.8, 3.9],
   paint(b) {
-    const plate = { shade: 0.6 } as const;
-    b.form('!-2.3,1.2 0,1 !2.3,.9 2.2,2.6 !1.6,3.9 0,3.7 !-1.9,4.1 -2.4,2.6', d.plate, {
-      ...plate,
-      lift: -0.5,
-    });
-    b.trim('-1.9,3.8 0,3.4 1.7,3.6', d.trim, 0.2);
-    b.form('!-2.9,-.2 0,-.4 !2.8,-.4 2.8,1.1 !2.2,2.3 0,2.1 !-2.5,2.5 -3,1.1', d.plate, plate);
-    b.trim('-2.5,2.25 0,1.8 2.2,2', d.trim, 0.22);
-    // Flames of iron stand on it.
-    b.form('!-2.6,-.4 -4.2,-1.6 !-7,-3.6 -4,-3.7 !-1.4,-2.2', d.plate, plate);
-    b.form('!-2.3,-1.2 -3.8,-3.2 !-5.2,-6.4 -2.4,-4.8 !-.2,-2.5', d.plate, plate);
-    b.form('!-1,-1.9 -1.5,-3.6 !-1.4,-5.6 .4,-4.1 !1.5,-2', d.plate, plate);
-    b.engrave('-3.4,-2.2 -4.6,-2.9 -5.8,-3.3', d.plate);
-    b.engrave('-2.2,-2.8 -3.2,-4 -4.4,-5.4', d.plate);
-    b.form('!-3.5,.8 -3.4,-1.4 -1.7,-2.7 .3,-2.9 2.3,-2 !3.4,.4 1.7,.9 0,1 -1.7,1.1', d.plate, {
-      shade: 0.95,
-    });
-    b.trim('-3.3,.55 -1.7,.75 0,.65 1.7,.55 3.2,.15', d.trim, 0.21);
-    // Gold laid into the plate: thorns around the stone.
-    for (const o of [
-      '-.7,-1 -1.7,-.5 -2.7,-.6 -2.9,-1.3',
-      '-.6,-1.4 -1.3,-2 -2.1,-1.8',
-      '.8,-1.1 1.6,-.6 2.5,-.6',
-      '.7,-1.5 1.3,-1.9 2,-1.5',
-    ])
-      b.stroke(o, d.trim[3], 0.17, 0.95);
-    b.stroke('-1.6,-2 .3,-2.4 1.9,-1.6', d.plate[5], 0.24, 0.5);
-    b.gem(0.05, -1.1, 0.5, d.fire, d.trim);
-    b.glow(0.05, -1.1, 1.8, d.fire[3], 0.3);
+    b.form('!-1.35,1.2 1.35,1.1 !1.15,3 0,3.3 !-1.3,3.1', d.plate, { shade: 0.4, lift: -0.3 });
+    b.form('!-1.65,.3 1.65,.2 !1.45,1.9 0,2.2 !-1.6,2.1', d.plate, { shade: 0.4 });
+    b.trim('-1.45,1.9 0,1.95 1.35,1.7', d.trim, 0.1);
+    // Its upper edge was drawn out into a wing, as if the steel had tried to leave.
+    b.form('!-1.5,-.7 -2.4,-1.9 !-4.1,-4.3 -1.9,-3 !.1,-1.7', d.plate, { shade: 0.4 });
+    b.form('!-2,.8 -2,-.8 -.8,-1.9 .7,-1.8 1.7,-.9 !1.95,.6 0,1', d.plate, { shade: 0.6 });
+    b.trim('-1.85,.6 0,.8 1.8,.4', d.trim, 0.12);
+    b.stroke('-1.1,-1.2 .2,-1.5 1.3,-.8', d.plate[5], 0.15, 0.7);
+    b.engrave('-1.3,-.2 0,-.6 1.3,-.3', d.plate, 0.11);
   },
 });
 
 const tasset = (d: DamnedDress): Part => ({
-  box: [-3.6, -1.8, 3.6, 7],
+  box: [-2.2, -1.2, 2.3, 5.6],
   paint(b) {
-    b.form('!-2,-.8 1.9,-.9 2.6,1.8 !2.5,3.6 .4,5.9 !-1.8,4.2 -2.6,2', d.plate, { shade: 0.9 });
-    b.trim('-2.3,2.2 -1.7,4 .4,5.5 2.2,3.4 2.4,1.8', d.trim, 0.27);
-    b.stroke('.1,-.4 .4,2 .3,4.6', d.trim[3], 0.18, 0.9);
-    for (const y of [0.6, 1.9, 3.1]) {
-      b.stroke(`.25,${y} -.5,${y + 0.2} -1,${y - 0.4}`, d.trim[3], 0.15, 0.9);
-      b.stroke(`.35,${y} 1,${y + 0.2} 1.5,${y - 0.4}`, d.trim[3], 0.15, 0.9);
-    }
-    b.engrave('-1.6,1.6 -1.2,3.4 -.4,4.4', d.plate);
+    b.form('!-1.1,-.6 1.1,-.7 !1.45,1.2 0,1.6 !-1.4,1.3', d.plate, { shade: 0.4 });
+    b.form('!-1.35,1 1.4,.9 !1.6,2.7 0,3.1 !-1.5,2.8', d.plate, { shade: 0.4 });
+    b.form('!-1.45,2.5 1.5,2.4 1.5,3.7 !.2,5.1 -1.3,3.9', d.plate, { shade: 0.5 });
+    b.trim('-1.3,3.7 .2,4.8 1.4,3.5', d.trim, 0.12);
   },
 });
 
 const hips = (d: DamnedDress): Part => ({
-  box: [-4, -4.6, 4.2, 3],
+  box: [-2.6, -4.4, 2.8, 2.4],
   paint(b) {
-    b.form('!-1.9,-3.8 1.9,-3.8 2.3,-1.4 2.9,.8 1.2,2 -1.2,2 -2.8,.8 -2.4,-1.4', P.leather, {
-      lift: -0.4,
-    });
-    b.stroke('-1.7,-2.9 0,-2.5 1.9,-3', P.leather[0], 0.2);
-    b.form('!-2.7,-1.5 0,-1.1 !2.8,-1.6 3,.2 0,.8 !-2.9,.3', d.trim, { shade: 0.5 });
-    b.form('!.3,-2.2 1.9,-1.6 !2.6,-.2 1.7,1.4 !.6,2.3 -.4,1 !-1,-.4', d.trim, { shade: 0.5 });
-    b.gem(0.8, -0.1, 0.72, d.fire);
-    b.glow(0.8, -0.1, 1.8, d.fire[3], 0.4);
+    mail(b, '!-1.3,-3.8 1.4,-3.8 1.6,-1.2 1.9,.9 .6,1.8 -.8,1.8 -1.85,.8 -1.55,-1.2');
+    b.form('!-1.65,-1.2 0,-.9 !1.8,-1.3 1.85,-.2 0,.2 !-1.75,-.1', P.leather, { shade: 0.3 });
+    b.form('!.3,-1.3 1.2,-1.4 !1.4,-.1 !.4,.1', d.trim, { shade: 0.2 });
+    b.stroke('-1.4,-.7 -.4,-.5 .4,-.6', P.leather[4], 0.1, 0.6);
   },
 });
 
 const chest = (d: DamnedDress): Part => ({
-  box: [-6, -5.4, 6.4, 8],
+  box: [-3.8, -3.4, 3.9, 9.6],
   paint(b) {
-    b.form('!-1.6,3.8 1.9,3.8 1.7,5.6 !1.9,7.4 !-1.9,7.4 -1.7,5.6', P.leather, { lift: -0.3 });
-    b.stroke('-1.5,5.2 0,5.6 1.7,5.1', P.leather[0], 0.2);
-    b.stroke('-1.6,6.4 0,6.8 1.8,6.3', P.leather[0], 0.2);
-    // Breastplate: broad above, drawn in at the waist.
+    // Lames over the belly, one under another.
+    for (const [y, w] of [
+      [7.2, 1.65],
+      [6, 1.5],
+      [4.9, 1.4],
+    ])
+      b.form(
+        `!${-w},${y - 0.3} 0,${y} !${w},${y - 0.4} !${w + 0.18},${y + 1.3} 0,${y + 1.7} !${-w - 0.15},${y + 1.4}`,
+        d.plate,
+        { shade: 0.35, lift: -0.2 },
+      );
     b.form(
-      '!-2.7,-2 -.4,-2.6 !2.4,-2.2 4.1,-.4 4.5,1.6 3.6,3.6 !1.7,5.4 .2,4.9 !-1.5,5.2 -3.1,3.2 -3.9,.8 -3.7,-.8',
+      '!-1.9,-1.3 0,-1.8 !1.9,-1.4 2.75,0 2.95,1.8 2.4,3.7 !1.35,5.7 .2,5.4 !-1.25,5.5 -2.1,3.6 -2.5,1.5 -2.4,-.1',
       d.plate,
-      { shade: 1.5, glint: 0.42 },
+      { shade: 1.1, glint: 0.32 },
     );
-    b.stroke('2.7,-1.8 3.3,1 1.8,4.8', d.plate[4], 0.42, 0.8);
-    b.stroke('-2.8,1.4 -.6,2.4 1.6,1.6', d.plate[1], 0.3, 0.9);
-    b.stroke('-2.4,2.9 -.7,3.6 1,3', d.plate[1], 0.26, 0.9);
-    // Coals show where it cracked.
-    b.glow(1.5, 0.5, 3.4, d.fire[2], 0.55);
-    const crack = (o: string, w: number): void => {
-      b.stroke(o, d.fire[1], w + 0.4);
-      b.stroke(o, d.fire[3], w);
-      b.stroke(o, d.fire[5], w * 0.4);
-    };
-    crack('!1.4,-1.4 !.7,-.4 !1.7,.4 !1,1.6 !1.6,2.6', 0.46);
-    crack('!1.6,.4 !2.6,-.1 !3.4,.5', 0.32);
-    crack('!.8,-.4 !-.4,.2 !-1.2,-.4', 0.28);
-    b.trim('-3.7,-.6 -2.4,-1 -.2,-2 2.3,-1.9 4,-.4', d.trim, 0.29);
-    b.trim('-1.6,4.9 .2,4.5 1.7,5', d.trim, 0.25);
-    // A high collar, open in front.
-    b.form('!-3,-1.8 -3.4,-3.4 !-3.2,-4.8 -1.4,-3.2 !.6,-2.7 2.2,-2.6 !2.6,-1.6 0,-1.2', d.plate, {
-      shade: 0.6,
-    });
-    b.trim('-3.2,-4.5 -1.5,-3 .6,-2.5 2.4,-2.3', d.trim, 0.22);
+    // The keel of the breastplate.
+    b.stroke('1.1,-1.3 1.75,1.4 .75,5.3', d.plate[5], 0.2, 0.8);
+    b.stroke('1.3,-1.2 2,1.4 1,5.2', d.plate[0], 0.24, 0.55);
+    b.engrave('-2,.6 -.6,1.8 1,2.1', d.plate, 0.12);
+    b.engrave('-1.9,2 -.6,3.1 .8,3.4', d.plate, 0.12);
+    // What burns in there shows where the steel split.
+    b.glow(0.2, 2.6, 2, d.fire[2], 0.4);
+    b.stroke('!-.3,1.2 !.1,2 !-.3,2.7 !.2,3.6 !0,4.3', d.fire[1], 0.3);
+    b.stroke('!-.3,1.2 !.1,2 !-.3,2.7 !.2,3.6 !0,4.3', d.fire[4], 0.13);
+    b.stroke('!.1,2 !.7,2.3', d.fire[3], 0.12);
+    b.form('!-1.3,-1 -1.15,-2.7 .3,-2.4 !1.6,-2.6 !1.75,-1 .2,-.7', d.plate, { shade: 0.5 });
+    b.trim('-1.1,-2.4 .3,-2.2 1.5,-2.35', d.trim, 0.11);
+    // Rags of a cloak wound about the shoulders.
+    b.form(
+      '!-3.1,.2 -2.7,-1.4 -1.4,-2.2 .3,-1.7 1.9,-1.9 !2.8,-.6 1.6,.5 !1.3,1.7 .3,.7 !-.5,2.1 -1.1,.9 !-2.3,2.4 -2.4,1',
+      d.wrap,
+      { shade: 0.8, glint: 0.2 },
+    );
+    b.stroke('-2.5,-.4 -.8,-.7 1.9,-.9', d.wrap[0], 0.2, 0.8);
+    b.stroke('-2.5,.5 -1,.1 1.2,-.1', d.wrap[0], 0.16, 0.7);
+    b.stroke('-2.3,-.9 -.8,-1.3 1.4,-1.3', d.wrap[4], 0.13, 0.6);
   },
 });
+
+/** Thorns of the crown: where each stands on the brow, where it ends, and how thick it is. */
+const THORNS: readonly (readonly [number, number, number, number, number])[] = [
+  [-1.6, -3.3, -2.9, -5.2, 0.34],
+  [-0.9, -3.7, -1.5, -6.7, 0.36],
+  [-0.1, -3.9, 0.1, -5.9, 0.3],
+  [0.7, -3.8, 1.1, -7.2, 0.36],
+  [1.5, -3.4, 2.5, -5.4, 0.3],
+];
 
 const head = (d: DamnedDress, mood: Mood): Part => ({
-  box: [-13, -15.4, 7.6, 3],
+  box: [-7, -9.6, 3.9, 1.6],
   paint(b) {
-    const { hair, skin, plate, trim } = d;
-    // The horn on the far side was broken long ago.
-    b.form('!1.6,-7.4 2.2,-9.6 !3,-11 !3.3,-9.9 !4.2,-10.1 !4.4,-7', P.horn, {
-      lift: -0.8,
+    const { plate, horn, fire } = d;
+    // One horn left, long and thin.
+    b.form('!-.7,-3.9 -2.2,-4.7 -3.8,-6.2 !-5.9,-9 -4.6,-5.9 -2.8,-3.6 !-1.3,-2.6', horn, {
       shade: 0.5,
+      glint: 0.2,
     });
-    // Hair at the back of the head.
-    b.form('.6,-8.9 -2.4,-8.4 -4.1,-5.6 -4,-2.4 !-3.4,.6 -1.6,-.4 !-.4,-1.2 .6,-4', hair, {
-      lift: -0.7,
-      shade: 1.2,
-    });
-    b.form('!-1.2,-1.6 1.5,-1.4 !1.6,1.6 !-1,1.6', skin, { lift: -0.9, shade: 0.4 });
-    b.form('!-1.4,-6 -1.2,-2.7 .2,-.7 !2.7,.6 3.6,-.5 4.2,-2.1 !4.45,-3.4 4.45,-5.6 2,-7.6', skin, {
-      shade: 0.55,
-      glint: 0,
-      ink: 0.26,
-    });
-    // Ear, then the dark that crept up his neck.
-    b.form('-1.6,-3.9 -.9,-4.5 -.5,-3.4 -.9,-2.3 -1.6,-2.7', skin, {
-      shade: 0.3,
-      glint: 0,
-      ink: 0.22,
-    });
-    b.stroke('!.2,-1 !.6,-2 !.3,-2.6 !.9,-3', d.fire[2], 0.22, 0.85);
-    b.stroke('!.6,-2 !1.3,-1.7', d.fire[2], 0.18, 0.85);
-    b.stroke('3.95,-2.7 !4.35,-1.95 3.85,-1.8', skin[1], 0.17, 0.85);
-    b.flat('-.6,-2.4 .6,-1.7 1.6,-.6 .4,-.7 -.4,-1.6', skin[2], 0.7);
-    if (mood === 'fierce') {
-      b.flat('!2.5,-1.1 3.3,-1.2 !3.9,-1.3 3.4,-.6 2.8,-.6', 0x5a1420);
-      b.flat('!2.6,-1.05 3.3,-1.15 !3.8,-1.2 3.3,-.95', 0xfff6f0);
-    } else if (mood === 'hurt') b.stroke('2.5,-.9 3.1,-1.2 3.7,-.9', 0x5a1420, 0.3);
-    else b.stroke('2.5,-1.05 3.1,-.95 3.7,-1.1', 0x6a2430, 0.24);
-    const iris = d.fire;
-    eye(b, 1.35, -3.35, 1, mood, iris, hair[0]);
-    eye(b, 3.75, -3.35, 0.62, mood, iris, hair[0]);
-    if (mood === 'calm' || mood === 'fierce') b.glow(1.6, -3.3, 1.5, d.fire[3], 0.3);
-    const brow =
-      mood === 'hurt'
-        ? [-4.4, -5, -5.2]
-        : mood === 'fierce'
-          ? [-5, -4.9, -4.3]
-          : [-4.75, -4.72, -4.2];
-    b.stroke(`0,${brow[0]} 1.2,${brow[1]} 2.4,${brow[2]}`, hair[1], 0.36);
-    b.stroke(`3.3,${brow[2]} 4,${brow[1]} 4.4,${brow[0]}`, hair[1], 0.3);
-    // Locks over the brow, the largest across one eye.
-    b.form('!.4,-8.6 -1.4,-7 -1.9,-4.4 !-1.7,-1 -.7,-2.6 -.2,-5 !1,-7', hair, { shade: 0.5 });
-    b.form('!2.4,-8.8 3.8,-7.8 5,-6 !5.1,-3.2 4.2,-4.8 !2.6,-6.2 1.6,-7.4', hair, { shade: 0.4 });
-    b.form('!1.6,-8.9 .4,-7.2 .2,-5.6 !.7,-3.6 1.3,-5 !2.6,-6.6 3,-8', hair, { shade: 0.5 });
-    b.form('!2.2,-8.9 1.9,-6.8 !2.5,-4.6 3.2,-6 !4,-7.4 3.6,-8.6', hair, { shade: 0.4 });
-    b.stroke('.9,-7.8 .8,-6.4 .9,-4.8', hair[2], 0.2);
-    b.stroke('2.7,-7.8 2.5,-6.4 2.7,-5.4', hair[2], 0.2);
-    b.form('!3.2,-8.4 1.4,-10 -1.4,-9.8 -3.6,-8 !-4.2,-5.6 -2.4,-7.2 0,-7.9 !2,-7.7', hair, {
-      shade: 0.6,
-      glint: 0.5,
-    });
-    // The crown: black iron that grew into thorns.
-    b.form(
-      '!-3.6,-6.6 -1,-7.7 1.6,-7.9 !4.6,-6.9 !4.9,-8.4 !3.9,-8.1 !3.5,-10 !2.4,-8.9 !1.2,-11.2 !.2,-9.2 !-1.6,-10.6 !-1.9,-8.7 !-3.9,-8.9',
-      plate,
-      { shade: 0.5 },
-    );
-    b.trim('-3.5,-6.8 -1,-7.9 1.6,-8.1 4.6,-7.1', trim, 0.25);
-    b.gem(1.5, -8.7, 0.5, d.fire, trim);
-    b.glow(1.5, -8.7, 1.6, d.fire[3], 0.4);
-    // The other horn swept back and up.
-    b.form(
-      '!-.6,-7.4 -2,-9.6 -5,-10 -8,-10.4 !-10.4,-14.4 -10.6,-10.2 -8.4,-7.6 -5.4,-6.6 !-2.6,-5.6',
-      P.horn,
-      { shade: 1, glint: 0.4 },
-    );
-    for (const [x, y, q] of [
-      [-3, -8, 1.5],
-      [-4.7, -8.3, 1.4],
-      [-6.4, -8.6, 1.3],
-      [-8, -9.3, 1.1],
-      [-9.2, -10.4, 0.8],
+    for (const [x, y] of [
+      [-2.1, -4.1],
+      [-3, -4.8],
+      [-3.9, -5.7],
     ])
-      b.stroke(`${x - 0.2},${y - q} ${x + 0.35},${y} ${x},${y + q}`, P.horn[1], 0.24, 0.85);
-    b.trim('-1.6,-9.2 -1.3,-7.8 -2.4,-6', trim, 0.29);
+      b.stroke(`${x + 0.4},${y - 0.6} ${x + 0.1},${y} ${x - 0.2},${y + 0.5}`, horn[0], 0.12, 0.7);
+    b.form('!-1.3,1 -1.75,-.8 -1.8,-2.7 -.8,-4.1 .7,-4.3 !1.8,-3.3 1.7,-1 !1.1,1.1', plate, {
+      shade: 0.8,
+      glint: 0.3,
+    });
+    // The visor comes to an edge like the bow of a ship.
+    b.form('!.1,-3.1 1.6,-3.2 !2.9,-1.9 2.4,-.3 !1.5,1.3 .3,.8 !-.2,-.8', plate, {
+      shade: 0.55,
+      glint: 0.24,
+    });
+    b.stroke('1.7,-3 2.5,-1.8 1.4,1', plate[5], 0.13, 0.75);
+    const wide = mood === 'fierce' ? 0.42 : mood === 'shut' ? 0.2 : 0.32;
+    b.stroke('.2,-2.05 1.3,-2 2.6,-1.6', 0x000000, wide + 0.16, 1, 0.7);
+    const lit = { calm: 0.85, shut: 0.25, fierce: 1, hurt: 0.5 }[mood];
+    b.stroke('.5,-2.02 1.3,-1.97 2.2,-1.75', fire[2], wide * 0.8, lit);
+    b.stroke('.9,-2 1.4,-1.95 1.8,-1.86', fire[5], wide * 0.4, lit);
+    b.glow(1.4, -1.9, mood === 'fierce' ? 2.2 : 1.5, fire[3], 0.4 * lit);
+    for (const [x, y] of [
+      [0.75, -0.9],
+      [1.2, -0.85],
+      [1.65, -0.75],
+      [0.8, -0.2],
+      [1.2, -0.15],
+    ])
+      b.stroke(`${x},${y - 0.25} ${x - 0.03},${y + 0.25}`, 0x000000, 0.14, 0.9, 0.6);
+    b.engrave('-1.6,-.9 -.8,-.5 0,-.6', plate, 0.11);
+    for (const [x0, y0, x1, y1, w] of THORNS) {
+      const [dx, dy] = [x1 - x0, y1 - y0];
+      const l = Math.hypot(dx, dy);
+      const [nx, ny] = [(-dy / l) * w, (dx / l) * w];
+      b.form(
+        `!${x0 - nx},${y0 - ny} ${x0 + dx * 0.4 - nx * 0.7},${y0 + dy * 0.4 - ny * 0.7} !${x1},${y1} ${x0 + dx * 0.4 + nx * 0.5},${y0 + dy * 0.4 + ny * 0.5} !${x0 + nx},${y0 + ny}`,
+        plate,
+        { shade: 0.16, glint: 0.14 },
+      );
+    }
+    b.form('!-1.95,-2.7 -.3,-3.6 !1.95,-3.3 !2,-2.7 -.2,-2.9 !-1.9,-2', plate, { shade: 0.25 });
+    b.trim('-1.85,-2.5 -.3,-3.25 1.9,-3', d.trim, 0.1);
   },
 });
 
+/** A long cloak, cut from the shoulders and burned to rags below the knee. */
 const cape = (d: DamnedDress): Cloth => ({
   spec: {
-    beads: 9,
-    length: 22,
-    weight: 430,
-    air: 2.6,
-    stiff: [0.8, 0.12],
-    pace: [2.4, 1.15],
-    breeze: 5,
+    beads: 10,
+    length: 24,
+    weight: 420,
+    air: 2.7,
+    stiff: [0.7, 0.08],
+    pace: [2.3, 1.05],
+    breeze: 6,
   },
   layer: 'back',
-  root: (_j, p, on) => [on.chest(-2, -1.6), -16 - p.lean * 0.3],
-  wide: (v) => 2.6 + 4.6 * v ** 0.8,
-  ripple: 0.9,
-  draw(r, flat) {
-    const hem = [
-      [-1, 0.86],
-      [-0.86, 1],
-      [-0.7, 0.88],
-      [-0.56, 0.97],
-      [-0.4, 0.8],
-      [-0.2, 0.99],
-      [-0.02, 0.86],
-      [0.2, 1],
-      [0.38, 0.84],
-      [0.56, 0.95],
-      [0.74, 0.82],
-      [0.88, 0.94],
-      [1, 0.8],
-    ] as const;
-    r.strip(-1, 1, hem);
-    if (flat !== undefined) return r.fill(flat);
-    const t = d.cloth;
-    r.fill(t[2]);
-    const part = (from: number, to: number): [number, number][] =>
-      hem.filter(([u]) => u >= from && u <= to).map(([u, v]) => [u, v]);
-    const fold = (from: number, to: number, c: number, a = 1): void => {
-      r.strip(from, to, part(from, to), 0.02);
-      r.fill(c, a);
-    };
-    fold(-1, -0.56, t[3]);
-    fold(-0.9, -0.7, t[4], 0.75);
-    fold(-0.4, 0.2, t[3]);
-    fold(-0.2, -0.02, t[4], 0.6);
-    fold(-0.56, -0.4, t[1]);
-    fold(0.2, 0.38, t[1]);
-    fold(0.74, 1, t[1]);
-    for (const u of [-0.56, -0.4, 0.2, 0.38, 0.74])
-      r.line(
-        [
-          [u, 0.08],
-          [u, 0.45],
-          [u, 0.82],
-        ],
-        t[0],
-        0.2,
-        0.7,
-      );
-    r.line(
-      [
-        [-0.96, 0.02],
-        [-0.96, 0.4],
-        [-0.96, 0.84],
-      ],
-      d.trim[3],
-      0.26,
-    );
-    r.strip(-1, 1, hem);
-    r.wash(d.lining[0], 0.6, 0.35, 1.05);
-    r.strip(-1, 1, hem);
-    r.wash(d.lining[0], 0.55, 0.3, -0.05);
-    r.strip(-1, 1, hem);
-    r.ink(t[0], 0.2);
+  root: (_j, p, on) => [on.chest(-1.1, -1.1), -13 - p.lean * 0.3],
+  wide: (v) => 1.5 + 3.3 * v ** 0.85,
+  ripple: 0.8,
+  draw: rag(d.cloth, d.wrap, [
+    [-1, 0.72],
+    [-0.88, 0.98],
+    [-0.78, 0.8],
+    [-0.66, 0.9],
+    [-0.56, 0.66],
+    [-0.42, 0.95],
+    [-0.3, 0.78],
+    [-0.12, 1],
+    [0, 0.74],
+    [0.1, 0.92],
+    [0.26, 0.82],
+    [0.36, 0.6],
+    [0.52, 0.94],
+    [0.64, 0.76],
+    [0.78, 0.88],
+    [0.88, 0.64],
+    [1, 0.8],
+  ]),
+});
+
+/** What is left of a surcoat, hanging in strips around the legs. */
+const strip = (
+  t: Tones,
+  layer: 'back' | 'front',
+  x: number,
+  long: number,
+  half: number,
+  deg: number,
+): Cloth => ({
+  spec: {
+    beads: 7,
+    length: long,
+    weight: 400,
+    air: 1.6,
+    stiff: [1.4, 0.2],
+    pace: [3, 1.6],
+    breeze: 4,
   },
+  layer,
+  root: (j, p) => [
+    [j.hip[0] + x, j.hip[1] - 0.4],
+    deg + (layer === 'front' ? Math.max(0, Math.max(p.lf, p.lb) - 14) * 0.45 : -p.lean * 0.2),
+  ],
+  wide: (v) => half * (0.8 + 0.6 * v),
+  ripple: 0.4,
+  draw: rag(t, t, [
+    [-1, 0.82],
+    [-0.6, 1],
+    [-0.3, 0.78],
+    [0, 0.93],
+    [0.3, 0.7],
+    [0.65, 0.97],
+    [1, 0.8],
+  ]),
 });
 
 export const DAMNED: DamnedDress = {
-  plate: P.night,
-  trim: P.tarnish,
-  cloth: P.crimson,
-  lining: P.night,
-  hair: P.silverhair,
-  skin: P.ashen,
+  plate: P.scorched,
+  trim: P.brass,
+  cloth: P.oxblood,
+  wrap: P.soot,
+  horn: P.horn,
   fire: P.ember,
 };
 
-/** Dragged up from the river: green bronze, grave linen and wet black hair. */
+/** Dragged up from the river: green bronze, grave linen and a cold light behind the visor. */
 export const DROWNED: DamnedDress = {
   ...DAMNED,
-  plate: P.verdigris,
-  cloth: P.shroud,
-  hair: P.raven,
+  plate: P.moss,
+  cloth: P.slate,
+  wrap: P.driftwood,
   fire: P.jade,
 };
 
 export const damned = (d: DamnedDress): Omit<Doll, 'id' | 'actor' | 'weapon'> => {
   const heads = new Map<Mood, Part>();
   return {
-    leg: [6.7, 6.7],
-    arm: [5.2, 5],
-    torso: 8.4,
-    broad: 1.6,
-    hips: 0.9,
-    ink: 0x0a0610,
-    back: [0xff7a3c, 0.5],
+    leg: [8.4, 8.2],
+    arm: [5.6, 5.4],
+    torso: 8.6,
+    broad: 1.5,
+    hips: 0.8,
+    ink: 0x040405,
+    back: [0xd8693a, 0.42],
+    wear: [0.9, [0x050506, 0x9a8f84]],
     limbs: {
-      thigh: thigh(d),
-      shin: shin(d),
+      thigh: sized(thigh(d), 1, 1.06),
+      shin: sized(shin(d), 0.95, 1.1),
       foot: foot(d),
       upper: upper(d),
       fore: fore(d),
@@ -395,16 +351,15 @@ export const damned = (d: DamnedDress): Omit<Doll, 'id' | 'actor' | 'weapon'> =>
     hips2: hips(d),
     head: (m) => {
       let h = heads.get(m);
-      if (!h) heads.set(m, (h = head(d, m)));
+      if (!h) heads.set(m, (h = sized(head(d, m), 0.8)));
       return h;
     },
     cloths: [
       cape(d),
-      lock(d.hair, -2.4, -4.6, 17, 1.5, -20, -1),
-      lock(d.hair, -3, -6.4, 15.5, 1.5, -34, 0),
-      lock(d.hair, -3.4, -5, 13, 1.25, -30, -0.5),
-      lock(d.hair, -2.6, -3.4, 10.5, 1, -16, 0),
-      tabard(d.cloth, d.trim),
+      strip(d.wrap, 'back', -1, 13, 1.7, -7),
+      strip(d.cloth, 'back', 0.6, 11, 1.3, 2),
+      plume(d.cloth, -1, -2.8, 13, 0.55, -52),
+      strip(d.cloth, 'front', 0.7, 11.5, 1.1, 0),
     ],
   };
 };
