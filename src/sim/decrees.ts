@@ -1,9 +1,10 @@
-import type { Stats } from './build';
+import { arenaStats, type Build, type Stats } from './build';
 import { ENEMY_TEAM } from './enemies';
 import type { Fighter } from './entities';
 import type { World } from './world';
 import { STAGE_FLOOR } from '../content/stages';
 import type { Decree } from '../content/decrees';
+import type { Rng } from '../core/rng';
 import { TILE } from './tilemap';
 
 /** How strong each decree is. */
@@ -46,7 +47,9 @@ export function avenging(w: World, f: Fighter): boolean {
 
 /** Marks a spot near one of the fighters, where something is about to come down. */
 export function dropStar(w: World): void {
-  const near = w.rng.pick(w.fighters);
+  const alive = w.fighters.filter((f) => f.state !== 'dead');
+  if (!alive.length) return;
+  const near = w.rng.pick(alive);
   const x = near.x + w.rng.range(-DECREE.stars.spread, DECREE.stars.spread);
   const y = w.map.floorBelow(x, (STAGE_FLOOR - 1) * TILE, 4);
   if (y === null) return;
@@ -71,4 +74,24 @@ export function dropStar(w: World): void {
     },
     { delay: DECREE.stars.delay, life: 8 },
   );
+}
+
+const skillRanks = (b: Build): number =>
+  b.skills.reduce((n, s) => n + (s ? s.level + (s.form ? 2 : 0) : 0), 0);
+
+/** Picks the decree that suits a character best against another. Ties go either way. */
+export function wisest(options: readonly Decree[], mine: Build, theirs: Build, rng: Rng): Decree {
+  const [a, b] = [arenaStats(mine), arenaStats(theirs)];
+  // Short lives and second winds help whoever would lose a fair fight.
+  const behind = (theirs.level - mine.level) / 4;
+  const worth: Partial<Record<Decree, number>> = {
+    scars: behind,
+    vengeance: behind,
+    haste: (skillRanks(mine) - skillRanks(theirs)) / 4,
+    glass: (a.kb * a.weight - b.kb * b.weight) * 8,
+    blood: (a.dmg / a.taken - b.dmg / b.taken) * 4,
+    wings: (b.airJumps - a.airJumps) / 2,
+  };
+  const score = (d: Decree): number => (worth[d] ?? 0) + rng.next() * 0.5;
+  return options.map((d) => ({ d, n: score(d) })).sort((x, y) => y.n - x.n)[0].d;
 }

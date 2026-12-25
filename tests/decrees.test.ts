@@ -6,7 +6,7 @@ import { Rng } from '../src/core/rng';
 import { ArenaMatch, COUNTDOWN } from '../src/sim/arena';
 import { newBuild } from '../src/sim/build';
 import { applyHit } from '../src/sim/combat';
-import { DECREE } from '../src/sim/decrees';
+import { DECREE, wisest } from '../src/sim/decrees';
 import type { Fighter, Hit } from '../src/sim/entities';
 import { COMEBACK_ROUNDS, Series } from '../src/sim/series';
 
@@ -170,5 +170,19 @@ describe('the loser of a round', () => {
     expect(gifts.map((g) => g.cards.length > 0)).toEqual(
       [1, 2, 3].map((n) => n >= COMEBACK_ROUNDS),
     );
+  });
+});
+
+describe('the computer', () => {
+  it('names a decree that suits it', () => {
+    const [weak, strong] = [newBuild('hell'), newBuild('heaven')];
+    strong.level = 9;
+    strong.skills = [{ id: 'halo', level: 5, form: 1 }, null];
+    const pick = (mine: typeof weak, theirs: typeof weak, options: Decree[]): Set<Decree> =>
+      new Set(Array.from({ length: 30 }, (_, i) => wisest(options, mine, theirs, new Rng(i))));
+    expect(pick(weak, strong, ['haste', 'souls', 'scars'])).toEqual(new Set(['scars']));
+    expect(pick(strong, weak, ['haste', 'souls', 'scars'])).toEqual(new Set(['haste']));
+    // With nothing to choose by, it does not always say the same.
+    expect(pick(weak, weak, ['stars', 'souls', 'ruin']).size).toBeGreaterThan(1);
   });
 });

@@ -263,6 +263,7 @@ const topics: Record<string, () => void> = {
   /** Hell against Heaven under each decree, with the characters of a second round. */
   decrees() {
     for (const d of [null, ...DECREE_IDS]) {
+      if (!(d ?? 'none').includes(only)) continue;
       decree = d;
       report(
         `hell vs heaven, ${d ?? 'no decree'}`,

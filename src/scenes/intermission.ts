@@ -9,7 +9,9 @@ import { B } from '../core/buttons';
 import { Rng } from '../core/rng';
 import { DECREE_COLOR, drawChoices, drawDecrees, drawPips, panel, rect } from '../render/ui';
 import { applyChoice, describeChoice, type Build, type Choice } from '../sim/build';
-import { Series, type Comeback } from '../sim/series';
+import { wisest } from '../sim/decrees';
+import { takeCard } from '../sim/run';
+import type { Comeback } from '../sim/series';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
 import { RunScene } from './run-scene';
 
@@ -39,9 +41,8 @@ export class IntermissionScene implements Scene {
     this.winner = series.history[series.history.length - 1];
     this.gift = series.comeback(rng);
     if (solo && this.gift.player === 1) {
-      if (this.gift.cards.length)
-        this.taken = Series.autoPick(this.builds[1], this.gift.cards, rng);
-      series.decree = rng.pick(this.gift.decrees);
+      if (this.gift.cards.length) this.taken = takeCard(this.builds[1], this.gift.cards, rng);
+      series.decree = wisest(this.gift.decrees, this.builds[1], this.builds[0], rng);
     }
     game.track('menu');
     play('clear');

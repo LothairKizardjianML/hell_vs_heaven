@@ -78,7 +78,9 @@ while, though mashing buttons helps. Raised at the last moment it costs nothing,
 and sends shots back. You can jump or dash straight out of it. Soul Chain goes through it.
 
 New to it? **Training** on the title screen teaches the moves one at a time against a dummy, with your
-own button names, and lets you skip any lesson.
+own button names, and lets you skip any lesson. The **Proving ground** lets you try any weapon, forged
+ones included, any skill in any evolution and any decree, against a dummy or the computer, for as long
+as you like. The bag button brings the board back up.
 
 ## Controls
 
@@ -91,7 +93,7 @@ own button names, and lets you skip any lesson.
 | Block (hold)           | E          | U        | LT, RT  |
 | Dash, dodge            | Left Shift | J        | B       |
 | Skills                 | R, T       | I, O     | Bumpers |
-| Bag (phase 1)          | Q          | P        | View    |
+| Bag, board             | Q          | P        | View    |
 
 Keys go by position, so an AZERTY keyboard uses Z Q S D, and A for the bag. Everything can be changed under Controls.
 Escape or Start pauses. Attacks change with the direction you hold. On a controller the d-pad also

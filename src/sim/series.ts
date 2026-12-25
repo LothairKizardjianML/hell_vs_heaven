@@ -1,4 +1,4 @@
-import { applyChoice, rollChoices, type Build, type Choice } from './build';
+import { rollChoices, type Build, type Choice } from './build';
 import type { Fighter } from './entities';
 import type { RivalRun } from './run';
 import { DECREE_IDS, type Decree } from '../content/decrees';
@@ -126,12 +126,5 @@ export class Series {
     const decrees = rng.shuffle(DECREE_IDS.filter((d) => d !== this.decree)).slice(0, 3);
     this.decree = null;
     return { player, coins, cards, decrees };
-  }
-
-  /** Lets the computer take its own comeback card. */
-  static autoPick(b: Build, cards: readonly Choice[], rng: Rng): Choice {
-    const card = rng.pick(cards);
-    applyChoice(b, card);
-    return card;
   }
 }

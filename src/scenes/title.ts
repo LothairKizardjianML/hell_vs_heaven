@@ -12,6 +12,7 @@ import { LENGTHS, matchMinutes } from '../sim/series';
 import { Particles } from '../render/particles';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
 import { ControlsPage, SettingsPage } from './menus';
+import { SandboxScene } from './sandbox';
 import { SelectScene } from './select';
 import { TrainingScene } from './training';
 import { FACTIONS, type Faction } from '../content/factions';
@@ -22,6 +23,7 @@ const ITEMS = [
   '1 player vs computer',
   '2 players, split screen',
   'Training',
+  'Proving ground',
   'Controls',
   'Settings',
 ];
@@ -116,7 +118,8 @@ export class TitleScene implements Scene {
     play('select');
     if (this.sel < 2) this.mode = this.sel === 0;
     else if (this.sel === 2) this.side = 0;
-    else this.page = this.sel === 3 ? new ControlsPage(game) : new SettingsPage(game);
+    else if (this.sel === 3) game.go(() => new SandboxScene(game));
+    else this.page = this.sel === 4 ? new ControlsPage(game) : new SettingsPage(game);
   }
 
   private chooseSide(side: number): void {
@@ -251,7 +254,7 @@ export class TitleScene implements Scene {
         color: 0xa89c84,
       });
     } else {
-      menuList(g, ITEMS, this.sel, 320, 186, time, 25);
+      menuList(g, ITEMS, this.sel, 320, 182, time, 22);
       const hint = settings.trained
         ? 'Arrows and Enter, or a gamepad'
         : 'New here? Start with Training';

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PASSIVES } from '../src/content/upgrades';
 import { Rng } from '../src/core/rng';
-import { newBuild, type Build } from '../src/sim/build';
-import { RivalRun, RunSession, startDepth } from '../src/sim/run';
+import { newBuild, rollChoices, type Build } from '../src/sim/build';
+import { RivalRun, RunSession, startDepth, takeCard } from '../src/sim/run';
 import { COMEBACK_GAP, LENGTHS, Series, huntShare, matchMinutes } from '../src/sim/series';
 
 const fight = { dealt: 10, kills: 3, bestCombo: 2, hits: 5 };
@@ -138,6 +138,24 @@ describe('later rounds', () => {
       for (const [id, n] of Object.entries(r.build.passives))
         expect(n).toBeLessThanOrEqual(PASSIVES[id as keyof typeof PASSIVES].max);
       for (const s of r.build.skills) expect(s!.level).toBeLessThanOrEqual(5);
+    }
+  });
+});
+
+describe('the cards the computer takes', () => {
+  it('never cost it an evolved skill, and leave nothing without room', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const b = newBuild('hell');
+      b.level = 12;
+      b.skills = [
+        { id: 'firebolt', level: 5, form: 1 },
+        { id: 'rush', level: 5, form: 2 },
+      ];
+      const rng = new Rng(seed);
+      for (let n = 0; n < 6; n++) takeCard(b, rollChoices(b, 'level', rng, 12), rng);
+      expect(b.skills.map((k) => k?.id)).toEqual(['firebolt', 'rush']);
+      expect(b.skills.every((k) => k?.form)).toBe(true);
+      expect(b.spill).toBeNull();
     }
   });
 });

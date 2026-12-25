@@ -137,6 +137,17 @@ const CEILING = 3;
 const START_W = 8;
 const END_W = 18;
 const PICK_LOCK = 24;
+
+/** Lets the computer take one of these cards, and put its things in order afterwards. */
+export function takeCard(b: Build, cards: readonly Choice[], rng: Rng): Choice {
+  // It would not throw an evolved skill away for a fresh one.
+  const good = cards.filter((c) => c.kind !== 'skill' || !c.replaces || !b.skills[c.slot]?.form);
+  const card = good.find((c) => swears(c, b) || fuses(c, b)) ?? rng.pick(good);
+  applyChoice(b, card);
+  tidy(b);
+  return card;
+}
+
 /** Coins left where a player fell, until they come back for them, fall again or leave the room. */
 export interface Grave {
   x: number;
@@ -852,12 +863,6 @@ export class RivalRun {
   }
 
   private gain(pool: ChoicePool): void {
-    // It would not throw an evolved skill away for a fresh one.
-    const cards = rollChoices(this.build, pool, this.rng, this.room).filter(
-      (c) => c.kind !== 'skill' || !c.replaces || !this.build.skills[c.slot]?.form,
-    );
-    const best = cards.find((c) => swears(c, this.build) || fuses(c, this.build));
-    applyChoice(this.build, best ?? this.rng.pick(cards));
-    tidy(this.build);
+    takeCard(this.build, rollChoices(this.build, pool, this.rng, this.room), this.rng);
   }
 }
