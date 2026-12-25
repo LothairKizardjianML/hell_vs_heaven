@@ -420,10 +420,11 @@ export function pickupArt(kind: 'xp' | 'coin' | 'heart', side: Faction, t: numbe
 }
 
 export const roomColor: Record<RoomType, number> = {
-  skill: 0xc090ff,
-  passive: 0xffd860,
-  weapon: 0xc8d4f0,
-  elite: 0xff7078,
+  spell: 0xc090ff,
+  altar: 0xffd860,
+  arms: 0xc8d4f0,
+  relic: 0xff7078,
+  horde: 0xd04a40,
   rest: 0xff9a50,
   shop: 0xe0b070,
   boss: 0xff4030,

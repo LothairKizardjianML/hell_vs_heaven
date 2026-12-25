@@ -36,7 +36,8 @@ import { clamp, lerp } from '../core/math';
 import type { Enemy, Entity, Fighter, GameEvent, Zone } from '../sim/entities';
 import type { Chest, Grave, Portal, ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
-import { enemySprite, fighterSprite } from './anim';
+import { enemySprite, fighterSprite, poseSprite } from './anim';
+import { CUES, SpellFx } from './spell-fx';
 import { moundSprite } from '../art/sprites';
 import { FxLayer, drawLoop, type RampId } from './fx-layer';
 import { Particles } from './particles';
@@ -131,6 +132,8 @@ export class WorldView {
   readonly cam = { x: 0, y: 0, zoom: 1 };
   readonly parts = new Particles();
   private readonly fx: FxLayer;
+  /** Everything that spells leave in the world, and what falls from foes. */
+  private readonly spells: SpellFx;
   private readonly terrain: Terrain;
   private readonly side: 'hell' | 'heaven';
   private readonly bodies = new Map<number, Body2>();
@@ -160,6 +163,13 @@ export class WorldView {
     // Light adds up quickly on Heaven's bright sky.
     this.fx = new FxLayer(theme === 'heaven' ? 0.45 : 0.85);
     this.curtain = world.mode === 'run' ? 1 : 0;
+    this.spells = new SpellFx({
+      world,
+      fx: this.fx,
+      parts: this.parts,
+      kick: (n) => this.kick(n),
+      pose: (f, state, k) => poseSprite(f, alt[f.slot], state, k),
+    });
   }
 
   private body(id: number): Body2 {
@@ -211,6 +221,7 @@ export class WorldView {
     this.shake *= 0.86;
     if (this.shake < 0.2) this.shake = 0;
     for (const e of world.drain()) this.react(e, view);
+    this.spells.step();
     for (const f of world.fighters) this.animate(f);
     for (const e of world.enemies) {
       const b = this.body(e.id);
@@ -300,15 +311,6 @@ export class WorldView {
       });
     if (f.state === 'attack' && f.charge > 4)
       this.parts.burst(f.x, f.y - 14, { n: 1, colors, speed: [0.4, 1.4], area: 14, life: [8, 18] });
-    if (f.rage > 0 && this.world.frame % 3 === 0)
-      this.parts.burst(f.x, f.y - 8, {
-        n: 1,
-        colors: BLOOD,
-        speed: [0.3, 1],
-        dir: -Math.PI / 2,
-        spread: 1,
-        area: 9,
-      });
     if (f.streak > 0 && Math.abs(f.vx) > 1 && this.world.frame % (8 - f.streak * 2) === 0)
       this.parts.burst(f.x, f.y - 4, {
         n: 1,
@@ -504,6 +506,12 @@ export class WorldView {
   private react(e: GameEvent, view: View): void {
     const { parts } = this;
     const say = (id: SoundId, vol = 1): void => this.sound(id, e.x, view, vol);
+    const cue = CUES[e.type];
+    if (cue !== undefined) {
+      if (cue) say(cue, 0.7);
+      this.spells.react(e);
+      return;
+    }
     const own = e.tag === 'heaven' ? HOLY : FIRE;
     const ramp: RampId = e.tag === 'heaven' ? 'grace' : 'ember';
     switch (e.type) {
@@ -1156,6 +1164,7 @@ export class WorldView {
     this.fx.draw(g, 'back');
     for (const z of world.zones)
       if (z.kind === 'sanctuary' || z.kind === 'fire' || z.age <= z.delay) this.zone(g, z);
+    this.spells.low(g);
     for (const p of world.pickups)
       if (p.age > 0)
         this.put(
@@ -1164,6 +1173,7 @@ export class WorldView {
           p.body.x,
           p.body.y + Math.sin(this.time * 5 + p.body.x) * 1.5,
         );
+    this.spells.back(g);
     for (const e of world.enemies) this.enemy(g, e);
     this.passing(g);
     for (const s of this.ghosts) {
@@ -1173,7 +1183,8 @@ export class WorldView {
     }
     for (const f of world.fighters) this.fighter(g, f);
     if (world.soul) this.soul(g, world.soul);
-    for (const s of world.shots) this.shot(g, s);
+    for (const s of world.shots) if (!this.spells.shot(g, s)) this.shot(g, s);
+    this.spells.front(g);
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
     for (const p of terrain.pools) drawPool(g, p.x, p.y, p.w, p.side, this.time);
@@ -1788,7 +1799,7 @@ export class WorldView {
       }
     }
     const spins = s.kind === 'halo';
-    const kind: ShotArt = spins && s.r > 10 ? 'bighalo' : s.kind;
+    const kind = (spins && s.r > 10 ? 'bighalo' : s.kind) as ShotArt;
     const art = shotArt(kind, side, this.time * (spins ? 18 : 14));
     const flat = s.kind === 'shock' || spins;
     const rot = flat ? 0 : Math.atan2(s.vy, Math.abs(s.vx));
@@ -1807,6 +1818,7 @@ export class WorldView {
   }
 
   private zone(g: CanvasRenderingContext2D, z: Zone): void {
+    if (this.spells.zone(g, z)) return;
     const holy = z.hit.element === 'holy';
     const [hot, mid, low] = holy
       ? ['#ffffff', '#fff0a0', '#e8b040']

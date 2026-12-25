@@ -1,6 +1,5 @@
-import { OATHS } from '../content/upgrades';
 import { LINE, measure, paragraph, text, wrap } from '../art/font';
-import { icon, weaponArt, type IconId } from '../art/icons';
+import { icon, weaponArt } from '../art/icons';
 import { mix, paste } from '../art/pixels';
 import { heroFor, rigFrame } from '../art/sprites';
 import { ENEMIES, bossName } from '../content/enemies';
@@ -11,9 +10,12 @@ import { RARITY_COLORS, weaponName } from '../content/weapons';
 import { clamp } from '../core/math';
 import type { Input } from '../input/input';
 import type { ArenaMatch } from '../sim/arena';
-import { describeChoice, trophyLabel, xpNeeded, type Build } from '../sim/build';
+import { isFused } from '../content/skills';
+import { describeChoice, trophyLabel, unionsOf, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
-import { BAG_SLOTS, fusionsOf } from '../sim/items';
+import { BAG_SLOTS, UNION_PRICE, fusionsOf } from '../sim/items';
+import { SPELL_KEYS } from '../sim/fighter';
+import { SKILL_CASTS } from '../sim/spells';
 import { RANKS, STREAK_NAMES } from '../sim/streak';
 import {
   RESPAWN_FRAMES,
@@ -39,46 +41,43 @@ import type { View, WorldView } from './world-view';
 
 type G = CanvasRenderingContext2D;
 
-function skills(g: G, f: Fighter, x: number, y: number, keys: [string, string]): void {
+/** Distance between two spell slots. */
+const SLOT = 29;
+
+/** The spell slots of a fighter. `keys` is empty for the computer's. */
+function skills(g: G, f: Fighter, x: number, y: number, keys: readonly string[]): void {
   const color = FACTIONS[f.faction].color;
-  ([0, 1] as const).forEach((i) => {
-    const s = f.build.skills[i];
+  f.build.skills.forEach((s, i) => {
+    // Lit up while a second press would do something.
+    const more = s !== null && f.again[i] > 0 && SKILL_CASTS[s.id].again !== undefined;
     drawSkill(
       g,
-      (s?.id ?? null) as IconId | null,
-      s?.level ?? 0,
-      s?.form !== undefined,
-      // Shown as ready while a second press would dive.
-      s?.id === 'ascend' && f.perch > 0 && !f.grounded ? 0 : f.cd[i] / f.cdMax[i],
-      x + i * 29,
+      s?.id ?? null,
+      s?.rank ?? 0,
+      s !== null && isFused(s.id),
+      f.cd[i] / f.cdMax[i],
+      x + i * SLOT,
       y,
-      keys[i],
+      keys[i] ?? '',
       color,
+      more,
     );
   });
 }
 
+const spellKeys = (input: Input, player: 0 | 1): string[] =>
+  SPELL_KEYS.map((_, i) => input.label(player, `Skill${(i + 1) as 1 | 2 | 3}`));
+
 const relicRow = (g: G, b: Build, x: number, y: number): void =>
   b.relics.forEach((r, i) => drawIcon(g, r, x + i * 19, y));
-
-/** The oaths by name, or by the sign of the passive they grow from where names would not fit. */
-function oathList(g: G, f: Fighter, x: number, y: number, names: boolean): void {
-  f.stats.oaths.forEach((id, i) => {
-    const o = OATHS.find((k) => k.id === id)!;
-    if (names) {
-      text(g, o.name, x, y + i * 10, { color: 0xd8b060 });
-      return;
-    }
-    const [px, py] = [x + (i % 3) * 20, y + Math.floor(i / 3) * 20];
-    panel(g, px, py, 18, 18, 0xd8b060);
-    drawIcon(g, o.needs[0][0], px, py);
-  });
-}
 
 /** The bag, how full it is, and a glow once something in it can be fused. */
 function bagButton(g: G, b: Build, x: number, y: number, key: string, time: number): void {
   // What can be paid for right now, or else what to save for.
-  const all = fusionsOf(b);
+  const all = [
+    ...unionsOf(b).map(() => ({ price: UNION_PRICE, what: 'Spells' })),
+    ...fusionsOf(b).map((f) => ({ price: f.price, what: f.trait ? 'Melting' : 'Fusion' })),
+  ];
   const ready = all.find((f) => f.price <= b.coins);
   const next = ready ?? all[0];
   panel(g, x, y, 24, 24, ready ? 0xff4e3a : 0x8a7650, !!ready && time % 0.8 < 0.5);
@@ -89,8 +88,7 @@ function bagButton(g: G, b: Build, x: number, y: number, key: string, time: numb
   });
   text(g, key, x + 12, y - 9, { align: 'center', color: 0xd4c8ac });
   if (next) {
-    const what = next.trait ? 'Melting' : 'Fusion';
-    text(g, ready ? `${what} ready` : `${what}: ${next.price}`, x + 30, y + 8, {
+    text(g, ready ? `${next.what} ready` : `${next.what}: ${next.price}`, x + 30, y + 8, {
       color: ready ? 0xffb08a : 0x9c8c78,
     });
   }
@@ -154,14 +152,13 @@ export function drawRunHud(
   const bosses = s.world.enemies.filter((e) => e.kind === 'boss');
   const boss = bosses.length > 0;
   const low = v.x + 8;
-  // On half a screen, a boss's health runs right across.
-  oathList(g, f, split ? low : x, split && boss ? 75 : 60, !split);
 
-  skills(g, f, low, v.y + v.h - 34, [input.label(player, 'Skill1'), input.label(player, 'Skill2')]);
+  skills(g, f, low, v.y + v.h - 34, spellKeys(input, player));
   const w = weaponArt(b.weapon.cls, b.faction, b.weapon.rarity);
-  panel(g, low + 60, v.y + v.h - 34, 24, 24, RARITY_COLORS[b.weapon.rarity]);
-  g.drawImage(w, low + 61, v.y + v.h - 33, 22, 22);
-  bagButton(g, b, low + 89, v.y + v.h - 34, input.label(player, 'Bag'), time);
+  const arms = low + 3 * SLOT + 2;
+  panel(g, arms, v.y + v.h - 34, 24, 24, RARITY_COLORS[b.weapon.rarity]);
+  g.drawImage(w, arms + 1, v.y + v.h - 33, 22, 22);
+  bagButton(g, b, arms + SLOT, v.y + v.h - 34, input.label(player, 'Bag'), time);
 
   const right = v.x + v.w - (split && player === 0 ? 42 : 8);
   text(g, `Room ${s.room}`, right, 9, { align: 'right', color: fac.pale });
@@ -281,7 +278,7 @@ function drawShelf(g: G, s: RunSession, item: ShopItem, x: number, y: number, ti
   choiceArt(g, item.choice, s.build.faction, x, y - 28 + Math.sin(time * 3 + item.x) * 2, 1);
   const can = s.build.coins >= item.price;
   text(g, `${item.price}`, x, y - 9, { align: 'center', color: can ? 0xffe9a0 : 0xff7070 });
-  // A glint marks what would complete a fusion or an oath.
+  // A glint marks what would complete a fusion.
   if (d.bond?.done && time % 0.8 < 0.5)
     text(g, '!', x + 11, y - 44, { align: 'center', color: 0xff8a5a });
   if (Math.abs(s.fighter.x - item.x) >= 16) return;
@@ -351,7 +348,7 @@ function drawTraits(g: G, s: RunSession, v: View): void {
   ];
   const right = v.x + v.w - 8;
   // On half a screen the bag's remark on fusion needs the room at the bottom.
-  const low = v.w < 640 && fusionsOf(s.build).length > 0 ? 50 : 16;
+  const low = v.w < 640 && fusionsOf(s.build).length + unionsOf(s.build).length > 0 ? 50 : 16;
   traits.forEach((t, i) => {
     const y = v.y + v.h - low - (traits.length - 1 - i) * LINE;
     const split = right - measure(t.text) - 6;
@@ -387,7 +384,7 @@ function arrow(g: G, s: RunSession, v: View, wv: WorldView, time: number): void 
   });
 }
 
-/** Percent, lives and skills for both fighters. */
+/** Percent, lives and spells for both fighters. */
 export function drawArenaHud(
   g: G,
   m: ArenaMatch,
@@ -399,8 +396,8 @@ export function drawArenaHud(
 ): void {
   m.world.fighters.forEach((f, i) => {
     const fac = FACTIONS[f.faction];
-    const w = 184;
-    const x = i === 0 ? 100 : 640 - 100 - w;
+    const w = 206;
+    const x = i === 0 ? 88 : 640 - 88 - w;
     const y = 306;
     panel(g, x, y, w, 46, fac.color, false, 0.84);
     const s = rigFrame(heroFor(f.faction, alts[i], f.build.weapon), 'idle', time * 0.8, true);
@@ -425,13 +422,7 @@ export function drawArenaHud(
     for (let n = 0; n < Math.min(f.build.trophies, 3); n++)
       g.drawImage(icon('trophy'), x + 92 + n * 10, y + 33, 11, 11);
     const human = i === 0 || !solo;
-    skills(
-      g,
-      f,
-      x + w - 60,
-      y + 15,
-      human ? [input.label(i as 0 | 1, 'Skill1'), input.label(i as 0 | 1, 'Skill2')] : ['', ''],
-    );
+    skills(g, f, x + w - 88, y + 15, human ? spellKeys(input, i as 0 | 1) : []);
   });
 }
 

@@ -2,31 +2,13 @@ import { Pix, type Ramp } from './pixels';
 import { weaponIcon } from './rig';
 import type { Faction } from '../content/factions';
 import type { SkillId } from '../content/skills';
-import {
-  FORGED_RELICS,
-  type ForgedRelicId,
-  type PassiveId,
-  type RelicId,
-} from '../content/upgrades';
+import { SPELL_ICONS } from './spell-icons';
+import { FORGED_RELICS, type RelicId } from '../content/upgrades';
+import type { RoomType } from '../sim/run';
 import type { WeaponClass } from '../content/weapons';
 
 export type IconId =
-  | SkillId
-  | PassiveId
-  | RelicId
-  | 'elite'
-  | 'rest'
-  | 'shop'
-  | 'boss'
-  | 'skill'
-  | 'passive'
-  | 'weapon'
-  | 'heal'
-  | 'coins'
-  | 'halocoin'
-  | 'refill'
-  | 'bag'
-  | 'trophy';
+  SkillId | RelicId | RoomType | 'heal' | 'coins' | 'halocoin' | 'refill' | 'bag' | 'trophy';
 
 const FIRE: Ramp = [0xc02a10, 0xff7a20, 0xffe070];
 const GOLD: Ramp = [0xa8641c, 0xf0b63a, 0xfff0a0];
@@ -556,7 +538,7 @@ const DRAW = {
     p.ring(8, 8, 5.5, 3.4, GOLD[1], GOLD[2]);
     p.ring(8, 9, 5.5, 3.4, GOLD[0], GOLD[1]);
   },
-} as Record<Exclude<IconId, ForgedRelicId>, Draw> as Record<IconId, Draw>;
+} as Record<string, Draw> as Record<IconId, Draw>;
 
 /** A forged relic shows both of its halves, joined along a molten seam. */
 function forged(a: IconId, b: IconId): Draw {
@@ -574,6 +556,7 @@ function forged(a: IconId, b: IconId): Draw {
     }
   };
 }
+Object.assign(DRAW, SPELL_ICONS);
 for (const { id, of } of FORGED_RELICS) if (of) DRAW[id] = forged(...of);
 
 const cache = new Map<string, HTMLCanvasElement>();

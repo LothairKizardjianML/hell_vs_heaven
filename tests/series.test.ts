@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PASSIVES } from '../src/content/upgrades';
+import { isFused, topRank } from '../src/content/skills';
 import { Rng } from '../src/core/rng';
 import { STAGES } from '../src/content/stages';
 import { ArenaMatch, LAST_STOCKS } from '../src/sim/arena';
@@ -197,12 +197,11 @@ describe('later rounds', () => {
       const saved = r.build.coins;
       r.build.coins += gift;
       r.nextRound();
-      // What it put aside for the forge is left alone.
-      expect(r.build.coins).toBeGreaterThanOrEqual(saved);
       expect(r.build.coins).toBeLessThan(saved + 75);
-      const { passives, skills } = r.build;
-      const sum = Object.values(passives).reduce((a, b) => a + b, 0);
-      return sum + skills.reduce((a, s) => a + (s?.level ?? 0), 0);
+      // Two spells at full rank go into a fused one.
+      const worth = (s: Build['skills'][number]): number =>
+        s ? s.rank + (isFused(s.id) ? 6 : 0) : 0;
+      return r.build.skills.reduce((a, s) => a + worth(s), 0);
     };
     expect(ranks(150)).toBeGreaterThan(ranks(0));
   });
@@ -221,26 +220,25 @@ describe('later rounds', () => {
       for (let i = 1; i < 7; i++) expect(levels[i]).toBeGreaterThan(levels[i - 1]);
       expect(levels[1] - levels[0]).toBeLessThan(levels[0]);
       expect(new Set(r.build.relics).size).toBe(r.build.relics.length);
-      for (const [id, n] of Object.entries(r.build.passives))
-        expect(n).toBeLessThanOrEqual(PASSIVES[id as keyof typeof PASSIVES].max);
-      for (const s of r.build.skills) expect(s!.level).toBeLessThanOrEqual(5);
+      for (const s of r.build.skills) expect(s!.rank).toBeLessThanOrEqual(topRank(s!.id));
+      expect(r.build.skills.filter((s) => isFused(s!.id)).length).toBeGreaterThanOrEqual(2);
     }
   });
 });
 
 describe('the cards the computer takes', () => {
-  it('never cost it an evolved skill, and leave nothing without room', () => {
+  it('never cost it a fused spell, and leave nothing without room', () => {
     for (let seed = 0; seed < 300; seed++) {
       const b = newBuild('hell');
       b.level = 12;
       b.skills = [
-        { id: 'firebolt', level: 5, form: 1 },
-        { id: 'rush', level: 5, form: 2 },
+        { id: 'howler', rank: 2 },
+        { id: 'blackroad', rank: 1 },
+        { id: 'keg', rank: 2 },
       ];
       const rng = new Rng(seed);
       for (let n = 0; n < 6; n++) takeCard(b, rollChoices(b, 'level', rng, 12), rng);
-      expect(b.skills.map((k) => k?.id)).toEqual(['firebolt', 'rush']);
-      expect(b.skills.every((k) => k?.form)).toBe(true);
+      expect(b.skills.slice(0, 2).map((k) => k?.id)).toEqual(['howler', 'blackroad']);
       expect(b.spill).toBeNull();
     }
   });

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hasGlyph } from '../src/art/font';
 import { B } from '../src/core/buttons';
-import { DEFAULT_PAD, mergeKeys, resetKeys, settings } from '../src/core/settings';
+import { DEFAULT_PAD, mergeKeys, mergePad, resetKeys, settings } from '../src/core/settings';
 import { Input } from '../src/input/input';
 import { padButtonName, padKind } from '../src/input/pads';
 
@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe('controller', () => {
-  it('maps every action, with block on both triggers', () => {
+  it('maps every action, with block and the third spell on the triggers', () => {
     const cases: [number, number][] = [
       [0, B.Jump],
       [1, B.Dash],
@@ -49,7 +49,7 @@ describe('controller', () => {
       [4, B.Skill1],
       [5, B.Skill2],
       [6, B.Block],
-      [7, B.Block],
+      [7, B.Skill3],
       [8, B.Bag],
       [12, B.Up],
       [15, B.Right],
@@ -64,7 +64,7 @@ describe('controller', () => {
   it('reads a half-pulled trigger that is not reported as pressed', () => {
     pads[0].buttons[7].value = 0.6;
     input.sample();
-    expect(input.held[0]).toBe(B.Block);
+    expect(input.held[0]).toBe(B.Skill3);
   });
 
   it('ignores stick drift and small slants', () => {
@@ -178,7 +178,24 @@ describe('saved keys', () => {
     const [one] = mergeKeys([{ Attack: 'KeyE' }, {}]);
     expect(one.Attack).toBe('KeyE');
     expect(one.Block).toBe('');
-    expect(DEFAULT_PAD.Block).toEqual([6, 7]);
+  });
+
+  it('finds room for the third spell in saves from before it', () => {
+    // The key of the bag used to be where the third spell of the second player is now.
+    const old = [
+      { Skill1: 'KeyR', Skill2: 'KeyT', Bag: 'KeyQ' },
+      { Skill1: 'KeyI', Skill2: 'KeyO', Bag: 'KeyP' },
+    ];
+    const keys = mergeKeys(old);
+    expect(keys[0].Skill3).toBe('KeyY');
+    expect(keys[1].Bag).toBe('KeyP');
+    const all = keys.flatMap((k) => Object.values(k));
+    expect(all).not.toContain('');
+    expect(new Set(all).size).toBe(all.length);
+    // On a controller it takes one of the two triggers that both used to block.
+    expect(mergePad({ Block: [6, 7] })).toMatchObject({ Block: [6], Skill3: [7] });
+    expect(mergePad({ Block: [7] }).Skill3).toEqual([]);
+    expect(DEFAULT_PAD.Skill3).toEqual([7]);
   });
 });
 

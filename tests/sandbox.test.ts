@@ -32,13 +32,17 @@ describe('the proving ground', () => {
       }
   });
 
-  it('never puts one skill in both slots', () => {
+  it('never puts one spell in two slots', () => {
     const s = newSetup('hell');
     for (let i = 0; i < 12; i++) {
-      row('Skill 1').turn(s, 1);
-      expect(s.skills[0].id).not.toBe(s.skills[1].id);
-      row('Skill 2').turn(s, -1);
-      expect(s.skills[0].id).not.toBe(s.skills[1].id);
+      for (const [label, dir] of [
+        ['Spell 1', 1],
+        ['Spell 2', -1],
+        ['Spell 3', 1],
+      ] as const) {
+        row(label).turn(s, dir);
+        expect(new Set(s.skills.map((k) => k.id)).size).toBe(3);
+      }
     }
   });
 
@@ -52,20 +56,18 @@ describe('the proving ground', () => {
   it('gives the fighter what the board says', () => {
     const s: Setup = { ...newSetup('heaven'), arm: 5, decree: 'scars' };
     s.skills = [
-      { id: 'halo', shape: 2 },
-      { id: 'lance', shape: 0 },
+      { id: 'orrery', rank: 2 },
+      { id: 'lance', rank: 1 },
+      { id: 'palm', rank: 3 },
     ];
     const { world } = new Sandbox(s, 1).match;
     const { build } = world.fighters[0];
-    expect(build.skills).toEqual([
-      { id: 'halo', level: 5, form: 1 },
-      { id: 'lance', level: 1 },
-    ]);
+    expect(build.skills).toEqual(s.skills);
     expect(build.weapon).toMatchObject({ cls: 'lance', rarity: 4 });
     expect(world.decree).toBe('scars');
   });
 
-  it('has skills ready at once, if asked', () => {
+  it('has spells ready at once, if asked', () => {
     const casts = (ready: boolean): number => {
       const box = new Sandbox({ ...newSetup('hell'), ready }, 3);
       let n = 0;

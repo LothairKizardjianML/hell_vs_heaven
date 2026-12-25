@@ -1,12 +1,13 @@
-import { MASTERIES } from '../content/upgrades';
 import { paragraph, text, tall } from '../art/font';
 import { icon, weaponArt, type IconId } from '../art/icons';
 import { css, mix, shade } from '../art/pixels';
 import { DECREES, type Decree } from '../content/decrees';
 import { FACTIONS, type Faction } from '../content/factions';
+import { SKILLS, type SpellId } from '../content/skills';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
-import { describeChoice, type Build, type Choice } from '../sim/build';
+import { describeChoice, melds, needsSlot, type Build, type Choice, type Mate } from '../sim/build';
+import { drawMates } from './spell-cards';
 import type { Item } from '../sim/items';
 
 type G = CanvasRenderingContext2D;
@@ -93,11 +94,19 @@ export function choiceArt(
     return;
   }
   const id: IconId =
-    c.kind === 'heal' ? 'heal' : c.kind === 'mastery' ? MASTERIES[c.id].icon : c.id;
+    c.kind === 'heal'
+      ? 'heal'
+      : c.kind === 'coins'
+        ? faction === 'hell'
+          ? 'coins'
+          : 'halocoin'
+        : c.kind === 'union'
+          ? c.union.makes
+          : c.id;
   drawIcon(g, id, cx - 9 * scale, cy - 9 * scale, scale);
 }
 
-/** The colour of an evolved skill. */
+/** The colour of a fused spell. */
 export const EVOLVED = 0xffd27a;
 
 /** The colour of a rarity, or the side's own for things without one. */
@@ -118,6 +127,8 @@ interface Card {
   text: string;
   color: number;
   bond?: { text: string; done: boolean };
+  /** What a spell fuses with, shown as pictures. */
+  mates?: readonly Mate[];
   art: (cx: number, cy: number, scale: number) => void;
 }
 
@@ -131,6 +142,8 @@ export function drawChoices(
   t: number,
   build: Build,
   hint: string,
+  /** The slot pointed at while a new spell looks for a place. */
+  swap: number | null = null,
 ): void {
   const cards = choices.map((c): Card => {
     const d = describeChoice(c, build);
@@ -140,7 +153,37 @@ export function drawChoices(
       art: (cx, cy, scale) => choiceArt(g, c, build.faction, cx, cy, scale),
     };
   });
-  drawCards(g, view, title, cards, sel, t, FACTIONS[build.faction].pale, hint);
+  drawCards(g, view, title, cards, sel, t, FACTIONS[build.faction].pale, swap === null ? hint : '');
+  const card = choices[sel];
+  if (swap !== null && card.kind === 'learn' && needsSlot(build, card))
+    drawSwap(g, view, build, card.id, swap, hint);
+}
+
+/** Asks whose place a new spell should take. */
+function drawSwap(g: G, view: View, b: Build, id: SpellId, slot: number, hint: string): void {
+  const mid = view.x + view.w / 2;
+  const y = view.y + view.h / 2 - 34;
+  const w = Math.min(view.w - 8, 300);
+  rect(g, view.x, view.y, view.w, view.h, 0x050303, 0.55);
+  panel(g, mid - w / 2, y - 10, w, 98, 0xffb040);
+  text(g, 'Which spell makes way?', mid, y, { align: 'center', color: 0xffe0b0 });
+  b.skills.forEach((s, i) => {
+    if (!s) return;
+    const on = i === slot;
+    const x = mid + (i - 1) * 40;
+    panel(g, x - 13, y + 15, 26, 26, on ? 0xffb040 : 0x6a5836, on);
+    drawIcon(g, s.id, x - 9, y + 19);
+  });
+  const old = b.skills[slot];
+  if (old)
+    text(g, `${SKILLS[old.id].name}, rank ${old.rank}`, mid, y + 48, {
+      align: 'center',
+      color: 0xffffff,
+    });
+  const makes = melds(b, id, slot);
+  const then = makes ? `They fuse into ${SKILLS[makes].name}` : 'The new one inherits its rank';
+  text(g, then, mid, y + 60, { align: 'center', color: makes ? EVOLVED : 0xb4a88c });
+  text(g, hint, mid, y + 74, { align: 'center', color: 0xb0a48c });
 }
 
 /** The colour of Purgatory's own laws. */
@@ -173,12 +216,14 @@ export function drawDecrees(
 /** Height of a card's picture, and what is left of it when there is much to read. */
 const PICTURE = 50;
 const SMALL_PICTURE = 30;
+/** Room for the pictures of what a spell fuses with. */
+const MATES = 26;
 /** Cards taller than this get the small picture. */
 const ROOMY = 200;
 
 /** The least height that holds everything a card says, for a text width. */
 export const cardHeight = (
-  d: Pick<Card, 'title' | 'tag' | 'text' | 'bond'>,
+  d: Pick<Card, 'title' | 'tag' | 'text' | 'bond' | 'mates'>,
   width: number,
 ): number =>
   PICTURE +
@@ -186,6 +231,7 @@ export const cardHeight = (
   (tall(d.title, width) + 1) +
   (tall(d.tag, width) + 5) +
   (tall(d.text, width) + 5) +
+  (d.mates ? MATES : 0) +
   (d.bond ? 3 + tall(d.bond.text, width) : 0) +
   3;
 
@@ -239,6 +285,10 @@ function drawCards(
       }) + 5;
     ty +=
       paragraph(g, d.text, x + cw / 2, ty, cw - pad * 2, { align: 'center', color: 0xc4b8a0 }) + 5;
+    if (d.mates) {
+      drawMates(g, d.mates, x + cw / 2, ty);
+      ty += MATES;
+    }
     if (d.bond) {
       rect(g, x + pad + 8, ty - 2, cw - pad * 2 - 16, 1, 0xd8b060, d.bond.done ? 0.9 : 0.3);
       paragraph(g, d.bond.text, x + cw / 2, ty + 3, cw - pad * 2, {
@@ -251,30 +301,40 @@ function drawCards(
   text(g, hint, mid, Math.min(y0 + ch + 14, slots), { align: 'center', color: 0xb0a48c, alpha: k });
 }
 
-/** A round skill slot with its cooldown sweep and key. */
+/** A spell slot with its cooldown sweep, its rank and its key. */
 export function drawSkill(
   g: G,
   id: IconId | null,
-  level: number,
-  evolved: boolean,
+  rank: number,
+  fused: boolean,
   k: number,
   x: number,
   y: number,
   key: string,
   color: number,
+  /** Whether a second press would do something. */
+  more = false,
 ): void {
-  panel(g, x, y, 24, 24, color, id !== null && k <= 0);
+  panel(g, x, y, 24, 24, more ? EVOLVED : color, id !== null && (k <= 0 || more));
   if (id) {
     drawIcon(g, id, x + 3, y + 3);
-    if (k > 0) {
+    if (more) rect(g, x + 2, y + 21, 20, 1, 0xffffff, 0.9);
+    else if (k > 0) {
       rect(g, x + 2, y + 2, 20, Math.ceil(20 * k), 0x080606, 0.74);
       rect(g, x + 2, y + 2 + Math.ceil(20 * k), 20, 1, 0xffffff, 0.6);
     }
-    if (evolved) {
-      // One bright bar in place of the five pips.
-      rect(g, x + 2, y + 25, 20, 2, EVOLVED);
-      rect(g, x + 9, y + 24, 6, 4, 0xffffff);
-    } else for (let i = 0; i < level; i++) rect(g, x + 3 + i * 4, y + 25, 3, 2, 0xffe070);
+    // A fused spell has two long pips, the others three.
+    const n = fused ? 2 : 3;
+    const w = fused ? 9 : 6;
+    for (let i = 0; i < n; i++)
+      rect(
+        g,
+        x + 2 + i * (w + (fused ? 2 : 1)),
+        y + 25,
+        w,
+        2,
+        i < rank ? (fused ? EVOLVED : 0xffe070) : 0x3a322a,
+      );
   }
   if (key) text(g, key, x + 12, y - 9, { align: 'center', color: 0xd4c8ac });
 }

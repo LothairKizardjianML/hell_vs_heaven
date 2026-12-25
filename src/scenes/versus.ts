@@ -1,20 +1,21 @@
 import { drawBackdrop } from '../art/backdrop';
 import { paste } from '../art/pixels';
 import { paragraph, text } from '../art/font';
-import { weaponArt, type IconId } from '../art/icons';
+import { weaponArt } from '../art/icons';
 import { heroFor, preloadHero, rigFrame } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
 import { STAGES } from '../content/stages';
-import { OATHS, PASSIVES, RELICS, type PassiveId } from '../content/upgrades';
+import { SKILLS, isFused, topRank } from '../content/skills';
+import { RELICS } from '../content/upgrades';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
 import { MAP_H, MAP_W, drawMap } from '../render/fixtures';
 import { weaponTitle } from '../render/hud';
 import { DECREE_COLOR, EVOLVED, TROPHY_COLOR, drawIcon, panel, rect } from '../render/ui';
 import { LAST_STOCKS } from '../sim/arena';
-import { oathsOf, skillName, trophyLabel, type Build } from '../sim/build';
+import { skillName, trophyLabel, type Build } from '../sim/build';
 import { OPENINGS } from '../sim/habits';
 import { ArenaScene } from './arena-scene';
 import { SCREEN_H, SCREEN_W, type Game, type MatchConfig, type Scene } from './game';
@@ -132,11 +133,7 @@ export class VersusScene implements Scene {
     const name = i === 0 ? 'Player 1' : this.config.solo ? 'Computer' : 'Player 2';
     text(g, name, tx, 26, { align });
     text(g, f.name, tx, 38, { align, scale: 2, color: f.color });
-    const mastery = Object.values(b.mastery).reduce((a, n) => a + n, 0);
-    text(g, `Level ${b.level}${mastery ? `, mastery ${mastery}` : ''}`, tx, 60, {
-      align,
-      color: 0xb8ccd4,
-    });
+    text(g, `Level ${b.level}`, tx, 60, { align, color: 0xb8ccd4 });
     text(g, `Rooms cleared: ${this.tally[i].rooms}`, tx, 72, { align, color: 0xc4b8a0 });
 
     if (b.trophies)
@@ -150,25 +147,23 @@ export class VersusScene implements Scene {
     text(g, weaponTitle(b), x + 42, y + 3, { color: RARITY_COLORS[b.weapon.rarity] });
     b.skills.forEach((k, n) => {
       if (!k) return;
-      drawIcon(g, k.id as IconId, x + 14, y + 24 + n * 22);
-      text(g, skillName(k), x + 42, y + 29 + n * 22, { color: k.form ? EVOLVED : 0xe0c8ff });
-      const rank = k.form ? 'Evolved' : `Lv ${k.level}`;
-      text(g, rank, x + w - 12, y + 29 + n * 22, { align: 'right', color: 0xffe070 });
+      const top = y + 24 + n * 32;
+      const fused = isFused(k.id);
+      drawIcon(g, k.id, x + 14, top);
+      text(g, skillName(k), x + 42, top + 1, { color: fused ? EVOLVED : 0xe0c8ff });
+      text(g, `Rank ${k.rank} of ${topRank(k.id)}`, x + w - 12, top + 1, {
+        align: 'right',
+        color: 0xffe070,
+      });
+      const { of } = SKILLS[k.id];
+      // Says where a fused spell comes from, and what the others have learned last.
+      const note = of ? of.map((o) => SKILLS[o].name).join(' + ') : SKILLS[k.id].ranks[k.rank - 2];
+      if (note) text(g, note, x + 42, top + 12, { color: 0x9c8f78 });
     });
-    const ranks = Object.entries(b.passives) as [PassiveId, number][];
-    ranks.slice(0, 12).forEach(([id, n], k) => {
-      const px = x + 12 + (k % 6) * 40;
-      const py = y + 68 + Math.floor(k / 6) * 21;
-      drawIcon(g, id, px, py);
-      text(g, `${n}`, px + 20, py + 6, { color: n >= PASSIVES[id].max ? 0xffe070 : 0xd4c8ac });
-    });
-    const oaths = oathsOf(b).map((id) => OATHS.find((o) => o.id === id)!.name);
-    if (oaths.length)
-      paragraph(g, `Oaths: ${oaths.join(', ')}`, x + 12, y + 108, w - 24, { color: 0xd8b060 });
     b.relics.forEach((r, k) => {
       const rx = x + 12 + k * 80;
-      panel(g, rx, y + 128, 22, 22, RARITY_COLORS[RELICS[r].rarity]);
-      drawIcon(g, r, rx + 2, y + 130);
+      panel(g, rx, y + 126, 22, 22, RARITY_COLORS[RELICS[r].rarity]);
+      drawIcon(g, r, rx + 2, y + 128);
     });
   }
 }

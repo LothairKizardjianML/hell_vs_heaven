@@ -3,24 +3,16 @@
  *
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
- * Topics: factions, hunts, weapons, arms, hell, heaven, forms, passives, oaths, relics, forged, runs, decrees, late,
- * stages, all.
+ * Topics: factions, hunts, weapons, arms, hell, heaven, fused, relics, forged, runs, decrees, late,
+ * stages, levels, all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { Bot } from './bot';
-import { SKILLS, skillsOf, type SkillId } from '../src/content/skills';
+import { FUSED, SKILLS, WHEEL, topRank, type SkillId } from '../src/content/skills';
 import { DECREE_IDS, type Decree } from '../src/content/decrees';
 import { STAGES } from '../src/content/stages';
-import { FORMS } from '../src/content/forms';
 import { FORGED_ARMS } from '../src/content/forge';
-import {
-  FORGED_RELICS,
-  OATHS,
-  PASSIVES,
-  PASSIVE_IDS,
-  RELIC_IDS,
-  type RelicId,
-} from '../src/content/upgrades';
+import { FORGED_RELICS, RELIC_IDS, type RelicId } from '../src/content/upgrades';
 import { ARSENAL, ULTIMATE, WEAPON_CLASSES, starter } from '../src/content/weapons';
 import type { Faction } from '../src/content/factions';
 import { Rng } from '../src/core/rng';
@@ -32,8 +24,6 @@ import { RivalRun, RunSession, type Difficulty } from '../src/sim/run';
 const [topic = 'all', count = '60', level = 'hard', first = '0', only = ''] = process.argv.slice(2);
 const N = Number(count);
 const difficulty = level as Difficulty;
-/** Takes the oaths from the second build of each fight. */
-let muted = false;
 const LIMIT = 60 * 60 * 8;
 
 interface Tally {
@@ -48,15 +38,16 @@ interface Tally {
 let place: number | undefined;
 /** The rule that all fights are under. */
 let decree: Decree | null = null;
+/** How well the second build of each fight is played. */
+let rival = difficulty;
+/** And the first. */
+let best = difficulty;
 
 function fight(a: Build, b: Build, seed: number, t: Tally, flip: boolean): void {
   const builds = structuredClone(flip ? [b, a] : [a, b]) as [Build, Build];
   const m = new ArenaMatch(STAGES[place ?? seed % STAGES.length], builds, seed, decree);
-  if (muted) {
-    const f = m.world.fighters[flip ? 0 : 1];
-    f.stats = { ...f.stats, oaths: [] };
-  }
-  const cpu = [1, 2].map((n) => new CpuBrain(difficulty, new Rng(seed * 7 + n)));
+  const levels = flip ? [rival, best] : [best, rival];
+  const cpu = levels.map((d, n) => new CpuBrain(d, new Rng(seed * 7 + n + 1)));
   while (m.winner === null && m.t < LIMIT)
     m.step(m.world.fighters.map((f, i) => cpu[i].think(m.world, f)));
   t.games++;
@@ -87,16 +78,16 @@ function report(name: string, t: Tally): void {
   );
 }
 
-/** A plain build with two mid-level skills, to change one thing at a time. */
-function base(faction: Faction, skills?: [SkillId, SkillId]): Build {
+/** A plain build with three spells at the rank before the last, to change one thing at a time. */
+function base(faction: Faction, spells?: readonly SkillId[]): Build {
   const b = newBuild(faction);
   b.level = 10;
   b.weapon = { ...starter(faction), rarity: 1 };
-  const [s0, s1] = skills ?? (faction === 'hell' ? ['firebolt', 'rush'] : ['lance', 'ascend']);
-  b.skills = [
-    { id: s0, level: 3 },
-    { id: s1, level: 3 },
-  ];
+  const known =
+    spells ?? (faction === 'hell' ? ['firebolt', 'rush', 'keg'] : ['lance', 'ascend', 'stars']);
+  b.skills = [0, 1, 2].map((i) =>
+    known[i] ? { id: known[i], rank: Math.max(1, topRank(known[i]) - 1) } : null,
+  );
   return b;
 }
 
@@ -170,58 +161,11 @@ const topics: Record<string, () => void> = {
         );
       }
   },
-  hell: () => skills('hell'),
-  heaven: () => skills('heaven'),
-  /** Each evolution against the same skill at its highest level. */
-  forms() {
-    for (const f of ['hell', 'heaven'] as const) {
-      const ids = skillsOf(f).map((s) => s.id);
-      for (const id of ids)
-        for (const form of [1, 2] as const) {
-          const { name } = FORMS[id][form - 1];
-          if (!`${id} ${name}`.toLowerCase().includes(only.toLowerCase())) continue;
-          const rest = ids.filter((o) => o !== id);
-          const make = (i: number, evolved: boolean): Build => {
-            const b = base(f, [id, rest[(i >> 1) % 5]]);
-            b.skills = [
-              { id, level: 5, ...(evolved && { form }) },
-              { id: b.skills[1]!.id, level: 5 },
-            ];
-            return b;
-          };
-          report(
-            `${id}: ${name}`,
-            duel(
-              (i) => make(i, true),
-              (i) => make(i, false),
-            ),
-          );
-        }
-    }
-  },
-  passives() {
-    for (const id of PASSIVE_IDS.filter((p) => p.includes(only))) {
-      const rank = Math.min(3, PASSIVES[id].max);
-      report(
-        `passive ${id} x${rank}`,
-        duel(
-          (i) => ({ ...base(i % 4 < 2 ? 'hell' : 'heaven'), passives: { [id]: rank } }),
-          (i) => base(i % 4 < 2 ? 'hell' : 'heaven'),
-        ),
-      );
-    }
-  },
-  /** Each oath against the same passives without it. */
-  oaths() {
-    for (const o of OATHS.filter((k) => k.id.includes(only))) {
-      const make = (i: number): Build => ({
-        ...base(i % 4 < 2 ? 'hell' : 'heaven'),
-        passives: Object.fromEntries(o.needs),
-      });
-      muted = true;
-      report(`oath of ${o.id}`, duel(make, make, N * 2));
-      muted = false;
-    }
+  hell: () => spells('hell', WHEEL.hell),
+  heaven: () => spells('heaven', WHEEL.heaven),
+  /** Each fused spell in place of a plain one at its highest rank. */
+  fused() {
+    for (const f of ['hell', 'heaven'] as const) spells(f, FUSED[f]);
   },
   relics() {
     for (const id of RELIC_IDS.filter((r) => r.includes(only)))
@@ -312,6 +256,23 @@ const topics: Record<string, () => void> = {
     report('hell vs heaven (hunted)', t);
     console.log(`levels: hell ${levels[0].toFixed(1)}, heaven ${levels[1].toFixed(1)}`);
   },
+  /** Each level of the computer against the one below it, with equal characters. */
+  levels() {
+    for (const [a, b] of [
+      ['normal', 'easy'],
+      ['hard', 'normal'],
+    ] as const) {
+      rival = b;
+      const t: Tally = { wins: 0, games: 0, frames: 0, margin: 0 };
+      best = a;
+      for (let i = Number(first); i < Number(first) + N; i++) {
+        const f = i % 4 < 2 ? 'hell' : 'heaven';
+        fight(grown(f, i + 1), grown(f, i + 901), 1 + (i >> 1), t, i % 2 === 1);
+      }
+      report(`${a} vs ${b}`, t);
+    }
+    best = rival = difficulty;
+  },
   /** How much a better phase 1 is worth in phase 2. */
   runs() {
     for (const p of [0.3, 0.6, 0.8])
@@ -325,20 +286,29 @@ const topics: Record<string, () => void> = {
   },
 };
 
-/** Each skill beside a rotating partner, against the other pairs. */
-function skills(f: Faction): void {
-  const ids = skillsOf(f).map((s) => s.id);
+/** Each spell beside two that take turns, against three others of its side. */
+function spells(f: Faction, ids: readonly SkillId[]): void {
   for (const id of ids) {
-    const rest = ids.filter((o) => o !== id);
+    if (!`${id} ${SKILLS[id].name}`.toLowerCase().includes(only.toLowerCase())) continue;
+    const pool = (i: number): SkillId[] => {
+      const of: readonly SkillId[] = SKILLS[id].of ?? [];
+      const rng = new Rng((i >> 1) * 97 + 13);
+      return rng.shuffle(WHEEL[f].filter((o) => o !== id && !of.includes(o)));
+    };
     report(
       `${f} ${SKILLS[id].name}`,
       duel(
-        (i) => base(f, [id, rest[(i >> 1) % 5]]),
-        (i) => base(f, [rest[((i >> 1) + 1) % 5], rest[((i >> 1) + 2 + ((i >> 3) % 3)) % 5]]),
-        N * 2,
+        (i) => top(base(f, [id, ...pool(i).slice(0, 2)])),
+        (i) => top(base(f, pool(i).slice(2, 5))),
       ),
     );
   }
+}
+
+/** Everything known as well as it can be. */
+function top(b: Build): Build {
+  for (const s of b.skills) if (s) s.rank = topRank(s.id);
+  return b;
 }
 
 for (const [name, run] of Object.entries(topics)) if (topic === 'all' || topic === name) run();

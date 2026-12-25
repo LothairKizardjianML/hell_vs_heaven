@@ -19,11 +19,11 @@ import { TitleScene } from './title';
 import { VersusScene } from './versus';
 
 const TITLES: Record<ChoicePool, string> = {
-  skill: 'Choose a skill',
+  spell: 'Learn a spell',
+  altar: 'The altar',
   level: 'Level up!',
   relic: 'Choose a relic',
   weapon: 'Choose your reward',
-  passive: 'Choose a blessing',
 };
 
 const TIME_UP = 150;
@@ -160,8 +160,10 @@ export class RunScene implements Scene {
       const age = this.total - this.left;
       drawRunHud(g, s, v, input, player, this.worlds[i], time, this.config.series.decree, age);
       if (s.pick) {
-        const keys = `${input.moveLabel(player)} to move, ${input.label(player, 'Attack')} to take`;
-        drawChoices(g, v, TITLES[s.pick.pool], s.pick.cards, s.pick.sel, s.pick.t, s.build, keys);
+        const { pool, cards, sel, t, swap } = s.pick;
+        const take = `${input.moveLabel(player)} to move, ${input.label(player, 'Attack')} to take`;
+        const keys = swap === null ? take : `${take}, ${input.label(player, 'Dash')} to go back`;
+        drawChoices(g, v, TITLES[pool], cards, sel, t, s.build, keys, swap);
       } else if (s.bag) drawBag(g, v, s.bag, s.build, input, player, time);
     });
     if (this.sessions.length > 1) {
