@@ -145,6 +145,17 @@ export class ControlsPage implements Page {
   }
 }
 
+const VOLUMES = ['music', 'sfx', 'ambience'] as const;
+const ROWS = [
+  'Music',
+  'Effects',
+  'Surroundings',
+  'Screen shake',
+  'Controller vibration',
+  'Listening room',
+  'Back',
+];
+
 export class SettingsPage implements Page {
   private row = 0;
 
@@ -157,28 +168,32 @@ export class SettingsPage implements Page {
       return true;
     }
     if (nav.up || nav.down) {
-      this.row = (this.row + (nav.down ? 1 : 4)) % 5;
+      this.row = (this.row + (nav.down ? 1 : ROWS.length - 1)) % ROWS.length;
       play('move');
     }
     const step = (nav.right ? 0.1 : 0) - (nav.left ? 0.1 : 0);
-    if (this.row < 2 && step !== 0) {
-      const kind = this.row === 0 ? 'music' : 'sfx';
+    const kind = VOLUMES[this.row];
+    if (kind && step !== 0) {
       settings[kind] = Math.round(Math.max(0, Math.min(1, settings[kind] + step)) * 10) / 10;
       setVolume(kind, settings[kind]);
       saveSettings();
-      play('move');
+      play('slide');
     }
-    if (this.row === 2 && (step !== 0 || nav.ok)) {
+    if (this.row === 3 && (step !== 0 || nav.ok)) {
       settings.shake = !settings.shake;
       saveSettings();
       play('select');
     }
-    if (this.row === 3 && (step !== 0 || nav.ok)) {
+    if (this.row === 4 && (step !== 0 || nav.ok)) {
       settings.rumble = !settings.rumble;
       saveSettings();
       play('select');
     }
-    if (this.row === 4 && nav.ok) {
+    if (this.row === 5 && nav.ok) {
+      play('select');
+      location.search = '?listen';
+    }
+    if (this.row === 6 && nav.ok) {
       play('back');
       return true;
     }
@@ -188,27 +203,19 @@ export class SettingsPage implements Page {
   draw(g: G): void {
     rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.8);
     text(g, 'Settings', 320, 60, { align: 'center', scale: 3, color: 0xffe0b0 });
-    const rows = ['Music', 'Effects', 'Screen shake', 'Controller vibration', 'Back'];
-    rows.forEach((label, i) => {
-      const y = 112 + i * 32;
+    ROWS.forEach((label, i) => {
+      const y = 104 + i * 32;
       const on = i === this.row;
       panel(g, 180, y, 280, 26, on ? 0xffb040 : 0x6a5836, on);
-      text(g, label, i === 4 ? 320 : 194, y + 9, {
-        align: i === 4 ? 'center' : 'left',
+      const centred = i > 4;
+      text(g, label, centred ? 320 : 194, y + 9, {
+        align: centred ? 'center' : 'left',
         color: on ? 0xffffff : 0xb0a48c,
       });
-      if (i < 2)
-        bar(
-          g,
-          310,
-          y + 9,
-          134,
-          8,
-          i === 0 ? settings.music : settings.sfx,
-          i === 0 ? 0xffc040 : 0x60c8ff,
-        );
-      if (i === 2 || i === 3)
-        text(g, (i === 2 ? settings.shake : settings.rumble) ? 'On' : 'Off', 444, y + 9, {
+      const kind = VOLUMES[i];
+      if (kind) bar(g, 310, y + 9, 134, 8, settings[kind], [0xffc040, 0x60c8ff, 0x90b080][i]);
+      if (i === 3 || i === 4)
+        text(g, (i === 3 ? settings.shake : settings.rumble) ? 'On' : 'Off', 444, y + 9, {
           align: 'right',
         });
     });
