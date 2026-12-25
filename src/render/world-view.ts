@@ -4,7 +4,7 @@ import { DIG, ENEMY_TEAM, PRAYER } from '../sim/enemies';
 import { SMALL, plateOf, shelteredBy } from '../sim/traits';
 import { TRAITS } from '../content/traits';
 import { play, type SoundId } from '../audio/sfx';
-import { BACKDROP_W, drawBackdrop } from '../art/backdrop';
+
 import {
   chestArt,
   drawPool,
@@ -21,8 +21,20 @@ import {
 } from '../art/fx';
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
-import { DENSITY, Pix, css, mix, outline, paste, silhouette, type Sprite } from '../art/pixels';
-import { drawTerrain, glow, plankArt, type Terrain, type Theme } from '../art/terrain';
+import {
+  DENSITY,
+  Pix,
+  css,
+  makeCanvas,
+  mix,
+  outline,
+  paste,
+  silhouette,
+  type Sprite,
+} from '../art/pixels';
+import { drawTerrain, glow, plankArt, type Light, type Terrain, type Theme } from '../art/terrain';
+import { fire, type FlameId } from '../art/light';
+import { drawPlace, type PlaceId } from '../art/place';
 import { FACTIONS, type Faction } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
 import { MOVES } from '../content/weapons';
@@ -38,7 +50,7 @@ import type { Chest, Grave, Portal, ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
 import { enemySprite, fighterSprite } from './anim';
 import { moundSprite } from '../art/sprites';
-import { FxLayer, drawLoop, type RampId } from './fx-layer';
+import { FxLayer, type RampId } from './fx-layer';
 import { Particles } from './particles';
 
 export const FIRE = [0xffd078, 0xf08a2c, 0xc8481a, 0x7c2010];
@@ -139,6 +151,8 @@ export class WorldView {
   private shake = 0;
   private time = 0;
   private flashes: { color: string; k: number }[] = [];
+  /** Everything is drawn here first, at one size of pixel, and then shown as large as the camera wants. */
+  private readonly film = makeCanvas(1, 1);
   /** Darkness over a room of the hunt until the part in sight is painted, then lifting. */
   private curtain: number;
   /** A cone of light where someone was knocked out. */
@@ -154,8 +168,9 @@ export class WorldView {
     private readonly alt: readonly boolean[],
     /** Share of the sound this view may make. Halved in split screen. */
     private readonly loud = 1,
+    private readonly place: PlaceId = theme === 'heaven' ? 'terraces' : 'march',
   ) {
-    this.terrain = drawTerrain(world.map, theme, seed);
+    this.terrain = drawTerrain(world.map, place, seed);
     this.side = theme === 'heaven' ? 'heaven' : 'hell';
     // Light adds up quickly on Heaven's bright sky.
     this.fx = new FxLayer(theme === 'heaven' ? 0.45 : 0.85);
@@ -1118,41 +1133,54 @@ export class WorldView {
     }
   }
 
-  draw(g: CanvasRenderingContext2D, view: View, props?: Props): void {
+  /** Readies the film for a view, with one unit of the world at two of its pixels. */
+  private expose(w: number, h: number, camX: number, camY: number): CanvasRenderingContext2D {
+    const { film } = this;
+    const [pw, ph] = [Math.ceil(w * DENSITY) + 4, Math.ceil(h * DENSITY) + 4];
+    if (film.width < pw || film.height < ph) {
+      film.width = Math.max(film.width, pw);
+      film.height = Math.max(film.height, ph);
+    }
+    const g = film.getContext('2d')!;
+    g.setTransform(DENSITY, 0, 0, DENSITY, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    const { world } = this;
+    const dx = camX + w / 2 - world.map.pxW / 2;
+    const dy = camY + h / 2 - (world.mode === 'arena' ? REST : world.map.pxH - h / 2);
+    drawPlace(g, this.place, dx, dy, w + 1, h + 1, this.time);
+    g.translate(-camX, -camY);
+    return g;
+  }
+
+  draw(screen: CanvasRenderingContext2D, view: View, props?: Props): void {
     const { cam, world, terrain } = this;
     // Painting it at once would stop the game, which the other player would notice.
     const ms = this.curtain === 1 ? ROOM_MS : Infinity;
     if (!terrain.reach(cam.x - 4, cam.x + view.w / cam.zoom + 4, ms)) {
-      g.fillStyle = '#000';
-      g.fillRect(view.x, view.y, view.w, view.h);
+      screen.fillStyle = '#000';
+      screen.fillRect(view.x, view.y, view.w, view.h);
       return;
     }
     const { rng } = this.parts;
     const sx = this.shake ? (rng.next() - 0.5) * this.shake : 0;
     const sy = this.shake ? (rng.next() - 0.5) * this.shake : 0;
-    g.save();
-    g.beginPath();
-    g.rect(view.x, view.y, view.w, view.h);
-    g.clip();
-    g.translate(view.x, view.y);
-    if (world.mode === 'arena') {
-      // Arena skies are centred on the stage, so that both halves of Purgatory show.
-      const dx = cam.x + view.w / 2 / cam.zoom - world.map.pxW / 2;
-      drawBackdrop(g, this.theme, (BACKDROP_W - view.w) / 2, dx, cam.y, view.w, view.h, this.time);
-    } else drawBackdrop(g, this.theme, 0, cam.x, cam.y, view.w, view.h, this.time);
-    g.scale(cam.zoom, cam.zoom);
-    g.translate(-cam.x + sx, -cam.y + sy);
+    const [vw, vh] = [view.w / cam.zoom, view.h / cam.zoom];
+    // The camera stops between pixels only when the film is shown.
+    const camX = Math.floor((cam.x - sx) * DENSITY) / DENSITY;
+    const camY = Math.floor((cam.y - sy) * DENSITY) / DENSITY;
+    const g = this.expose(vw, vh, camX, camY);
 
     this.lights(g, 0.55);
     drawBehind(g, world);
     g.drawImage(terrain.img, 0, 0, world.map.pxW, world.map.pxH);
     for (const l of terrain.lights)
-      if (l.flame) drawLoop(g, 'brazier', this.time + l.x * 0.13, l.x, l.y + 30, 0.7);
+      if (l.flame) this.put(g, fire(this.fireOf(l), l.flame, this.time + l.x * 0.13), l.x, l.y);
     for (const p of world.planks) this.plank(g, p);
     drawFixtures(g, world, this.time);
     if (props) this.props(g, props);
-    const seen = [cam.x - 8, cam.y - 8, view.w / cam.zoom + 16, view.h / cam.zoom + 16] as const;
-    this.fx.prepare(...seen);
+    this.fx.prepare(cam.x - 8, cam.y - 8, vw + 16, vh + 16);
     this.fx.draw(g, 'back');
     for (const z of world.zones)
       if (z.kind === 'sanctuary' || z.kind === 'fire' || z.age <= z.delay) this.zone(g, z);
@@ -1176,7 +1204,7 @@ export class WorldView {
     for (const s of world.shots) this.shot(g, s);
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
-    for (const p of terrain.pools) drawPool(g, p.x, p.y, p.w, p.side, this.time);
+    for (const p of terrain.pools) drawPool(g, p.x, p.y, p.w, this.side, this.time);
     this.fx.draw(g, 'front');
     this.parts.draw(g);
     this.lights(g, 0.5);
@@ -1196,9 +1224,21 @@ export class WorldView {
       const bob = Math.sin(this.time * 6) * 1.5;
       text(g, `${props.key}  ${t}`, x, y - 8 + bob, { align: 'center', color: 0xffe9a0 });
     }
-    g.restore();
-    g.drawImage(vignette(), view.x, view.y, view.w, view.h);
+    this.show(screen, view, cam.x - sx - camX, cam.y - sy - camY, vw, vh);
+  }
 
+  /** Shows the film on the screen, and what lies over everything. */
+  private show(
+    g: CanvasRenderingContext2D,
+    view: View,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): void {
+    const k = DENSITY;
+    g.drawImage(this.film, x * k, y * k, w * k, h * k, view.x, view.y, view.w, view.h);
+    g.drawImage(vignette(), view.x, view.y, view.w, view.h);
     for (const f of this.flashes) {
       g.globalAlpha = f.k;
       g.fillStyle = f.color;
@@ -1212,6 +1252,10 @@ export class WorldView {
       g.fillRect(view.x, view.y, view.w, view.h);
       g.globalAlpha = 1;
     }
+  }
+
+  private fireOf(l: Light): FlameId {
+    return l.color === 0xff7a28 ? 'hell' : 'heaven';
   }
 
   /** A length of the bridge: whole, shaking, falling away, or about to return. */
@@ -1250,7 +1294,7 @@ export class WorldView {
       at(s.x, s.y, s.r * 4.2, s.hit.element === 'holy' ? 0xffe9a0 : 0xff7a28, 1);
     for (const f of this.world.fighters)
       if (f.state !== 'dead') {
-        at(f.x, f.y - 14, 44, FACTIONS[f.faction].color, 0.34);
+        at(f.x, f.y - 14, 40, FACTIONS[f.faction].color, 0.12);
         if (f.surge > 0) at(f.x, f.y - 14, 40, 0x70a8ff, 0.9);
       }
     g.globalAlpha = 1;
@@ -1986,7 +2030,7 @@ export class WorldView {
   }
 }
 
-/** Darkens the corners, so the eye stays on the fight. */
+/** Darkens the corners a little, so the eye stays on the fight. */
 let shadeMap: HTMLCanvasElement | null = null;
 export function vignette(): HTMLCanvasElement {
   if (shadeMap) return shadeMap;
@@ -1994,10 +2038,13 @@ export function vignette(): HTMLCanvasElement {
   for (let y = 0; y < p.h; y++)
     for (let x = 0; x < p.w; x++) {
       const d = Math.hypot((x / p.w - 0.5) * 1.05, (y / p.h - 0.48) * 1.05);
-      p.set(x, y, 0x0a0608, Math.round(clamp((d - 0.34) * 1.5, 0, 0.62) * 255));
+      p.set(x, y, 0x0a0608, Math.round(clamp((d - 0.42) * 1.1, 0, 0.42) * 255));
     }
   return (shadeMap = p.canvas());
 }
+
+/** Height of the camera's middle when nobody is in the air. Skies are composed for it. */
+const REST = 259;
 
 /** Where a meteor starts, seen from where it lands. */
 const METEOR = { x: 110, y: 260 };

@@ -429,7 +429,7 @@ export const roomColor: Record<RoomType, number> = {
   boss: 0xff4030,
 };
 
-/** Surface of a hazard pool: a wavy line with bright crests. */
+/** Surface of a hazard pool: slow swells in flat bands, with crusts or petals drifting on it. */
 export function drawPool(
   g: CanvasRenderingContext2D,
   x: number,
@@ -438,18 +438,34 @@ export function drawPool(
   side: Faction,
   time: number,
 ): void {
-  const [deep, mid, top] =
-    side === 'hell' ? ['#a82410', '#f0601c', '#ffd060'] : ['#e8b850', '#ffe8a0', '#ffffff'];
-  g.fillStyle = deep;
-  g.fillRect(x, y + 2, w, 13);
-  const at = (i: number): number =>
-    Math.round((Math.sin(i * 0.12 + time * 2.4) * 1.6 + Math.sin(i * 0.31 - time * 3.1)) * 2) / 2;
-  for (let i = 0; i < w; i++) {
-    const h = y + at(x + i);
-    const thick = 4 + Math.sin((x + i) * 0.23 + time) * 2;
-    g.fillStyle = mid;
-    g.fillRect(x + i, h, 1, Math.round(thick * 2) / 2);
-    g.fillStyle = top;
-    g.fillRect(x + i, h, 1, 0.5 + (((x + i) * 7) % 11 < 3 ? 0.5 : 0));
+  const c =
+    side === 'hell'
+      ? ['#4c0f10', '#8c2414', '#d2561c', '#ffb048', '#fff0b8']
+      : ['#8a621c', '#c4943a', '#eccb70', '#fff0b0', '#ffffff'];
+  g.fillStyle = c[0];
+  g.fillRect(x, y + 3, w, 12);
+  const wave = (u: number, k: number): number =>
+    Math.round(
+      (Math.sin(u * 0.11 + time * 1.5 + k) + Math.sin(u * 0.047 - time * 0.9 + k * 2)) * 1.6,
+    ) / 2;
+  for (let i = 0; i < w; i += 0.5) {
+    const u = x + i;
+    const top = y + 0.5 + wave(u, 0);
+    g.fillStyle = c[1];
+    g.fillRect(u, top, 0.5, 9 + wave(u, 2));
+    g.fillStyle = c[2];
+    g.fillRect(u, top, 0.5, 4.5 + wave(u, 1) * 1.6);
+    g.fillStyle = c[3];
+    g.fillRect(u, top, 0.5, 1.5 + Math.max(0, wave(u * 1.7, 4)));
+    g.fillStyle = c[4];
+    g.fillRect(u, top, 0.5, 0.5);
+  }
+  for (let i = 0; i < w / 14; i++) {
+    const at = ((i * 37.7 + time * (3 + (i % 3))) % (w - 7)) + 1;
+    const top = y + 0.5 + wave(x + at + 2, 0);
+    g.fillStyle = side === 'hell' ? '#26232a' : '#fff8dc';
+    const l = 3 + (i % 3) * 1.5;
+    g.fillRect(Math.round((x + at) * 2) / 2, top - 0.5, l, 1);
+    g.fillRect(Math.round((x + at + 1) * 2) / 2, top + 0.5, l - 1.5, 0.5);
   }
 }
