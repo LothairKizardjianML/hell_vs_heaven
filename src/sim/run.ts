@@ -780,7 +780,11 @@ export class RivalRun {
   private start = 0;
   private due: number;
 
-  constructor(faction: Faction, seed: number, difficulty: Difficulty) {
+  constructor(
+    faction: Faction,
+    seed: number,
+    private readonly difficulty: Difficulty,
+  ) {
     this.build = newBuild(faction);
     this.rng = new Rng(seed ^ 0x9e3779b9);
     this.due = RIVAL_PICKS[difficulty];
@@ -791,9 +795,9 @@ export class RivalRun {
     return this.room - this.start;
   }
 
-  /** Starts another phase 1 with the build as it is. */
-  nextRound(): void {
-    if (this.before === 0) this.due = Math.round(this.due * LATER_ROUNDS);
+  /** Starts another phase 1 with the build as it is. `share` is its length next to a full one. */
+  nextRound(share = 1): void {
+    this.due = Math.round(RIVAL_PICKS[this.difficulty] * LATER_ROUNDS * share);
     this.before = this.taken;
     this.start = startDepth(this.build);
     this.room = this.start + 1;

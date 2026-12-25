@@ -6,6 +6,25 @@ import type { Rng } from '../core/rng';
 export const LENGTHS = [3, 5, 7] as const;
 export type BestOf = (typeof LENGTHS)[number];
 
+/** Part of the full phase 1 that is left from the second round on, when hunts are short. */
+const SHORT_HUNT = 0.6;
+/** Rough minutes a duel takes, with the screens around it. */
+const DUEL_MINUTES = 1.75;
+
+/** Share of the full phase 1 that a round has. */
+export const huntShare = (round: number, short: boolean): number =>
+  short && round > 1 ? SHORT_HUNT : 1;
+
+/** Rough length of a match in minutes: at its quickest, and if every round is needed. */
+export function matchMinutes(bestOf: BestOf, short: boolean, hunt = 5): [number, number] {
+  const total = (rounds: number): number => {
+    let sum = rounds * DUEL_MINUTES;
+    for (let r = 1; r <= rounds; r++) sum += hunt * huntShare(r, short);
+    return Math.round(sum);
+  };
+  return [total((bestOf + 1) / 2), total(bestOf)];
+}
+
 /** Levels behind the winner at which the loser also gets a free power-up. */
 export const COMEBACK_GAP = 3;
 const COMEBACK_COINS = 75;

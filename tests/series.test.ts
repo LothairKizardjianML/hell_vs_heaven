@@ -3,7 +3,7 @@ import { PASSIVES } from '../src/content/upgrades';
 import { Rng } from '../src/core/rng';
 import { newBuild, type Build } from '../src/sim/build';
 import { RivalRun, RunSession, startDepth } from '../src/sim/run';
-import { COMEBACK_GAP, LENGTHS, Series } from '../src/sim/series';
+import { COMEBACK_GAP, LENGTHS, Series, huntShare, matchMinutes } from '../src/sim/series';
 
 const fight = { dealt: 10, kills: 3, bestCombo: 2, hits: 5 };
 const run = { rooms: 4, kills: 20, deaths: 1 };
@@ -77,6 +77,28 @@ describe('later rounds', () => {
     expect(next.fighter.hp).toBe(next.fighter.stats.maxHp);
     expect(next.room).toBe(startDepth(b) + 1);
     expect(next.visited).toBe(1);
+  });
+
+  it('can shorten every hunt but the first, and the match with them', () => {
+    expect([1, 2, 7].map((r) => huntShare(r, false))).toEqual([1, 1, 1]);
+    expect(huntShare(1, true)).toBe(1);
+    expect(huntShare(2, true) * 5).toBeCloseTo(3);
+    for (const n of LENGTHS) {
+      const [least, most] = matchMinutes(n, false);
+      expect(least).toBeLessThan(most);
+      expect(matchMinutes(n, true)[1]).toBeLessThan(most);
+    }
+  });
+
+  it('gives the computer less from a shorter hunt', () => {
+    const gained = (share: number): number => {
+      const r = new RivalRun('hell', 4, 'normal');
+      r.update(1);
+      r.nextRound(share);
+      r.update(1);
+      return r.visited;
+    };
+    expect(gained(0.6)).toBeLessThan(gained(1));
   });
 
   it('starts deeper for a stronger character', () => {

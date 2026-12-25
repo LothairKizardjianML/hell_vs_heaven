@@ -25,6 +25,8 @@ export interface Settings {
   rumble: boolean;
   /** Whether training was opened before, so the title can stop pointing to it. */
   trained: boolean;
+  /** Whether phase 1 is shorter from the second round on. */
+  shortHunts: boolean;
   /** Physical key codes for each player, so they sit in the same place on any layout. */
   keys: [Bindings, Bindings];
   /** Shared by every controller. */
@@ -81,6 +83,7 @@ const defaults = (): Settings => ({
   shake: true,
   rumble: true,
   trained: false,
+  shortHunts: false,
   keys: [{ ...DEFAULT_KEYS[0] }, { ...DEFAULT_KEYS[1] }],
   pad: structuredClone(DEFAULT_PAD),
 });
@@ -115,6 +118,7 @@ function load(): Settings {
       shake: saved.shake ?? base.shake,
       rumble: saved.rumble ?? base.rumble,
       trained: saved.trained ?? base.trained,
+      shortHunts: saved.shortHunts ?? base.shortHunts,
       keys: mergeKeys(saved.keys),
       pad: { ...base.pad, ...saved.pad },
     };

@@ -9,6 +9,7 @@ import { FACTIONS, otherFaction, type Faction } from '../content/factions';
 import { B } from '../core/buttons';
 import { panel, rect } from '../render/ui';
 import type { Difficulty } from '../sim/run';
+import { settings } from '../core/settings';
 import { Series, type BestOf } from '../sim/series';
 import { SCREEN_H, type Game, type Scene } from './game';
 import { RunScene } from './run-scene';
@@ -95,6 +96,7 @@ export class SelectScene implements Scene {
       difficulty: LEVELS[this.level],
       seed: Math.floor(Math.random() * 0x7fffffff),
       seconds: game.runSeconds,
+      short: settings.shortHunts,
       series: new Series(this.bestOf),
     };
     game.go(() => new RunScene(game, config));

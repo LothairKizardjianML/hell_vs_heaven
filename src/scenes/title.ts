@@ -8,7 +8,7 @@ import { play } from '../audio/sfx';
 import { band, menuList } from '../render/ui';
 import { drawLoop } from '../render/fx-layer';
 import { FIRE, HOLY, vignette } from '../render/world-view';
-import { LENGTHS } from '../sim/series';
+import { LENGTHS, matchMinutes } from '../sim/series';
 import { Particles } from '../render/particles';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
 import { ControlsPage, SettingsPage } from './menus';
@@ -16,7 +16,7 @@ import { SelectScene } from './select';
 import { TrainingScene } from './training';
 import { FACTIONS, type Faction } from '../content/factions';
 import type { WeaponClass } from '../content/weapons';
-import { settings } from '../core/settings';
+import { saveSettings, settings } from '../core/settings';
 
 const ITEMS = [
   '1 player vs computer',
@@ -142,6 +142,11 @@ export class TitleScene implements Scene {
       this.length = (this.length + (nav.down ? 1 : LENGTHS.length - 1)) % LENGTHS.length;
       play('move');
     }
+    if (nav.left || nav.right) {
+      settings.shortHunts = !settings.shortHunts;
+      saveSettings();
+      play('move');
+    }
     if (nav.back) {
       this.mode = null;
       play('back');
@@ -211,10 +216,19 @@ export class TitleScene implements Scene {
         time,
         26,
       );
-      text(g, `First to win ${(n + 1) / 2}. You keep your character between rounds.`, 320, 290, {
+      const [least, most] = matchMinutes(n, settings.shortHunts);
+      const later = settings.shortHunts ? '3 minutes' : '5 minutes';
+      text(g, `←  Hunts after the first round: ${later}  →`, 320, 284, {
         align: 'center',
-        color: 0xe0d4bc,
+        color: 0xffe0b0,
       });
+      text(
+        g,
+        `First to win ${(n + 1) / 2}, about ${least} to ${most} minutes. You keep your character.`,
+        320,
+        299,
+        { align: 'center', color: 0xe0d4bc },
+      );
       const { input } = this.game;
       text(g, `${input.okLabel()} to choose, ${input.backLabel()} to go back`, 320, 316, {
         align: 'center',

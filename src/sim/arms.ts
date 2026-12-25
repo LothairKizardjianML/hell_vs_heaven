@@ -31,7 +31,7 @@ const awake = (f: Fighter): boolean =>
 /** What the awakened powers deal. None of them counts as a blow of the weapon itself. */
 const AWAKE = {
   fissure: 3.2,
-  reaper: 2,
+  reaper: 4,
   thorns: 7,
   dawn: 6,
   storm: 7,
@@ -115,7 +115,7 @@ export const ARMS: Record<WeaponClass, Arm> = {
         up ? f.facing * 1.6 : f.facing * 6,
         up ? -5.6 : 0,
         sent(f, 'shot', AWAKE.reaper, 60, 2.2, 0.014),
-        { r: 9, life: 70, pierce: true, returns: true, ghost: true },
+        { r: 11, life: 80, pierce: true, returns: true, ghost: true },
       );
     },
   },
@@ -183,7 +183,7 @@ export const ARMS: Record<WeaponClass, Arm> = {
         74,
         46,
         sent(f, 'zone', 2.6, 80, 0, 0, { soft: true }),
-        awake(f) ? { life: 140, every: 30, follow: 0.6 } : { life: 110, every: 30 },
+        awake(f) ? { life: 170, every: 30, follow: 0.8 } : { life: 110, every: 30 },
       );
     },
   },

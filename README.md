@@ -18,7 +18,8 @@ Then open the address it prints (http://localhost:5173).
 
 ## How a match goes
 
-1. **Choose a length and a side.** Best of 3, 5 or 7 rounds. The sides share no weapon and no skill.
+1. **Choose a length and a side.** Best of 3, 5 or 7 rounds. For a quicker match, hunts after the first
+   round can last three minutes instead of five. The sides share no weapon and no skill.
    **Hell** burns: fire piles up on a foe, and a heavy weapon hit makes it all erupt. It hits harder,
    heals on kills, and its Up + Heavy in the air climbs once per jump. **Heaven** judges: skills leave
    marks, and the third brings down a smite and veils whoever placed it. It gets one more air jump
