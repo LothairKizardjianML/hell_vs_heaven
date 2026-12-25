@@ -8,13 +8,23 @@ import {
   WEAPON_CLASSES,
   rollRarity,
   rollWeapon,
+  type Affix,
 } from '../src/content/weapons';
 import { B } from '../src/core/buttons';
 import { Rng } from '../src/core/rng';
 import { openBag, stepBag } from '../src/sim/bag';
-import { computeStats, describeChoice, newBuild, rollChoices, type Build } from '../src/sim/build';
+import {
+  computeStats,
+  describeChoice,
+  newBuild,
+  rollChoices,
+  type Build,
+  type Choice,
+} from '../src/sim/build';
 import {
   BAG_SLOTS,
+  MAX_TRAITS,
+  MELT_PRICE,
   forgePrice,
   RELIC_SLOTS,
   equip,
@@ -101,6 +111,22 @@ describe('bag', () => {
     expect(equip(b, b.bag[0])).toBe(true);
     expect(b.weapon.cls).toBe('hellfang');
     expect(b.bag).toHaveLength(1);
+  });
+
+  it('puts a lesser weapon away instead of the one in hand', () => {
+    const b = newBuild('hell');
+    const good = { cls: 'maul', rarity: 2, affixes: ['keen', 'swift'] } as const;
+    b.weapon = good;
+    gainItem(b, { kind: 'weapon', weapon: { cls: 'scythe', rarity: 1, affixes: ['heavy'] } });
+    expect(b.weapon).toBe(good);
+    expect(b.relics).toHaveLength(0);
+    expect(b.bag).toHaveLength(1);
+    // One just as rare is what the player asked for.
+    gainItem(b, {
+      kind: 'weapon',
+      weapon: { cls: 'claws', rarity: 2, affixes: ['keen', 'heavy'] },
+    });
+    expect(b.weapon.cls).toBe('claws');
   });
 
   it('loses nothing and makes nothing up, whatever is pressed', () => {
@@ -204,7 +230,65 @@ describe('fusion', () => {
   });
 });
 
+describe('melting', () => {
+  const armed = (...affixes: Affix[]): Build => {
+    const b = newBuild('hell');
+    b.weapon = { cls: 'maul', rarity: ULTIMATE, affixes };
+    return b;
+  };
+  const spare = (...affixes: Affix[]): Item => ({
+    kind: 'weapon',
+    weapon: { cls: 'scythe', rarity: affixes.length, affixes },
+  });
+  const traits = (b: Build): (Affix | undefined)[] => fusionsOf(b).map((f) => f.trait);
+
+  it('passes on a trait that the ultimate weapon lacks, for a price', () => {
+    const b = armed('keen');
+    b.bag.push(spare('keen', 'heavy', 'swift'));
+    expect(traits(b)).toEqual(['heavy', 'swift']);
+    b.coins = MELT_PRICE + 7;
+    fuse(b, fusionsOf(b)[1]);
+    expect(b.weapon).toEqual({ cls: 'maul', rarity: ULTIMATE, affixes: ['keen', 'swift'] });
+    expect(b.bag).toHaveLength(0);
+    expect(b.coins).toBe(7);
+  });
+
+  it('stops at the most traits, and never starts with a weapon that is not ultimate', () => {
+    const full = armed('keen', 'heavy', 'swift', 'warding');
+    full.bag.push(spare('burning'));
+    expect(MAX_TRAITS).toBe(4);
+    expect(fusionsOf(full)).toEqual([]);
+    const plain = newBuild('hell');
+    plain.bag.push(spare('burning'));
+    expect(traits(plain).filter(Boolean)).toEqual([]);
+  });
+
+  it('gives up the weapon that is worth least', () => {
+    const b = armed();
+    const [rich, poor] = [spare('swift', 'heavy', 'keen'), spare('heavy')];
+    b.bag.push(rich, poor);
+    expect(fusionsOf(b).find((f) => f.trait === 'heavy')?.b).toBe(poor);
+    expect(new Set(traits(b)).size).toBe(3);
+  });
+
+  it('is told on the card of a weapon', () => {
+    const b = armed('keen');
+    const card = spare('heavy');
+    expect(describeChoice(card as Choice, b).bond?.text).toContain('Melts into your Worldbreaker');
+  });
+});
+
 describe('the price of forging', () => {
+  it('is paid by the computer as well', () => {
+    const b = withRelics('titan', 'glass');
+    tidy(b);
+    expect(b.relics).toEqual(['titan', 'glass']);
+    b.coins = forgePrice(b) + 3;
+    tidy(b);
+    expect(b.relics).toEqual(['colossus']);
+    expect(b.coins).toBe(3);
+  });
+
   it('rises with every ultimate thing already owned', () => {
     const b = withRelics('titan', 'glass', 'ember');
     const first = forgePrice(b);

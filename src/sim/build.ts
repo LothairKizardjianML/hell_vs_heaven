@@ -19,11 +19,13 @@ import {
 import {
   RARITY_POWER,
   WEAPON_SPECS,
+  affixText,
   isWeaponClass,
   marksAnyway,
   rollRarity,
   rollWeapon,
   starter,
+  weaponName,
   type Affix,
   type Weapon,
 } from '../content/weapons';
@@ -33,6 +35,7 @@ import {
   forgeHints,
   gainItem,
   itemsOf,
+  meltable,
   ownedRelics,
   powersOf,
   type Item,
@@ -111,7 +114,7 @@ export const oathsOf = (b: Build): OathId[] =>
 
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.08;
-const HELL_ARENA_DAMAGE = 1.15;
+const HELL_ARENA_DAMAGE = 1.18;
 
 export function computeStats(b: Build): Stats {
   const p = (id: PassiveId): number => b.passives[id] ?? 0;
@@ -346,6 +349,12 @@ function forgeText(i: Item, b: Build): ChoiceText['bond'] {
     done: have.some((o) => (o.kind === 'relic' ? o.id : o.weapon.cls) === h.needs),
   }));
   const best = hints.find((h) => h.done) ?? hints[0];
+  const melts = i.kind === 'weapon' && !best?.done ? meltable(b, i.weapon) : [];
+  if (melts.length)
+    return {
+      text: `Melts into your ${weaponName(b.weapon)}: ${melts.map((a) => affixText(b.weapon, a)).join(' or ')}`,
+      done: false,
+    };
   if (!best) return undefined;
   const { needs, makes, done } = best;
   const name = isWeaponClass(needs) ? WEAPON_SPECS[needs].name : RELICS[needs].name;

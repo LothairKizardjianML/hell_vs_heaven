@@ -22,6 +22,7 @@ import { World } from './world';
 import { ENEMIES } from '../content/enemies';
 import type { Faction } from '../content/factions';
 import { FORMS } from '../content/forms';
+import { AFFIXES, affixText } from '../content/weapons';
 import { FORGED_ARMS } from '../content/forge';
 import type { Trait } from '../content/traits';
 import { RELICS, oathOf } from '../content/upgrades';
@@ -669,6 +670,8 @@ export class RunSession {
       const { name, text } = FORMS[c.id][c.form - 1];
       this.boast(name, text);
     }
+    if (c.kind === 'weapon' && this.build.weapon !== c.weapon)
+      this.news = { title: 'In the bag', text: 'The weapon in your hand is rarer', t: 0 };
     if (c.kind === 'heal') this.fighter.hp = this.fighter.stats.maxHp;
     refreshStats(this.fighter, 'run');
     // More than it can carry: something has to go.
@@ -701,11 +704,12 @@ export class RunSession {
       const { x, y } = this.fighter;
       if (typeof done === 'object') {
         const { title } = describeItem(done.made);
-        const { made } = done;
-        const text =
-          made.kind === 'weapon' ? `${FORGED_ARMS[made.weapon.cls].text}.` : RELICS[made.id].text;
+        const { made, trait } = done;
         this.closeBag();
-        this.boast(`Forged: ${title}`, text);
+        if (made.kind === 'relic') this.boast(`Forged: ${title}`, RELICS[made.id].text);
+        else if (trait)
+          this.boast(`${AFFIXES[trait].name} ${title}`, affixText(made.weapon, trait));
+        else this.boast(`Forged: ${title}`, `${FORGED_ARMS[made.weapon.cls].text}.`);
       } else this.world.emit(done === 'deny' ? 'deny' : 'buy', x, y - 30);
       refreshStats(this.fighter, 'run');
       this.fighter.hp = Math.min(this.fighter.hp, this.fighter.stats.maxHp);
@@ -825,6 +829,8 @@ const LATER_ROUNDS = 0.8;
 const RIVAL_XP = 38;
 /** Price of one upgrade for the computer. */
 const RIVAL_SHOP = 75;
+/** Coins it puts aside for the forge with every upgrade, and what each room of depth adds. */
+const RIVAL_SAVES = { base: 5, room: 2.4 } as const;
 
 /** Stands in for the computer's phase 1: grows a build at a steady pace. */
 export class RivalRun {
@@ -836,6 +842,8 @@ export class RivalRun {
   private before = 0;
   private start = 0;
   private later = false;
+  /** Coins put aside for the forge. Anything above that was a gift. */
+  private saved = 0;
   private due: number;
 
   constructor(
@@ -862,7 +870,7 @@ export class RivalRun {
     this.build.trophies = 0;
     this.later = true;
     // It never walks into a shop, so coins won as a consolation are spent here.
-    while (this.build.coins >= RIVAL_SHOP) {
+    while (this.build.coins >= this.saved + RIVAL_SHOP) {
       this.build.coins -= RIVAL_SHOP;
       this.gain('level');
     }
@@ -873,7 +881,9 @@ export class RivalRun {
     const goal = this.before + Math.floor(progress * this.due);
     const cycle: ChoicePool[] = ['level', 'skill', 'level', 'weapon', 'relic'];
     while (this.taken < goal) {
+      this.build.coins += Math.round(RIVAL_SAVES.base + RIVAL_SAVES.room * this.room);
       this.gain(cycle[this.taken % cycle.length]);
+      this.saved = this.build.coins;
       this.taken++;
       this.room = this.start + 1 + Math.floor((this.taken - this.before) * 0.55);
       // Every boss it has gone past.

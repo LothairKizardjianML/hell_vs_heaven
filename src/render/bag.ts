@@ -3,14 +3,13 @@ import type { View } from './world-view';
 import { paragraph, text } from '../art/font';
 import { FACTIONS } from '../content/factions';
 import { RELICS } from '../content/upgrades';
-import { RARITY_COLORS, WEAPON_SPECS, isWeaponClass } from '../content/weapons';
+import { RARITY_COLORS, WEAPON_SPECS, affixText, isWeaponClass } from '../content/weapons';
 import { clamp } from '../core/math';
 import type { Input } from '../input/input';
 import { spotAt, type BagView, type Spot } from '../sim/bag';
 import type { Build } from '../sim/build';
 import {
   BAG_SLOTS,
-  forgePrice,
   RELIC_SLOTS,
   describeItem,
   forgeHints,
@@ -18,6 +17,7 @@ import {
   itemsOf,
   rarityOf,
   worthOf,
+  type Fusion,
   type Item,
 } from '../sim/items';
 
@@ -56,7 +56,9 @@ export function drawBag(
       choiceArt(g, i, b.faction, x + CELL / 2, y + CELL / 2, 1.5);
       if (i === v.held) rect(g, x + 3, y + 3, CELL - 6, CELL - 6, 0xffffff, 0.25);
     }
-    if (on && time % 0.7 < 0.45) {
+    const part =
+      i && spot.kind === 'fusion' && [spot.fusion.a, spot.fusion.b].some((o) => alike(o, i));
+    if ((on || part) && time % 0.7 < 0.45) {
       rect(g, x - 1, y - 1, CELL + 2, 1, 0xffffff);
       rect(g, x - 1, y + CELL, CELL + 2, 1, 0xffffff);
     }
@@ -77,19 +79,18 @@ export function drawBag(
   let y = y0 + 126;
   // Three rows fit; the list scrolls to keep the chosen one in sight.
   const from = Math.max(0, v.row - 4);
-  const rich = b.coins >= forgePrice(b);
   fusionsOf(b).forEach((f, i) => {
     if (i < from || i > from + 2) return;
     const on = v.row === i + 2;
     const color = RARITY_COLORS[4];
     panel(g, x0 + 14, y, W - 28, 17, color, on);
     rect(g, x0 + 16, y + 2, W - 32, 13, color, on ? 0.3 : 0.12);
-    text(g, `Fuse into ${describeItem(f.makes).title}`, x0 + 22, y + 5, {
+    text(g, nameOf(f), x0 + 22, y + 5, {
       color: on ? 0xffffff : 0xffb09a,
     });
-    text(g, `${forgePrice(b)} ${fac.soul}`, x0 + W - 22, y + 5, {
+    text(g, `${f.price} ${fac.soul}`, x0 + W - 22, y + 5, {
       align: 'right',
-      color: rich ? 0xffe9a0 : 0xff6a5a,
+      color: b.coins >= f.price ? 0xffe9a0 : 0xff6a5a,
     });
     y += 19;
   });
@@ -124,6 +125,18 @@ export function drawBag(
   text(g, hint, mid, y0 + H - 14, { align: 'center', color: 0xb0a48c });
 }
 
+/** Whether two entries stand for one and the same thing. */
+const alike = (a: Item, b: Item): boolean =>
+  a.kind === 'relic'
+    ? b.kind === 'relic' && a.id === b.id
+    : b.kind === 'weapon' && a.weapon === b.weapon;
+
+function nameOf(f: Fusion): string {
+  if (!f.trait || f.b.kind !== 'weapon' || f.makes.kind !== 'weapon')
+    return `Fuse into ${describeItem(f.makes).title}`;
+  return `Melt ${WEAPON_SPECS[f.b.weapon.cls].name}: ${affixText(f.makes.weapon, f.trait)}`;
+}
+
 function itemUnder(s: Spot, b: Build): Item | null {
   switch (s.kind) {
     case 'weapon':
@@ -147,6 +160,6 @@ function actionOf(s: Spot, b: Build): string[] {
     case 'bag':
       return s.item ? [s.item.kind === 'weapon' ? 'wield' : 'wear'] : [];
     case 'fusion':
-      return b.coins >= forgePrice(b) ? ['fuse'] : [];
+      return b.coins >= s.fusion.price ? [s.fusion.trait ? 'melt' : 'fuse'] : [];
   }
 }

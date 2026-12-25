@@ -130,7 +130,10 @@ function splinter(w: World, s: Shot): void {
 }
 
 /** Endless Hunt: share of the cooldown that is left after striking a foe. */
-const HUNT = 0.4;
+const HUNT = 0.28;
+
+/** Phalanx: how hard each of the seven lances hits, next to one of the usual four. */
+const PHALANX = { run: 0.75, arena: 0.56 } as const;
 
 /** What Blood Pact takes: a share of health in a run, percent in the arena. */
 const PACT_PRICE = { run: 0.05, arena: 2 } as const;
@@ -373,8 +376,10 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
           f.y - 16 - Math.sin(a) * 22,
           f.facing * 8.5,
           0,
-          hit(f, 8 * skillPower(level) * (form === 1 ? 0.62 : 1), 32, 2.6, 0.022, {
+          hit(f, 8 * skillPower(level) * (form === 1 ? PHALANX[w.mode] : 1), 32, 2.6, 0.022, {
             source: 'shot',
+            // Seven blows in a row would hold a foe still while the caster walks up to it.
+            soft: form === 1 && i % 2 === 0,
           }),
           { r: 6, life: 40, pierce: true, wait: 14 + i * (form === 1 ? 6 : 9) },
         );
@@ -437,12 +442,12 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
     fire(w, f, level, form) {
       const [p] = skyTargets(w, f, 1);
       if (form === 2) {
-        const wrath = hit(f, 54, 80, 5.6, 0.056, { heavy: true, dooms: true });
+        const wrath = hit(f, 46, 80, 5.6, 0.052, { heavy: true, dooms: true });
         w.zone('column', f.team, p.x, p.y, 96, 190, wrath, { delay: 25, life: 10 });
         return;
       }
       // One beam that walks after its foe and ends in a burst.
-      const power = skillPower(level) * (form === 1 ? 0.78 : 1);
+      const power = skillPower(level) * (form === 1 ? 0.6 : 1);
       for (const x of form === 1 ? [p.x - 62, p.x + 62] : [p.x])
         w.zone('ray', f.team, x, p.y, 28, 170, hit(f, 3.4 * power, 80, 0, 0, { soft: true }), {
           delay: 20,
@@ -478,7 +483,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
         }
       else if (form === 2)
         fan(f, 1, 0, (vx, vy) => {
-          const saw = hit(f, 14.5, 55, 2.5, 0.024, { source: 'shot' });
+          const saw = hit(f, 17.5, 55, 2.5, 0.026, { source: 'shot' });
           w.shoot('halo', f.team, f.x + f.facing * 12, f.y - 20, vx * 6, vy * 6, saw, {
             r: 21,
             life: 116,
@@ -525,7 +530,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
     },
     end(w, f, level, form) {
       const k = 1 + (level >= 2 ? 0.4 : 0) + (level >= 4 ? 0.4 : 0);
-      if (form === 2) w.blast(f.x, f.y - 13, 84, f.team, hit(f, 32, 45, 5, 0.044));
+      if (form === 2) w.blast(f.x, f.y - 13, 84, f.team, hit(f, 24, 45, 5, 0.038));
       else w.blast(f.x, f.y - 13, level >= 5 ? 62 : 46, f.team, hit(f, 12 * k, 45, 4, 0.026));
     },
   },
@@ -542,7 +547,7 @@ export const SKILL_CASTS: Record<SkillId, SkillCast> = {
         y,
         form === 1 ? 84 : level >= 3 ? 128 : 92,
         44,
-        hit(f, 7 * k * (form === 2 ? 1.9 : 1), 80, 0, 0, { soft: true }),
+        hit(f, 7 * k * (form === 2 ? 2.3 : 1), 80, 0, 0, { soft: true }),
         {
           life: (level >= 4 ? 5 : 4) * 60,
           every: form === 1 ? 50 : 30,

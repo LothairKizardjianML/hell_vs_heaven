@@ -65,7 +65,8 @@ Then open the address it prints (http://localhost:5173).
 A weapon gains damage and one more trait with each step.
 
 **The bag.** You wield one weapon and wear three relics. Four more things fit in the bag, where they do
-nothing until you put them on. When there is no room left, something has to be sold.
+nothing until you put them on. A new weapon goes there too if the one in your hand is rarer. When there
+is no room left, something has to be sold.
 
 **Evolution.** A skill at level 5 has more to give. Its next card offers two ways to evolve, and you take
 one: the Meteor Fall becomes a rain of seven, or a single Doomstar; the Halo Throw circles you, or grinds
@@ -76,7 +77,12 @@ other, and they become an **ultimate** item, which cannot be found any other way
 parts did, in one slot. A forged weapon also awakens to a power of its own: the scythe throws its
 ghost, the lance calls lightning, the bow looses three arrows at once. There are fourteen fusions, and
 cards say what each find could become.
-The first one costs 60 souls or halos, and each ultimate item you own adds 50 to the price.
+The first one costs 150 souls or halos, and each ultimate item you own adds 200, so that is about one
+a hunt. The computer pays the same.
+
+**Melting.** Once the weapon in your hand is ultimate, other weapons still matter: for 100 coins, one
+from the bag melts into it and leaves it a trait of your choice, up to four in all. The rarer the
+weapon you melt, the more traits there are to choose from.
 
 **The shop.** Rarer things cost more. If nothing suits you, pay at the last stall for a fresh set of
 goods; each new set in the same visit costs a little more.

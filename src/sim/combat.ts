@@ -142,7 +142,7 @@ function answer(w: World, f: Fighter, at: Entity): void {
   const dy = at.y - at.h / 2 - (f.y - 15);
   const d = Math.hypot(dx, dy) || 1;
   const light: Hit = {
-    dmg: 10,
+    dmg: 9,
     angle: 40,
     base: 3,
     growth: 0.026,

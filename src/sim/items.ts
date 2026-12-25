@@ -8,6 +8,7 @@ import {
   WEAPON_SPECS,
   weaponName,
   weaponText,
+  type Affix,
   type Weapon,
   type WeaponClass,
 } from '../content/weapons';
@@ -19,8 +20,15 @@ export type Item = { kind: 'weapon'; weapon: Weapon } | { kind: 'relic'; id: Rel
 export const RELIC_SLOTS = 3;
 export const BAG_SLOTS = 4;
 
-/** Coins for the first fusion, and what each ultimate thing already owned adds to that. */
-const FORGE_PRICE = { first: 60, more: 50 } as const;
+/**
+ * Coins for the first fusion, and what each ultimate thing already owned adds to that. About
+ * one fusion a hunt, so that the best things stay rare and coins always have a use.
+ */
+const FORGE_PRICE = { first: 150, more: 200 } as const;
+
+/** Coins to melt a weapon into an ultimate one, and the most traits that one can hold. */
+export const MELT_PRICE = 100;
+export const MAX_TRAITS = 4;
 
 /** Coins for something sold, by rarity. */
 const WORTH = [10, 20, 35, 60, 100] as const;
@@ -86,18 +94,21 @@ function stow(b: Build, i: Item): void {
   }
 }
 
-/** Takes a new item: weapons go to hand, relics to a free slot, the rest to the bag. */
+/**
+ * Takes a new item: relics go to a free slot, and a weapon to hand unless a rarer one is there.
+ * The rest goes to the bag.
+ */
 export function gainItem(b: Build, i: Item): void {
   // A second one of the same relic would do nothing, so it is worth its coins.
   if (i.kind === 'relic' && ownedRelics(b).has(i.id)) {
     b.coins += worthOf(i);
     return;
   }
-  if (i.kind === 'weapon') {
+  if (i.kind === 'weapon' && i.weapon.rarity >= b.weapon.rarity) {
     const old = b.weapon;
     b.weapon = i.weapon;
     stow(b, { kind: 'weapon', weapon: old });
-  } else if (b.relics.length < RELIC_SLOTS) b.relics.push(i.id);
+  } else if (i.kind === 'relic' && b.relics.length < RELIC_SLOTS) b.relics.push(i.id);
   else stow(b, i);
 }
 
@@ -158,14 +169,46 @@ export interface Fusion {
   a: Item;
   b: Item;
   makes: Item;
+  price: number;
+  /** What the ultimate weapon in hand takes from another one that is melted into it. */
+  trait?: Affix;
 }
 
-/** Coins a player pays for the next fusion. */
+/** Coins a player pays for the next ultimate thing. */
 export const forgePrice = (b: Build): number =>
   FORGE_PRICE.first + FORGE_PRICE.more * itemsOf(b).filter((i) => rarityOf(i) === ULTIMATE).length;
 
+/** Traits that the weapon in hand could still take from another one. */
+export function meltable(b: Build, from: Weapon): Affix[] {
+  const { rarity, affixes } = b.weapon;
+  if (rarity !== ULTIMATE || affixes.length >= MAX_TRAITS || from.rarity === ULTIMATE) return [];
+  return from.affixes.filter((a) => !affixes.includes(a));
+}
+
+/** Each trait that can be had by melting something from the bag, at the least loss. */
+function meltsOf(b: Build): Fusion[] {
+  const out = new Map<Affix, Fusion>();
+  for (const i of [...b.bag, ...(b.spill ? [b.spill] : [])].sort((x, y) => worthOf(x) - worthOf(y)))
+    if (i.kind === 'weapon')
+      for (const trait of meltable(b, i.weapon))
+        if (!out.has(trait))
+          out.set(trait, {
+            a: { kind: 'weapon', weapon: b.weapon },
+            b: i,
+            makes: {
+              kind: 'weapon',
+              weapon: { ...b.weapon, affixes: [...b.weapon.affixes, trait] },
+            },
+            price: MELT_PRICE,
+            trait,
+          });
+  return [...out.values()];
+}
+
+/** Everything that can be made of what is at hand, ultimate things first. */
 export function fusionsOf(b: Build): Fusion[] {
   const items = itemsOf(b);
+  const price = forgePrice(b);
   const relic = (id: RelicId): Item | undefined =>
     items.find((i) => i.kind === 'relic' && i.id === id);
   const out: Fusion[] = [];
@@ -177,17 +220,19 @@ export function fusionsOf(b: Build): Fusion[] {
         a: i,
         b: other,
         makes: { kind: 'weapon', weapon: { ...i.weapon, rarity: ULTIMATE } },
+        price,
       });
   }
   for (const r of FORGED_RELICS) {
     const [x, y] = r.of!.map(relic);
-    if (x && y) out.push({ a: x, b: y, makes: { kind: 'relic', id: r.id } });
+    if (x && y) out.push({ a: x, b: y, makes: { kind: 'relic', id: r.id }, price });
   }
-  return out;
+  return [...out, ...meltsOf(b)];
 }
 
-/** Turns two things into one that cannot be had any other way, and puts it on. */
+/** Pays for a fusion: turns two things into one that cannot be had otherwise, and puts it on. */
 export function fuse(b: Build, f: Fusion): void {
+  b.coins -= f.price;
   const drop = (i: Item): void => {
     if (i.kind === 'relic' && b.relics.includes(i.id))
       b.relics = b.relics.filter((r) => r !== i.id);
@@ -227,11 +272,11 @@ export function forgeHints(
 }
 
 /**
- * How a computer player looks after its things: forges what it can and wears the best. It has
- * no purse to speak of, so it forges for free.
+ * How a computer player looks after its things: forges what it can pay for and wears the best.
  */
 export function tidy(b: Build): void {
-  for (let f = fusionsOf(b)[0]; f; f = fusionsOf(b)[0]) fuse(b, f);
+  const next = (): Fusion | undefined => fusionsOf(b).find((f) => f.price <= b.coins);
+  for (let f = next(); f; f = next()) fuse(b, f);
   for (const i of [...b.bag, ...(b.spill ? [b.spill] : [])]) {
     if (i.kind === 'weapon') {
       if (i.weapon.rarity > b.weapon.rarity) equip(b, i);

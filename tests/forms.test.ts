@@ -52,6 +52,16 @@ describe('evolved skills', () => {
     },
   );
 
+  it('never hold a foe still for a whole volley of lances', () => {
+    const { w, run } = duel([evolved('lance', 1), null], 60);
+    run(1, B.Skill1);
+    // The cast takes a moment before they rise.
+    for (let i = 0; i < 30 && !w.shots.length; i++) run(1);
+    const lances = w.shots.filter((s) => s.kind === 'lance');
+    expect(lances).toHaveLength(7);
+    expect(lances.filter((s) => s.hit.soft)).toHaveLength(4);
+  });
+
   it('are offered for a skill at its highest level, both ways at once', () => {
     const b = newBuild('hell');
     b.skills = [{ id: 'meteor', level: 4 }, null];

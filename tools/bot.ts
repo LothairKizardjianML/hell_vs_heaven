@@ -4,7 +4,7 @@ import type { Rng } from '../src/core/rng';
 import { fuses } from '../src/sim/build';
 import type { Enemy } from '../src/sim/entities';
 import { reachOf } from '../src/sim/fighter';
-import { forgePrice, fusionsOf } from '../src/sim/items';
+import { fusionsOf } from '../src/sim/items';
 import type { RunSession } from '../src/sim/run';
 import { T, TILE } from '../src/sim/tilemap';
 
@@ -56,10 +56,12 @@ export class Bot {
       );
       return s.pick.sel === best ? B.Attack : B.Right;
     }
-    const ready = fusionsOf(s.build).length > 0 && s.build.coins >= forgePrice(s.build);
+    const all = fusionsOf(s.build);
+    const wanted = all.findIndex((f) => f.price <= s.build.coins);
+    const ready = wanted >= 0;
     if (s.bag) {
       if (!beat) return 0;
-      if (ready) return s.bag.row < 2 ? B.Down : B.Attack;
+      if (ready) return s.bag.row === wanted + 2 ? B.Attack : B.Down;
       return B.Bag;
     }
     const f = s.fighter;

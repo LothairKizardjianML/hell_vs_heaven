@@ -13,7 +13,7 @@ import type { Input } from '../input/input';
 import type { ArenaMatch } from '../sim/arena';
 import { describeChoice, trophyLabel, xpNeeded, type Build } from '../sim/build';
 import type { Fighter } from '../sim/entities';
-import { BAG_SLOTS, forgePrice, fusionsOf } from '../sim/items';
+import { BAG_SLOTS, fusionsOf } from '../sim/items';
 import {
   RESPAWN_FRAMES,
   ROOM_LABELS,
@@ -76,19 +76,23 @@ function oathList(g: G, f: Fighter, x: number, y: number, names: boolean): void 
 
 /** The bag, how full it is, and a glow once something in it can be fused. */
 function bagButton(g: G, b: Build, x: number, y: number, key: string, time: number): void {
-  const match = fusionsOf(b).length > 0;
-  const ready = match && b.coins >= forgePrice(b);
-  panel(g, x, y, 24, 24, ready ? 0xff4e3a : 0x8a7650, ready && time % 0.8 < 0.5);
+  // What can be paid for right now, or else what to save for.
+  const all = fusionsOf(b);
+  const ready = all.find((f) => f.price <= b.coins);
+  const next = ready ?? all[0];
+  panel(g, x, y, 24, 24, ready ? 0xff4e3a : 0x8a7650, !!ready && time % 0.8 < 0.5);
   drawIcon(g, 'bag', x + 3, y + 1);
   text(g, `${b.bag.length}/${BAG_SLOTS}`, x + 12, y + 26, {
     align: 'center',
     color: b.bag.length >= BAG_SLOTS ? 0xff9a6a : 0xb4a88c,
   });
   text(g, key, x + 12, y - 9, { align: 'center', color: 0xd4c8ac });
-  if (match)
-    text(g, ready ? 'Fusion ready' : `Fusion: ${forgePrice(b)}`, x + 30, y + 8, {
+  if (next) {
+    const what = next.trait ? 'Melting' : 'Fusion';
+    text(g, ready ? `${what} ready` : `${what}: ${next.price}`, x + 30, y + 8, {
       color: ready ? 0xffb08a : 0x9c8c78,
     });
+  }
 }
 
 /** Darkens the sky behind the readout, which is pale and would be lost against Heaven's. */

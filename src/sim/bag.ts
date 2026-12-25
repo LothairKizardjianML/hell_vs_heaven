@@ -1,7 +1,6 @@
 import type { Build } from './build';
 import {
   BAG_SLOTS,
-  forgePrice,
   RELIC_SLOTS,
   equip,
   fuse,
@@ -11,6 +10,7 @@ import {
   type Fusion,
   type Item,
 } from './items';
+import type { Affix } from '../content/weapons';
 import { B } from '../core/buttons';
 
 /**
@@ -50,7 +50,7 @@ export function spotAt(v: BagView, b: Build): Spot {
 const widthOf = (row: number, b: Build): number =>
   row === 0 ? WORN : row === 1 ? BAG_SLOTS + (b.spill ? 1 : 0) : 1;
 
-type Outcome = 'close' | 'done' | 'deny' | { made: Item } | null;
+type Outcome = 'close' | 'done' | 'deny' | { made: Item; trait?: Affix } | null;
 
 /** Moves the cursor or acts on what is under it. Says what came of it. */
 export function stepBag(v: BagView, b: Build, pressed: number): Outcome {
@@ -95,10 +95,9 @@ export function stepBag(v: BagView, b: Build, pressed: number): Outcome {
       v.col = 1;
       return null;
     case 'fusion':
-      if (b.coins < forgePrice(b)) return 'deny';
-      b.coins -= forgePrice(b);
+      if (b.coins < spot.fusion.price) return 'deny';
       fuse(b, spot.fusion);
       v.row = 0;
-      return { made: spot.fusion.makes };
+      return { made: spot.fusion.makes, trait: spot.fusion.trait };
   }
 }

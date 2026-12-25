@@ -191,12 +191,15 @@ describe('later rounds', () => {
   });
 
   it('lets the computer spend its consolation coins', () => {
-    const ranks = (coins: number): number => {
+    const ranks = (gift: number): number => {
       const r = new RivalRun('hell', 3, 'easy');
       r.update(1);
-      r.build.coins = coins;
+      const saved = r.build.coins;
+      r.build.coins += gift;
       r.nextRound();
-      expect(r.build.coins).toBeLessThan(75);
+      // What it put aside for the forge is left alone.
+      expect(r.build.coins).toBeGreaterThanOrEqual(saved);
+      expect(r.build.coins).toBeLessThan(saved + 75);
       const { passives, skills } = r.build;
       const sum = Object.values(passives).reduce((a, b) => a + b, 0);
       return sum + skills.reduce((a, s) => a + (s?.level ?? 0), 0);

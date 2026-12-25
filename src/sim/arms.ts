@@ -35,6 +35,8 @@ const AWAKE = {
   thorns: 7,
   dawn: 6,
   storm: 7,
+  /** How much hotter the fire of the Worldbreaker is. */
+  quake: 1.35,
 } as const;
 
 /** A hit by something the weapon sent out. */
@@ -128,6 +130,7 @@ export const ARMS: Record<WeaponClass, Arm> = {
     swing(w, f, m) {
       if (!f.grounded || !(f.move === 'light3' || f.move === 'heavy')) return;
       const far = awake(f) ? 1.5 : 1;
+      const hot = awake(f) ? AWAKE.quake : 1;
       for (const dir of awake(f) ? [f.facing, -f.facing] : [f.facing])
         w.shoot(
           'shock',
@@ -136,7 +139,7 @@ export const ARMS: Record<WeaponClass, Arm> = {
           f.y - 7,
           dir * 4.6,
           0,
-          sent(f, 'shot', m.heavy ? 8 : 5, 70, 2.6, 0.012, { dir, burns: true }),
+          sent(f, 'shot', (m.heavy ? 8 : 5) * hot, 70, 2.6, 0.012, { dir, burns: true }),
           { r: 8, life: Math.round((m.heavy ? 26 : 16) * far), pierce: true },
         );
     },

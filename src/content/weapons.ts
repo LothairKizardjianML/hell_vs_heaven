@@ -151,8 +151,8 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
   maul: {
     label: 'Maul',
     reach: 34,
-    pace: 1.16,
-    dmg: 0.99,
+    pace: 1.14,
+    dmg: 1.05,
     kb: 1.05,
     thick: 30,
     open: 0.75,
@@ -204,7 +204,7 @@ export const WEAPON_SPECS: Record<WeaponClass, ClassSpec> = {
     label: 'Censer',
     reach: 34,
     pace: 1.12,
-    dmg: 0.84,
+    dmg: 0.79,
     kb: 0.9,
     thick: 26,
     open: 0.9,
@@ -240,7 +240,7 @@ export const AFFIXES: Record<Affix, { name: string; text: string }> = {
 const AFFIX_IDS = Object.keys(AFFIXES) as Affix[];
 
 /** Fire for Hell and light for Heaven, by the same affix. */
-const affixText = (w: Weapon, a: Affix): string =>
+export const affixText = (w: Weapon, a: Affix): string =>
   a !== 'burning' || !ARSENAL.heaven.includes(w.cls)
     ? AFFIXES[a].text
     : marksAnyway(w.cls)
