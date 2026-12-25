@@ -233,7 +233,7 @@ const vesper: ThingRule = {
 
 /* ---- Held Note ---- */
 
-const NOTE = { life: 15 * 60, arm: 14, near: 88, reach: 136, hold: 84 };
+const NOTE = { life: 15 * 60, arm: 14, near: 96, reach: 144, hold: 84 };
 
 const note: ThingRule = {
   step(w, t) {
@@ -246,14 +246,14 @@ const note: ThingRule = {
     t.life = t.t + NOTE.hold + 9;
     const f = t.owner;
     w.emit('ring', t.x, midY(t), { n: NOTE.reach, tag: 'heldnote', id: t.id });
-    const lift = hit(f, 25, 88, 0, 0, { source: 'zone', binds: { kind: 'light', t: NOTE.hold } });
+    const lift = hit(f, 31, 88, 0, 0, { source: 'zone', binds: { kind: 'light', t: NOTE.hold } });
     const held: Entity[] = [];
     for (const e of around(w, t.team, t.x, midY(t), NOTE.reach))
       if (applyHit(w, e, lift, e.x, midY(e)) && e.bind) held.push(e);
     if (t.rank < 2) return;
     w.after(NOTE.hold - 2, () => {
       f.hauled = held.filter((e) => e.bind);
-      dash(w, f, 20, 5, 0);
+      dash(w, f, 26, 5.6, 0);
     });
   },
 };
@@ -752,7 +752,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
       while (up > 0 && w.map.solidAt(f.x, f.y - up - 20)) up -= 6;
       const at = { x: f.x, y: f.y - up + ROSE.size / 2, w: ROSE.size, h: ROSE.size };
       place(w, f, 'rose', at, { rank, hp: ROSE.hp, life: ROSE.life });
-      atMost(w, f, 'rose', 1);
+      atMost(w, f, 'rose', 2);
     },
   },
 

@@ -7,6 +7,7 @@ import { arenaStats, computeStats, type Build } from './build';
 import { Contact, SHIELD, applyHit, breakShield, stepStatus } from './combat';
 import { DECREE } from './decrees';
 import type { Fighter, FighterState, Hit } from './entities';
+import { begin, castable, hasRite, keepSpare, loosed, pay } from './rites';
 import { SKILL_CASTS } from './spells';
 import { bleed } from './spells/hell';
 import { diveBurst, diveStrike } from './spells/dives';
@@ -135,6 +136,9 @@ export function newFighter(w: World, slot: number, build: Build, x: number, y: n
     debt: 0,
     debtRank: 1,
     owed: 0,
+    spare: SPELL_KEYS.map(() => false),
+    uttered: SPELL_KEYS.map(() => false),
+    wet: 0,
     paid: false,
     grudge: 0,
     surge: 0,
@@ -201,6 +205,8 @@ export function stepFighter(w: World, f: Fighter, input: number): void {
   if (f.slow > 0) f.slow--;
   if (f.frenzyT > 0 && --f.frenzyT === 0) f.frenzy = 0;
   f.cd = f.cd.map((n) => Math.max(0, n - haste));
+  SPELL_KEYS.forEach((_, i) => keepSpare(f, i));
+  if (f.wet > 0) f.wet--;
   f.again = f.again.map((n) => Math.max(0, n - 1));
   if (f.pact > 0) f.pact--;
   if (f.grudge > 0) f.grudge--;
@@ -757,7 +763,7 @@ function trySkill(w: World, f: Fighter): boolean {
         return true;
       }
     }
-    if (f.cd[slot] > 0) continue;
+    if (!castable(w, f, slot)) continue;
     f.buf[key] = 0;
     const dir = axisX(f);
     if (dir !== 0) f.facing = dir;
@@ -766,13 +772,14 @@ function trySkill(w: World, f: Fighter): boolean {
     f.casting = slot;
     f.channel = 0;
     f.bearing = 0;
-    f.cd[slot] = f.cdMax[slot] = Math.round(spec.cooldown * 60 * f.stats.cooldown);
+    pay(w, f, slot, Math.round(spec.cooldown * 60 * f.stats.cooldown));
     f.again[slot] = spec.again && s.rank >= (cast.againFrom ?? 1) ? spec.cast + spec.again : 0;
     f.struck.clear();
     f.fastFall = false;
     f.tow = null;
     setState(f, 'skill');
     w.emit('cast', f.x, f.y - f.h / 2, { id: f.id, tag: s.id, dir: f.facing });
+    begin(w, f, slot);
     return true;
   }
   return false;
@@ -781,11 +788,29 @@ function trySkill(w: World, f: Fighter): boolean {
 /** Share of the cooldown that is left even for the shortest puff of a held spell. */
 const PUFF = 0.4;
 
+/** Lets go of a held spell. The shorter it was, the sooner it is back. */
+function endHold(w: World, f: Fighter): void {
+  const { hold } = SKILLS[f.skill!];
+  SKILL_CASTS[f.skill!].release?.(w, f, f.skillRank, f.channel);
+  f.cd[f.casting] *= PUFF + (1 - PUFF) * (f.channel / hold!);
+}
+
 function stepSkill(w: World, f: Fighter): void {
   const id = f.skill!;
   const spec = SKILLS[id];
   const cast = SKILL_CASTS[id];
-  if (f.t === spec.cast && f.channel === 0) cast.fire?.(w, f, f.skillRank);
+  if (f.t === spec.cast && f.channel === 0) {
+    cast.fire?.(w, f, f.skillRank);
+    loosed(w, f, f.casting, id);
+  }
+  const out = f.t >= spec.cast || f.channel > 0;
+  if (out && f.buf.dash > 0 && hasRite(f, f.casting, 'wayout')) {
+    if (spec.hold && f.t <= spec.cast) endHold(w, f);
+    f.dashCd = 0;
+    f.dashesLeft = Math.max(f.dashesLeft, 1);
+    f.skill = null;
+    if (tryDash(w, f)) return;
+  }
   if (spec.hold && f.t === spec.cast) {
     // Time stands still in the cast for as long as the button is down.
     if (f.channel < spec.hold && held(f, SPELL_BUTTONS[f.casting])) {
@@ -800,8 +825,7 @@ function stepSkill(w: World, f: Fighter): void {
       f.vy = Math.min(f.vy, HELD.sink);
       return;
     }
-    cast.release?.(w, f, f.skillRank, f.channel);
-    f.cd[f.casting] *= PUFF + (1 - PUFF) * (f.channel / spec.hold);
+    endHold(w, f);
   }
   if (f.t >= spec.cast && cast.during?.(w, f, f.skillRank)) {
     // The spell is steering the fighter this frame.

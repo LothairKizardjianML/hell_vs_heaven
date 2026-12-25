@@ -2,6 +2,7 @@ import { makeBody, moveBody, touchesHazard } from './body';
 import {
   applyChoice,
   computeStats,
+  costs,
   describeChoice,
   fuses,
   melds,
@@ -16,6 +17,7 @@ import {
   type Build,
   type Choice,
   type ChoicePool,
+  type SkillSlot,
 } from './build';
 import { openBag, stepBag, type BagView } from './bag';
 import { ENEMY_TEAM, depthDamage, enrage, newEnemy } from './enemies';
@@ -28,6 +30,7 @@ import { T, TILE, TileMap } from './tilemap';
 import { imbue, pickTraits } from './traits';
 import { World } from './world';
 import { ENEMIES, bossName } from '../content/enemies';
+import { RITES_MOST, seasoned } from '../content/rites';
 import { otherFaction, type Faction } from '../content/factions';
 import { SKILLS, isFused, topRank, type SkillId } from '../content/skills';
 import { AFFIXES, affixText, rollWeapon } from '../content/weapons';
@@ -127,6 +130,8 @@ const PRICE = {
   heal: 25,
   learn: 60,
   rank: 75,
+  rite: 80,
+  turn: 60,
   union: 90,
   coins: 30,
   weapon: [55, 80, 115, 155],
@@ -170,10 +175,12 @@ const PICK_LOCK = 24;
 export function takeCard(b: Build, cards: readonly Choice[], rng: Rng): Choice {
   // It would not throw a fused spell away for a fresh one.
   const lost = (c: Choice): boolean =>
-    c.kind === 'learn' &&
-    needsSlot(b, c) &&
-    !melds(b, c.id, placeFor(b, c.id)) &&
-    (isFused(b.skills[weakestSlot(b)]!.id) || rng.chance(0.6));
+    // What it has works, so it seldom trades it for something as good.
+    (c.kind !== 'learn' && costs(b, c) && rng.chance(0.75)) ||
+    (c.kind === 'learn' &&
+      needsSlot(b, c) &&
+      !melds(b, c.id, placeFor(b, c.id)) &&
+      (isFused(b.skills[weakestSlot(b)]!.id) || rng.chance(0.6)));
   const good = cards.filter((c) => !lost(c));
   const pool = good.length ? good : cards;
   const card =
@@ -688,7 +695,9 @@ export class RunSession {
   /** Whether an altar would have anything to offer. */
   private get teachable(): boolean {
     const { skills } = this.build;
-    return unionsOf(this.build).length > 0 || skills.some((s) => s && s.rank < topRank(s.id));
+    const more = (s: SkillSlot): boolean =>
+      s.rank < topRank(s.id) || (seasoned(s) && (s.rites?.length ?? 0) < RITES_MOST);
+    return unionsOf(this.build).length > 0 || skills.some((s) => s && more(s));
   }
 
   private doors(): RoomType[] {

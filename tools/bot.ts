@@ -1,15 +1,7 @@
 import { B } from '../src/core/buttons';
 import type { Rng } from '../src/core/rng';
 import type { FusionId, SpellId } from '../src/content/skills';
-import {
-  fuses,
-  melds,
-  needsSlot,
-  placeFor,
-  unionsOf,
-  type Build,
-  type Choice,
-} from '../src/sim/build';
+import { costs, fuses, melds, placeFor, unionsOf, type Build, type Choice } from '../src/sim/build';
 import { ROW, forgeRows } from '../src/sim/bag';
 import type { Enemy } from '../src/sim/entities';
 import { reachOf } from '../src/sim/fighter';
@@ -58,7 +50,7 @@ export class Bot {
       // Takes what completes a fusion, or else the first card that costs it no spell.
       const { cards } = s.pick;
       const melds = (c: Choice): boolean => c.kind === 'learn' && fusesAt(s.build, c.id) !== null;
-      const free = cards.findIndex((c) => !needsSlot(s.build, c) || melds(c));
+      const free = cards.findIndex((c) => !costs(s.build, c) || melds(c));
       const fusing = cards.findIndex((c) => fuses(c, s.build));
       const best = Math.max(0, fusing >= 0 ? fusing : free);
       return s.pick.sel === best ? B.Attack : B.Right;
@@ -206,7 +198,8 @@ export class Bot {
       this.sink--;
       return move;
     }
-    if (f.grounded && this.detour > 0 && this.t % 40 < 8) {
+    const thin = map.get(Math.floor(f.x / TILE), foot + 1) === T.Platform;
+    if (f.grounded && this.detour > 0 && (thin || this.t % 40 < 8)) {
       this.sink = 16;
       return B.Down;
     }

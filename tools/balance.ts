@@ -4,12 +4,14 @@
  *   npx vite-node tools/balance.ts [topic] [matches] [difficulty] [first seed] [only names with]
  *
  * Topics: factions, kits, hunts, weapons, arms, hell, heaven, fused, relics, forged, runs, decrees, late,
- * stages, levels, mix, mixfused, cross, crossfused, all.
+ * stages, levels, rites, mix, mixfused, cross, crossfused,
+ * all.
  * Every pairing is played from both sides, so the spawn point cannot skew it.
  */
 import { Bot } from './bot';
 import { FUSED, SKILLS, WHEEL, topRank, type SkillId } from '../src/content/skills';
 import { DECREE_IDS, type Decree } from '../src/content/decrees';
+import { RITES, RITE_IDS, suits, type RiteId } from '../src/content/rites';
 import { STAGES } from '../src/content/stages';
 import { FORGED_ARMS } from '../src/content/forge';
 import { FORGED_RELICS, RELIC_IDS, type RelicId } from '../src/content/upgrades';
@@ -287,6 +289,25 @@ const topics: Record<string, () => void> = {
   /** Sets of one side against sets of the other: what each spell is worth to its side. */
   cross: () => cross(WHEEL),
   crossfused: () => cross(FUSED),
+  /** Three fused spells with a rite against the same three without it. */
+  rites() {
+    for (const rite of RITE_IDS.filter((r) => r.includes(only))) {
+      const make = (i: number, rites: RiteId[]): Build => {
+        const side = i % 4 < 2 ? 'hell' : 'heaven';
+        const ids = new Rng(i >> 1).shuffle(FUSED[side].filter((id) => suits(rite, id)));
+        const b = top(base(side, ids.slice(0, 3)));
+        for (const s of b.skills) if (s) s.rites = rites;
+        return b;
+      };
+      report(
+        `rite ${RITES[rite].name}`,
+        duel(
+          (i) => make(i, [rite]),
+          (i) => make(i, []),
+        ),
+      );
+    }
+  },
   /** Each level of the computer against the one below it, with equal characters. */
   levels() {
     for (const [a, b] of [

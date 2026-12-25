@@ -1,7 +1,9 @@
 import { EVOLVED, choiceArt, drawIcon, panel, rect } from './ui';
 import type { View } from './world-view';
 import { paragraph, text } from '../art/font';
+import { drawRite } from '../art/rite-icons';
 import { FACTIONS } from '../content/factions';
+import { RITES } from '../content/rites';
 import { RIPE, SKILLS, isFused, topRank, type SkillId } from '../content/skills';
 import { RELICS } from '../content/upgrades';
 import { RARITY_COLORS, WEAPON_SPECS, affixText, isWeaponClass } from '../content/weapons';
@@ -191,6 +193,11 @@ function spellInfo(
   );
   y += 13;
   y += paragraph(g, [s.text, ...learned].join(' '), x0 + 14, y, W - 28, { color: 0xc4b8a0 });
+  for (const r of slots ? [] : (b.skills.find((o) => o?.id === id)?.rites ?? [])) {
+    drawRite(g, r, x0 + 17, y + 3);
+    text(g, RITES[r].name, x0 + 31, y + 2, { color: EVOLVED });
+    y += 13;
+  }
   for (const m of matesIn(b, id, rank)) {
     const wait = m.known && !m.ripe ? `, both at rank ${RIPE}` : '';
     text(g, `+ ${SKILLS[m.with].name} = ${SKILLS[m.makes].name}${wait}`, x0 + 14, (y += 3), {

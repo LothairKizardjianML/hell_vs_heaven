@@ -6,6 +6,7 @@ import { Puppet, type Act } from './puppet';
 import type { Difficulty } from './run';
 import { DECREES, DECREE_IDS, type Decree } from '../content/decrees';
 import { FACTIONS, otherFaction, type Faction } from '../content/factions';
+import { RITES, RITE_IDS, riteText, seasoned, suits, type RiteId } from '../content/rites';
 import { FUSED, SKILLS, WHEEL, isFused, skillsOf, topRank, type SkillId } from '../content/skills';
 import { STAGES } from '../content/stages';
 import { ARSENAL, ULTIMATE, weaponName, weaponText, type Weapon } from '../content/weapons';
@@ -21,6 +22,8 @@ export interface Setup {
   /** The four weapons of a side, then the same four forged. */
   arm: number;
   skills: SkillSlot[];
+  /** A rite that every spell bears if it can. */
+  rite: RiteId | null;
   decree: Decree | null;
   /** Index into STAGES. */
   stage: number;
@@ -37,6 +40,7 @@ export const newSetup = (faction: Faction): Setup => {
     faction,
     arm: 0,
     skills: ids.map((id) => ({ id, rank: topRank(id) })),
+    rite: null,
     decree: null,
     stage: 0,
     foe: 'stand',
@@ -143,6 +147,15 @@ export const ROWS: readonly Row[] = [
   },
   ...[0, 1, 2].flatMap(spellRows),
   {
+    label: 'Rite',
+    value: (s) => (s.rite ? RITES[s.rite].name : 'None'),
+    text: (s) =>
+      s.rite
+        ? `${riteText(s.rite, s.faction)} Only for fused spells it suits, at their last rank.`
+        : 'Fused spells at their last rank can bear rites, which change how they are cast.',
+    turn: (s, dir) => void (s.rite = turn([null, ...RITE_IDS], s.rite, dir)),
+  },
+  {
     label: 'Recharge',
     value: (s) => (s.ready ? 'At once' : 'As in a duel'),
     text: (s) =>
@@ -186,7 +199,10 @@ function champion(s: Setup): Build {
     ...newBuild(s.faction),
     level: LEVEL,
     weapon: weaponOf(s),
-    skills: s.skills.map((o) => ({ ...o })),
+    skills: s.skills.map((o) => ({
+      ...o,
+      ...(s.rite && seasoned(o) && suits(s.rite, o.id) && { rites: [s.rite] }),
+    })),
   };
 }
 

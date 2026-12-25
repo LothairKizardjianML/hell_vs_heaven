@@ -1,6 +1,7 @@
 import { paragraph, text, tall } from '../art/font';
 import { icon, weaponArt, type IconId } from '../art/icons';
 import { css, mix, shade } from '../art/pixels';
+import { drawRite } from '../art/rite-icons';
 import { DECREES, type Decree } from '../content/decrees';
 import { FACTIONS, type Faction } from '../content/factions';
 import { SKILLS, type SpellId } from '../content/skills';
@@ -80,6 +81,8 @@ export function choiceArt(
   cx: number,
   cy: number,
   scale: number,
+  /** Whose card it is, to show the spell that a rite is for. */
+  build?: Build,
 ): void {
   if (c.kind === 'weapon') {
     const img = weaponArt(c.weapon.cls, faction, c.weapon.rarity);
@@ -91,6 +94,12 @@ export function choiceArt(
       img.width * s,
       img.height * s,
     );
+    return;
+  }
+  if (c.kind === 'rite') {
+    const s = build?.skills[c.slot];
+    if (s) drawIcon(g, s.id, cx - 9 * scale, cy - 9 * scale, scale);
+    drawRite(g, c.rite, cx + 3 * scale, cy + 2 * scale, scale);
     return;
   }
   const id: IconId =
@@ -150,7 +159,7 @@ export function drawChoices(
     return {
       ...d,
       color: d.evolves ? EVOLVED : cardColor(d.rarity, build.faction),
-      art: (cx, cy, scale) => choiceArt(g, c, build.faction, cx, cy, scale),
+      art: (cx, cy, scale) => choiceArt(g, c, build.faction, cx, cy, scale, build),
     };
   });
   drawCards(g, view, title, cards, sel, t, FACTIONS[build.faction].pale, swap === null ? hint : '');
@@ -314,15 +323,21 @@ export function drawSkill(
   color: number,
   /** Whether a second press would do something. */
   more = false,
+  /** How many rites it bears, and whether a second cast of it is kept. */
+  rites = 0,
+  spare = false,
 ): void {
-  panel(g, x, y, 24, 24, more ? EVOLVED : color, id !== null && (k <= 0 || more));
+  panel(g, x, y, 24, 24, more ? EVOLVED : color, id !== null && (k <= 0 || more || spare));
   if (id) {
     drawIcon(g, id, x + 3, y + 3);
     if (more) rect(g, x + 2, y + 21, 20, 1, 0xffffff, 0.9);
     else if (k > 0) {
-      rect(g, x + 2, y + 2, 20, Math.ceil(20 * k), 0x080606, 0.74);
+      // While a second cast is kept, what still has to come back only casts a light shadow.
+      rect(g, x + 2, y + 2, 20, Math.ceil(20 * k), 0x080606, spare ? 0.35 : 0.74);
       rect(g, x + 2, y + 2 + Math.ceil(20 * k), 20, 1, 0xffffff, 0.6);
     }
+    if (spare) rect(g, x + 3, y + 3, 4, 4, 0xffffff, 0.95);
+    for (let i = 0; i < rites; i++) rect(g, x + 25, y + 3 + i * 5, 2, 3, EVOLVED);
     // A fused spell has two long pips, the others three.
     const n = fused ? 2 : 3;
     const w = fused ? 9 : 6;
