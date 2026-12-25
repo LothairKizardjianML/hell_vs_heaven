@@ -228,7 +228,7 @@ export function rushStep(
 
 /* ---- Pitch ---- */
 
-const PITCH = { life: 420, w: 84, burn: 200, tick: 5 };
+const PITCH = { life: 420, w: 84, burn: 230, tick: 7 };
 
 /** Whether a foe stands in it. */
 const wades = (t: Thing, e: Entity): boolean =>
@@ -255,7 +255,7 @@ function kindle(w: World, t: Thing): void {
     w.strike(
       { x: t.x - t.w / 2, y: t.y - 40, w: t.w, h: 44 },
       t.team,
-      hit(t.owner, 18, 84, 4.6, 0.036, { source: 'zone', burns: true }),
+      hit(t.owner, 24, 84, 4.6, 0.04, { source: 'zone', burns: true }),
       new Set(),
     );
 }
@@ -385,7 +385,7 @@ function burstBones(w: World, t: Thing): void {
 
 /** What the cut takes: a share of health in a run, percent in the arena. */
 const PRICE = { run: 0.05, arena: 2 };
-export const PACT = { time: 300, most: 480, gain: 34, heal: 1.6 };
+export const PACT = { time: 300, most: 480, gain: 34, heal: 2.2 };
 
 export function sickle(
   w: World,
@@ -414,7 +414,7 @@ export function bleed(w: World, f: Fighter, heavy: boolean): void {
   const up = f.move === 'up' || f.move === 'airUp' || f.move === 'heavyUp';
   const down = f.move === 'spike' || f.move === 'slam';
   const extra = f.pactRank >= 2 ? { drinks: PACT.heal } : {};
-  sickle(w, f, up ? 80 : down ? -60 : 0, heavy ? 9 : 5, {}, extra);
+  sickle(w, f, up ? 80 : down ? -60 : 0, heavy ? 12 : 7, {}, extra);
 }
 
 /* ---- Spite ---- */
@@ -446,7 +446,7 @@ export function stepBehind(w: World, f: Fighter, by: Entity): void {
 
 /* ---- Powder Keg ---- */
 
-const KEG = { life: 480, r: 54, dmg: 38 };
+const KEG = { life: 480, r: 56, dmg: 42 };
 
 export function setKeg(
   w: World,

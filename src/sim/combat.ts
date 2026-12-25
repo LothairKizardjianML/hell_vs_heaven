@@ -32,9 +32,13 @@ const RUPTURE = { base: 6, each: 4, r: 32 } as const;
  * hunt, where foes seldom live long enough to be marked three times.
  */
 export const MARKS = 3;
-const VERDICT = { dmg: 6.5, dmgRun: 22, more: 3, ward: 4, wardRun: 8, wardTime: 5 * 60 } as const;
-/** Frames before the same foe can be marked again, and how long marks last. */
+const VERDICT = { dmg: 5, dmgRun: 22, more: 3, ward: 3, wardRun: 8, wardTime: 5 * 60 } as const;
+/**
+ * Frames before the same foe can be marked again, and how long marks last. A duel asks for more
+ * time, or spells that strike over and over would bring down a verdict all by themselves.
+ */
 const MARK_GAP = 18;
+const MARK_GAP_DUEL = 44;
 const MARK_TIME = 6 * 60;
 /** How far the marks of the slain fly to find another foe. */
 export const MARK_FLIGHT = 180;
@@ -230,7 +234,7 @@ export function applyHit(w: World, t: Entity, hit: Hit, x: number, y: number): C
   /** A guard was broken. */
   let opened = false;
   if (attacker) {
-    dmg *= attacker.stats.dmg;
+    dmg *= attacker.stats.dmg * (byArm(hit) ? 1 : attacker.stats.spells);
     kb = attacker.stats.kb;
     if (attacker.grudge > 0 && hit.heavy && byArm(hit)) {
       dmg *= GRUDGE_DAMAGE;
@@ -537,7 +541,7 @@ function sear(w: World, a: Fighter, t: Entity, hit: Hit): void {
 
 /** Heaven's light: marks gather on a foe, and the last one is the verdict. */
 export function addMark(w: World, a: Fighter, t: Entity, all = false): void {
-  if (!all && t.marks && t.marks.t < MARK_GAP) return;
+  if (!all && t.marks && t.marks.t < (w.mode === 'run' ? MARK_GAP : MARK_GAP_DUEL)) return;
   const n = all ? MARKS : (t.marks?.n ?? 0) + 1;
   if (n < MARKS) {
     t.marks = { n, t: 0 };

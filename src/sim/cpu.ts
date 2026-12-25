@@ -7,7 +7,7 @@ import { PLANK, pitOf } from './planks';
 import type { Difficulty } from './run';
 import { panBelow, standsOn } from './scales';
 import { soulReady } from './soul';
-import { CLIMBS, CRAFT, fits, holdOf, isHeld, ownKeg, pressOf, steerSpell } from './spellcraft';
+import { CLIMBS, CRAFT, fits, holdOf, isHeld, ownBait, pressOf, steerSpell } from './spellcraft';
 import { STAGE_FLOOR } from '../content/stages';
 import { T, TILE } from './tilemap';
 import type { World } from './world';
@@ -369,7 +369,7 @@ export class CpuBrain {
 
     if (this.useArm(me, foe, dist, dy, toward, away, left, right)) return;
 
-    if (ownKeg(w, me, foe, reachOf(me) + 6) && rng.chance(skill.attack)) {
+    if (ownBait(w, me, foe, reachOf(me) + 6) && rng.chance(skill.attack)) {
       this.tap = B.Attack | toward;
       return;
     }

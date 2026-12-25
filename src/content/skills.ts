@@ -135,7 +135,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   pitch: {
     name: 'Pitch',
-    cooldown: 6.5,
+    cooldown: 5.5,
     cast: 8,
     total: 24,
     text: 'Spill a pot of pitch. Foes can hardly wade through it. Press again, or use any fire, to light it.',
@@ -169,7 +169,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   bloodpact: {
     name: 'Blood Pact',
-    cooldown: 10,
+    cooldown: 9.4,
     cast: 6,
     total: 14,
     text: 'Cut yourself. For 5s, every swing throws a sickle of your blood.',
@@ -188,7 +188,7 @@ const hell: Record<HellSpell, Entry> = {
   },
   keg: {
     name: 'Powder Keg',
-    cooldown: 5,
+    cooldown: 4.6,
     cast: 7,
     total: 20,
     text: 'Set down a keg. Strike it to send it flying: it goes off where it lands. So does fire.',
@@ -210,7 +210,7 @@ const hell: Record<HellSpell, Entry> = {
 const heaven: Record<HeavenSpell, Entry> = {
   lance: {
     name: 'Lances of Dawn',
-    cooldown: 4.8,
+    cooldown: 5,
     cast: 9,
     total: 24,
     text: 'Three lances rise over you, then fly at the nearest foe one by one.',
@@ -298,7 +298,7 @@ const heaven: Record<HeavenSpell, Entry> = {
   },
   aegis: {
     name: 'Aegis',
-    cooldown: 8,
+    cooldown: 8.6,
     cast: 3,
     total: 14,
     text: 'Raise a mirror for 1.2s. It throws shots back, and stuns whoever strikes it.',
@@ -315,7 +315,7 @@ const heaven: Record<HeavenSpell, Entry> = {
   },
   cherub: {
     name: 'Cherub',
-    cooldown: 15,
+    cooldown: 16,
     cast: 8,
     total: 22,
     text: 'A cherub hovers at your shoulder for 7s. It looses an arrow whenever you strike.',
@@ -412,7 +412,7 @@ const hellFused: Record<HellFusion, Entry> = {
     cooldown: 14,
     cast: 5,
     total: 13,
-    text: 'For 2s nothing stops or hurts you. Then half of it comes due, and foes are paid the whole in sickles.',
+    text: 'For 1.7s nothing stops or hurts you. Then half of it comes due, and foes are paid the whole in sickles.',
     ranks: ['Slay a foe or launch a rival meanwhile, and your half is forgiven'],
     of: ['bloodpact', 'spite'],
   },
@@ -466,7 +466,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   evensong: {
     name: 'Evensong',
-    cooldown: 13,
+    cooldown: 13.5,
     cast: 10,
     total: 26,
     text: 'A bell swings over holy ground. Every toll heals you and throws foes back.',
@@ -494,7 +494,7 @@ const heavenFused: Record<HeavenFusion, Entry> = {
   },
   wrathday: {
     name: 'Day of Wrath',
-    cooldown: 8.6,
+    cooldown: 9.4,
     cast: 4,
     total: 27,
     text: 'Rise on a beam of light. From the top, three more come down on foes. Press again to dive.',

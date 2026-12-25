@@ -15,7 +15,7 @@ import type { Enemy } from '../src/sim/entities';
 import { reachOf } from '../src/sim/fighter';
 import { UNION_PRICE } from '../src/sim/items';
 import type { RunSession } from '../src/sim/run';
-import { fits, holdOf, isHeld, ownKeg, pressOf, steerSpell } from '../src/sim/spellcraft';
+import { fits, holdOf, isHeld, ownBait, pressOf, steerSpell } from '../src/sim/spellcraft';
 import { T, TILE } from '../src/sim/tilemap';
 
 /** Share of its blows that are heavy ones. */
@@ -149,7 +149,7 @@ export class Bot {
           this.pour = holdOf(f, i);
           return pressOf(f, e, i);
         }
-    if (ownKeg(s.world, f, e, reachOf(f))) return beat ? B.Attack | toward : toward;
+    if (ownBait(s.world, f, e, reachOf(f))) return beat ? B.Attack | toward : toward;
     const reach = reachOf(f) + e.w / 2 + 4;
     if (Math.abs(dx) < reach && Math.abs(dy) < 26) {
       if (Math.abs(dx) > 5 && Math.sign(dx) !== f.facing) return toward;

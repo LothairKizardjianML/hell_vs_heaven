@@ -87,6 +87,8 @@ export const newBuild = (faction: Faction): Build => ({
 export interface Stats {
   maxHp: number;
   dmg: number;
+  /** On top of that, for whatever is not a blow of the weapon. */
+  spells: number;
   taken: number;
   speed: number;
   crit: number;
@@ -109,7 +111,9 @@ export interface Stats {
 
 /** Hell's damage trait, and what is left of it in the arena. */
 const HELL_DAMAGE = 1.04;
-const HELL_ARENA_DAMAGE = 1.21;
+const HELL_ARENA_DAMAGE = 1.05;
+/** Heaven's marks and veils come from spells, so in the arena Hell's spells hit harder. */
+const HELL_ARENA_SPELLS = 1.3;
 
 export function computeStats(b: Build): Stats {
   const relics = powersOf(b);
@@ -125,6 +129,7 @@ export function computeStats(b: Build): Stats {
       (1 + RARITY_POWER[b.weapon.rarity]) *
       (has('titan') ? 1.15 : 1) *
       (has('glass') ? 1.3 : 1),
+    spells: 1,
     taken:
       (has('plate') ? 0.88 : 1) *
       (has('keep') ? 0.93 : 1) *
@@ -181,6 +186,7 @@ export function arenaStats(b: Build): Stats {
       b.faction === 'hell'
         ? soften(s.dmg / HELL_DAMAGE, 0.4) * HELL_ARENA_DAMAGE
         : soften(s.dmg, 0.4),
+    spells: b.faction === 'hell' ? HELL_ARENA_SPELLS : 1,
     taken: soften(s.taken, 0.6) * Math.pow(TROPHY.taken, b.trophies),
     kb: soften(s.kb, 0.36),
     crit: s.crit * 0.7,

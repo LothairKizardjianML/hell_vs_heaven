@@ -110,7 +110,7 @@ export function bless(w: World, f: Fighter, wide: number, extra: Partial<Zone> =
   return w.zone('sanctuary', f.team, f.x, y, wide, 44, sear(f, 6.4), {
     life: 300,
     every: 30,
-    heal: 6.6,
+    heal: 6,
     owner: f,
     ...extra,
   });
@@ -367,7 +367,7 @@ export function swap(w: World, f: Fighter, t: Thing): void {
 
 /* ---- Cherub ---- */
 
-const CHERUB = { life: 420, rest: 48, own: 150, dmg: 2.6 };
+const CHERUB = { life: 420, rest: 52, own: 160, dmg: 2.5 };
 
 /** Hovers at a spot beside its owner. */
 export function flit(t: Thing, dx: number, dy: number): void {
@@ -423,7 +423,7 @@ export const heavenCasts: Record<HeavenSpell, Cast> = {
       for (let i = 0; i < 3; i++) {
         const a = ((90 + (i - 1) * 38) * Math.PI) / 180;
         const [x, y] = [f.x - Math.cos(a) * 24 * f.facing, f.y - 16 - Math.sin(a) * 22];
-        const blow = hit(f, 6, 32, 2, 0.018, { source: 'shot' });
+        const blow = hit(f, 5, 32, 1.8, 0.016, { source: 'shot' });
         w.shoot('lance', f.team, x, y, f.facing * 8.5, 0, blow, {
           r: 6,
           life: 34,
@@ -433,7 +433,7 @@ export const heavenCasts: Record<HeavenSpell, Cast> = {
           ...(rank >= 3 && {
             end: (s: Shot) => {
               if (f.state !== 'dead')
-                lanceAt(w, f, s.x, s.y, hit(f, 6, 32, 2.2, 0.016, { source: 'shot' }));
+                lanceAt(w, f, s.x, s.y, hit(f, 4, 32, 1.8, 0.014, { source: 'shot' }));
             },
           }),
         });

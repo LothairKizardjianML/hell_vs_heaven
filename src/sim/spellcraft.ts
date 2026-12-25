@@ -186,9 +186,9 @@ export function steerSpell(me: Fighter, foe: Entity): number {
   return at | turn | (off > 4 ? B.Up : off < -4 ? B.Down : 0);
 }
 
-/** A keg of one's own that stands between oneself and a foe, ready to be struck. */
-export const ownKeg = (w: World, me: Fighter, foe: Entity, reach: number): boolean =>
-  thingsOf(w, me, 'keg').some(
+/** A keg or a wall of one's own that stands between oneself and a foe, ready to be struck. */
+export const ownBait = (w: World, me: Fighter, foe: Entity, reach: number): boolean =>
+  [...thingsOf(w, me, 'keg'), ...thingsOf(w, me, 'bones')].some(
     (t) =>
       Math.sign(t.x - me.x) === Math.sign(foe.x - me.x) &&
       Math.abs(t.x - me.x) < reach &&

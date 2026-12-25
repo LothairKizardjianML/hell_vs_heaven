@@ -204,8 +204,8 @@ const rose: ThingRule = {
     const last = t.t + ROSE.every >= t.life;
     const great = last && t.rank >= 2;
     const blow = great
-      ? hit(t.owner, 17, 36, 4, 0.038, { source: 'shot', heavy: true, dooms: true })
-      : hit(t.owner, 4.4, 32, 1.8, 0.016, { source: 'shot' });
+      ? hit(t.owner, 14, 36, 3.8, 0.034, { source: 'shot', heavy: true, dooms: true })
+      : hit(t.owner, 3.8, 32, 1.4, 0.016, { source: 'shot' });
     if (lanceAt(w, t.owner, t.x, midY(t), blow, great ? { r: 11 } : { r: 6 }, 280))
       w.emit('shoot', t.x, midY(t), { tag: 'holy' });
   },
@@ -213,7 +213,7 @@ const rose: ThingRule = {
 
 /* ---- Evensong ---- */
 
-const VESPER = { every: 60, reach: 76, heal: 4.5 };
+const VESPER = { every: 60, reach: 76, heal: 3 };
 
 const vesper: ThingRule = {
   step(w, t) {
@@ -223,7 +223,7 @@ const vesper: ThingRule = {
     }
     if (t.t % VESPER.every !== 24) return;
     w.emit('ring', t.x, midY(t), { n: VESPER.reach, tag: 'evensong', id: t.id });
-    const toll = hit(t.owner, 7, 38, 4.4, 0.026, { source: 'zone' });
+    const toll = hit(t.owner, 6, 38, 4, 0.026, { source: 'zone' });
     for (const e of around(w, t.team, t.x, t.y + 20, VESPER.reach))
       applyHit(w, e, { ...toll, dir: Math.sign(e.x - t.x) || 1 }, e.x, midY(e));
     const f = t.owner;
@@ -586,7 +586,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
       turn(f, 2.6, 62);
       if (n % 6 !== 1) return;
       const [dx, dy] = heading(f);
-      const blob = hit(f, 7.6, 40, 0.9, 0, {
+      const blob = hit(f, 8.6, 40, 0.9, 0, {
         source: 'shot',
         soft: n % 12 !== 1,
         burns: true,
@@ -605,7 +605,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
           r: 6,
           life: 70,
           gravity: 0.15,
-          end: (s) => ablaze(w, f, s, 38, 170, 3.6),
+          end: (s) => ablaze(w, f, s, 42, 180, 4.4),
         },
       );
       if (n % 18 === 1) w.emit('shoot', f.x, f.y - 16, { tag: 'fire' });
@@ -665,7 +665,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
 
   blooddebt: {
     fire(w, f, rank) {
-      f.debt = 120;
+      f.debt = 100;
       f.debtRank = rank;
       f.owed = 0;
       f.paid = false;
@@ -825,7 +825,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
   wrathday: {
     fire(w, f) {
       const y = w.map.floorBelow(f.x, f.y - 8, 10) ?? f.y + 10;
-      const light = hit(f, 11, 84, 3.8, 0.028, { source: 'zone' });
+      const light = hit(f, 9, 84, 3.6, 0.024, { source: 'zone' });
       w.zone('column', f.team, f.x, y, 44, 190, light, { delay: 5, life: 10 });
       f.invuln = Math.max(f.invuln, 9);
       f.vy = -9.8;
@@ -835,7 +835,7 @@ export const fusedCasts: Record<FusionId, Cast> = {
       const n = soar(w, f, 17);
       if (n === 18)
         skyTargets(w, f, 3).forEach((p, i) => {
-          const blow = hit(f, 12, 80, 3.6, 0.034, { source: 'zone', heavy: i === 0 });
+          const blow = hit(f, 9, 80, 3.4, 0.03, { source: 'zone', heavy: i === 0 });
           w.zone('column', f.team, p.x, p.y, 34, 180, blow, { delay: 15 + i * 7, life: 8 });
         });
       return n >= 0;
