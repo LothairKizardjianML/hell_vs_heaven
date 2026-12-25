@@ -8,7 +8,6 @@ import {
   HUMS,
   MATTER,
   MENU,
-  SPELLS,
   armSound,
   cues,
   has,
@@ -16,6 +15,7 @@ import {
   matterOf,
   voiceOf,
 } from '../src/audio/cues';
+import { SPELLS, THINGS } from '../src/audio/spells';
 import { SOUNDS } from '../src/audio/sounds';
 import { ELEMENTS } from '../src/audio/sounds/magic';
 import { HALLS } from '../src/audio/synth/halls';
@@ -44,7 +44,12 @@ describe('cues', () => {
       ...Object.values(BURSTS).flatMap((l) => l.map((s) => s.id)),
       ...Object.values(HUMS).flatMap((h) => (h ? [h.id] : [])),
       ...Object.values(FLIGHTS).flatMap((h) => (h ? [h.id] : [])),
-      ...Object.values(SPELLS).flatMap((s) => (s.cast ? [s.cast] : [])),
+      ...Object.values(SPELLS).flatMap((s) => (s.cast ?? []).map((c) => c.id)),
+      ...Object.values(THINGS).flatMap((t) => [
+        t.place.id,
+        t.break.id,
+        ...(t.hum ? [t.hum.id] : []),
+      ]),
       ...Object.values(MATTER).map((m) => `matter.${m}`),
       ...Object.values(MENU).map((m) => m.id),
     ];
@@ -69,9 +74,14 @@ describe('cues', () => {
     expect(seen.size).toBe(Object.keys(MOVES).length * 4);
   });
 
-  it('gives every skill a sound of its own', () => {
-    for (const id of Object.keys(SKILLS))
-      expect(cuesOf(event('cast', { tag: id })), id).toEqual([`cast.${id}`]);
+  it('gives every spell a cast that no other has', () => {
+    for (const id of Object.keys(SKILLS)) expect(SPELLS[id], id).toBeDefined();
+    const casts = Object.keys(SPELLS).map((id) =>
+      cues(event('cast', { tag: id }), world, 'hell')
+        .map((s) => `${s.id}@${s.rate ?? 1}`)
+        .join(),
+    );
+    expect(new Set(casts).size).toBe(casts.length);
   });
 
   it('never leaves something new silent', () => {

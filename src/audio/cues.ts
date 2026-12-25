@@ -1,13 +1,14 @@
-import { SKILLS, type SkillId } from '../content/skills';
 import type { Enemy, Fighter, GameEvent } from '../sim/entities';
 import type { World } from '../sim/world';
 import { SOUNDS } from './sounds';
 import { ELEMENTS } from './sounds/magic';
+import { SPELLS, THINGS, type Matter } from './spells';
 
 /**
  * Which sound goes with what happens. To give something new a voice, add one line to a table here:
  *
- *   a skill or a fusion   → SPELLS      by the id in the `cast` event
+ *   a skill or a fusion   → SPELLS      in spells.ts, by the id in the `cast` event
+ *   a thing put down      → THINGS      in spells.ts, by its kind
  *   a weapon              → ARMS        by its class
  *   something struck      → MATTER      by the kind of foe
  *   an explosion, a zone  → BURSTS, HUMS by the tag of the event, or the kind of the zone
@@ -25,39 +26,16 @@ export interface Say {
   /** Seconds to wait. */
   after?: number;
   wet?: number;
+  /** Another sound to play as long as this one is not made yet. */
+  or?: string;
 }
 
-export type Matter = (typeof ELEMENTS)[number];
 type Side = 'hell' | 'heaven';
 
 const isMatter = (s: string): s is Matter => (ELEMENTS as readonly string[]).includes(s);
 export const has = (id: string): boolean => id in SOUNDS;
 /** The first of these names that is a sound. */
 export const first = (...ids: string[]): string => ids.find(has) ?? ids[ids.length - 1];
-
-/**
- * What a spell is made of. `cast` names a sound of its own, if the six of its element will not do.
- * Elements: fire, holy, frost, storm, blood, shadow, venom, stone, soul.
- */
-interface Spell {
-  matter: Matter;
-  cast?: string;
-}
-
-export const SPELLS: Record<string, Spell> = {
-  firebolt: { matter: 'fire', cast: 'cast.firebolt' },
-  rush: { matter: 'fire', cast: 'cast.rush' },
-  meteor: { matter: 'fire', cast: 'cast.meteor' },
-  chain: { matter: 'shadow', cast: 'cast.chain' },
-  eruption: { matter: 'fire', cast: 'cast.eruption' },
-  bloodpact: { matter: 'blood', cast: 'cast.bloodpact' },
-  lance: { matter: 'holy', cast: 'cast.lance' },
-  ascend: { matter: 'holy', cast: 'cast.ascend' },
-  judgment: { matter: 'holy', cast: 'cast.judgment' },
-  halo: { matter: 'holy', cast: 'cast.halo' },
-  aegis: { matter: 'holy', cast: 'cast.aegis' },
-  sanctuary: { matter: 'holy', cast: 'cast.sanctuary' },
-};
 
 /** Words that give an element away, for spells and zones that no table knows. */
 const HINTS: [RegExp, Matter][] = [
@@ -126,7 +104,7 @@ export const speakerOf = (e: Enemy): Speaker => ({
   variant: e.variant ?? 0,
 });
 
-const nameOf = (s: Speaker): string =>
+export const nameOf = (s: Speaker): string =>
   s.kind === 'boss' ? `boss.${s.side}.${s.variant}` : `${s.kind}.${s.side}`;
 
 export function matterUnder(e: Enemy | Fighter | undefined): string {
@@ -175,6 +153,10 @@ export function voiceOf(
 export const BURSTS: Record<string, Say[]> = {
   quake: [{ id: 'quake' }],
   bolt: [{ id: 'bolt.burst' }],
+  rib: [
+    { id: 'matter.bone', vol: 1.1, rate: 0.7 },
+    { id: 'stone.loose', vol: 0.7 },
+  ],
   verdict: [{ id: 'verdict' }],
   pillar: [{ id: 'pillar.burst' }],
   meteor: [
@@ -208,6 +190,7 @@ export const HUMS: Record<string, { id: string; vol: number } | null> = {
   quake: null,
   bolt: null,
   verdict: null,
+  rib: null,
 };
 
 /** Things in flight that are heard on their way, by kind. */
@@ -223,6 +206,12 @@ export const FLIGHTS: Record<string, { id: string; vol: number; rate?: number } 
   chain: null,
   feather: null,
   arrow: null,
+  sickle: null,
+  shard: null,
+  bone: null,
+  pitch: null,
+  pot: null,
+  trap: null,
 };
 
 /** The hum of a zone or a shot that has no line above: that of its element, and quietly. */
@@ -249,8 +238,12 @@ const SHOTS: Record<string, Say[]> = {
 const sided = (id: string, tag: string): string =>
   first(`${id}.${tag === 'heaven' ? 'heaven' : 'hell'}`, id);
 
+/** What is heard when a spell is cast. */
+const spell = (id: string, side: string): readonly Say[] =>
+  SPELLS[id]?.cast ?? [{ id: first(`cast.${id}`, `${matterOf(id, side)}.cast`) }];
+
 /** Every other event, by type. `[]` is silence on purpose. */
-export const EVENTS: Record<string, (e: GameEvent) => Say[]> = {
+export const EVENTS: Record<string, (e: GameEvent) => readonly Say[]> = {
   block: () => [{ id: 'reflect' }],
   shield: (e) => [{ id: sided('guard.raise', e.tag) }],
   guard: (e) => [
@@ -274,11 +267,35 @@ export const EVENTS: Record<string, (e: GameEvent) => Say[]> = {
         ? [{ id: 'land.hard', vol: Math.min(1.1, 0.5 + e.n * 0.08) }]
         : [{ id: 'land', vol: Math.min(1, 0.35 + e.n * 0.13) }],
   dash: (e) => [{ id: sided('dash', e.tag) }],
-  cast: (e) => {
-    const skill = SKILLS[e.tag as SkillId];
-    const matter = matterOf(e.tag, skill?.faction ?? 'hell');
-    return [{ id: first(SPELLS[e.tag]?.cast ?? `cast.${e.tag}`, `${matter}.cast`) }];
-  },
+  // Nothing is said twice: a second strike of the same spell is lighter.
+  again: (e) => spell(e.tag, '').map((s) => ({ ...s, vol: (s.vol ?? 1) * 0.7, rate: 1.12 })),
+  place: (e) => [THINGS[e.tag]?.place ?? { id: `${matterOf(e.tag, '')}.loose`, vol: 0.7 }],
+  break: (e) => [THINGS[e.tag]?.break ?? { id: `${matterOf(e.tag, '')}.burst`, vol: 0.7 }],
+  fade: () => [{ id: 'veil.gone', vol: 0.6 }],
+  vanish: (e) => [
+    { id: 'veil', rate: 1.2 },
+    { id: sided('dash', e.tag), vol: 0.7 },
+  ],
+  // Something closes round a foe, or opens again.
+  snap: (e) =>
+    e.tag === 'light'
+      ? [
+          { id: 'aegis.hum', vol: 0.8 },
+          { id: 'veil', rate: 0.9 },
+        ]
+      : [{ id: 'guard.hell', vol: e.tag === 'open' ? 0.5 : 1, rate: e.tag === 'open' ? 1.4 : 1.1 }],
+  ring: (e) => [
+    e.tag === 'stars'
+      ? { id: 'holy.mark.2' }
+      : { id: 'bell.hit', rate: e.tag === 'heldnote' ? 0.8 : 1 },
+  ],
+  gear: () => [{ id: 'ready', vol: 0.8, rate: 0.9 }],
+  gearland: (e) => [
+    { id: 'matter.plate', vol: 0.6, rate: 1.1 },
+    // The rarer it is, the more it rings.
+    ...(e.n > 1 ? [{ id: 'reflect', vol: 0.3 + e.n * 0.15, rate: 0.8 }] : []),
+  ],
+  gearpick: (e) => [{ id: 'pick', vol: 0.9 + e.n * 0.05 }, { id: 'guard.raise.hell' }],
   shoot: (e) => SHOTS[e.tag] ?? [{ id: `${matterOf(e.tag, 'hell')}.loose` }],
   explode: (e) => {
     const big = Math.min(1.15, 0.72 + e.n * 0.009);
@@ -365,6 +382,9 @@ function unknown(e: GameEvent): Say[] {
 const at = (w: World, id: number): Enemy | Fighter | undefined =>
   w.enemies.find((o) => o.id === id) ?? w.fighters.find((f) => f.id === id);
 
+const sideOf = (w: World, id: number): string | undefined =>
+  w.fighters.find((f) => f.id === id)?.faction;
+
 /** Who swings a weapon at `t` right now, if anybody does. Blows stop both sides for a moment. */
 function striker(w: World, t: Enemy | Fighter | undefined): Fighter | undefined {
   return w.fighters.find((f) => f !== t && f.state === 'attack' && f.hitstop > 0);
@@ -377,7 +397,8 @@ function blow(e: GameEvent, w: World): Say[] {
   const t = at(w, e.id);
   const by = striker(w, t);
   const out: Say[] = [];
-  const size = Math.min(1.15, 0.72 + e.n * 0.022);
+  // Burning ground and small shots tick many times. A blow that costs an arm is heard as one.
+  const size = Math.min(1.15, 0.5 + e.n * 0.045);
   const deep = 1.08 - Math.min(0.2, e.n * 0.008);
   if (by) out.push({ id: armSound('blow', by.moveCls, e.heavy), vol: size, rate: deep });
   else if (t?.type === 'fighter' && e.tag !== 'none' && !w.enemies.length)
@@ -394,15 +415,13 @@ function blow(e: GameEvent, w: World): Say[] {
  * Everything that is heard for one event. Voices, swings and warnings are not here: they belong to
  * whoever makes them, and `ears.ts` watches those.
  */
-export function cues(e: GameEvent, w: World, side: string): Say[] {
+export function cues(e: GameEvent, w: World, side: string): readonly Say[] {
   if (e.type === 'hit') return blow(e, w);
   if (e.type === 'swing' || e.type === 'warn' || e.type === 'kill') return [];
+  if (e.type === 'cast') return spell(e.tag, sideOf(w, e.id) ?? side);
   if (e.type === 'lava') return [{ id: sided('lava', side) }];
   if (e.type === 'levelup' && e.tag !== 'pick') return [{ id: sided('levelup', side) }];
-  if (e.type === 'jump' && !e.tag) {
-    const f = w.fighters.find((o) => o.id === e.id);
-    return [{ id: sided('jump', f?.faction ?? side) }];
-  }
+  if (e.type === 'jump' && !e.tag) return [{ id: sided('jump', sideOf(w, e.id) ?? side) }];
   return EVENTS[e.type]?.(e) ?? unknown(e);
 }
 
