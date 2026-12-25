@@ -25,6 +25,8 @@ export interface Setup {
   arm: number;
   skills: [{ id: SkillId; shape: Shape }, { id: SkillId; shape: Shape }];
   decree: Decree | null;
+  /** Index into STAGES. */
+  stage: number;
   foe: Foe;
   wounds: Wounds;
   /** Whether skills are always ready. */
@@ -41,6 +43,7 @@ export const newSetup = (faction: Faction): Setup => {
       { id: b.id, shape: 2 },
     ],
     decree: null,
+    stage: 0,
     foe: 'stand',
     wounds: 'pile',
     ready: true,
@@ -138,8 +141,9 @@ export const ROWS: readonly Row[] = [
     value: (s) => FACTIONS[s.faction].name,
     text: (s) => FACTIONS[s.faction].traitText,
     turn(s) {
-      const { decree, foe, wounds, ready } = s;
-      Object.assign(s, newSetup(otherFaction(s.faction)), { decree, foe, wounds, ready });
+      const { decree, stage, foe, wounds, ready } = s;
+      const kept = { decree, stage, foe, wounds, ready };
+      Object.assign(s, newSetup(otherFaction(s.faction)), kept);
     },
   },
   {
@@ -162,6 +166,12 @@ export const ROWS: readonly Row[] = [
     value: (s) => (s.decree ? DECREES[s.decree].name : 'None'),
     text: (s) => (s.decree ? DECREES[s.decree].text : 'The usual rules, as in a first round.'),
     turn: (s, dir) => void (s.decree = turn([null, ...DECREE_IDS], s.decree, dir)),
+  },
+  {
+    label: 'Stage',
+    value: (s) => STAGES[s.stage].name,
+    text: (s) => `${STAGES[s.stage].note ?? 'Nothing here but you two'}.`,
+    turn: (s, dir) => void (s.stage = (s.stage + dir + STAGES.length) % STAGES.length),
   },
   {
     label: 'Opponent',
@@ -214,7 +224,7 @@ export class Sandbox {
   ) {
     const rng = new Rng(seed);
     this.match = new ArenaMatch(
-      STAGES[0],
+      STAGES[setup.stage],
       [champion(setup), opponent(setup, rng)],
       seed,
       setup.decree,

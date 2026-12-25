@@ -10,6 +10,7 @@ import { STAGES } from '../content/stages';
 import { OATHS, PASSIVES, RELICS, type PassiveId } from '../content/upgrades';
 import { RARITY_COLORS } from '../content/weapons';
 import { clamp, easeOut } from '../core/math';
+import { MAP_H, MAP_W, drawMap } from '../render/fixtures';
 import { weaponTitle } from '../render/hud';
 import { DECREE_COLOR, EVOLVED, drawIcon, panel, rect } from '../render/ui';
 import { oathsOf, skillName, type Build } from '../sim/build';
@@ -83,6 +84,7 @@ export class VersusScene implements Scene {
       paragraph(g, rule, 320, 202, 88, { align: 'center', color: 0xe0d4bc });
     }
 
+    drawMap(g, stage, 320 - MAP_W / 2, 284 - MAP_H);
     panel(g, 210, 288, 220, stage.note ? 46 : 34, 0xb8a8d0, true);
     text(g, 'Stage', 320, 293, { align: 'center', color: 0xb4a88c });
     text(g, `←  ${stage.name}  →`, 320, 306, { align: 'center', color: 0xffe9a0 });

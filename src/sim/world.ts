@@ -16,7 +16,9 @@ import type {
   ZoneKind,
 } from './entities';
 import { stepFighter } from './fighter';
+import { bellBox, stepBell, strikeBell, type Bell } from './bell';
 import { findPlanks, stepPlanks, type Plank } from './planks';
+import { stepScales, type Scales } from './scales';
 import { soulBox, stepSoul, strikeSoul, type Soul } from './soul';
 import { T, TILE, type TileMap } from './tilemap';
 import { overlaps, type Box } from '../core/math';
@@ -50,6 +52,9 @@ export class World {
   readonly planks: Plank[];
   /** Drifts through the arena now and then. */
   soul: Soul | null = null;
+  /** What makes some stages special. */
+  scales: Scales | null = null;
+  bell: Bell | null = null;
   /** The rule of this duel, if there is one. */
   decree: Decree | null = null;
   /** Set once a room is cleared: every pickup flies to the player. */
@@ -125,6 +130,7 @@ export class World {
       const { id } = this.soul;
       if (touches(soulBox(this.soul)) && strikeSoul(this, box, hit)) struck.add(id);
     }
+    if (this.bell && touches(bellBox(this.bell))) strikeBell(this, box, hit);
     let best = Contact.Miss;
     for (const e of [...this.foes(team)]) {
       if (struck.has(e.id) || !overlaps(box, boxOf(e)) || !touches(boxOf(e))) continue;
@@ -233,6 +239,8 @@ export class World {
     this.enemies = this.enemies.filter((e) => !e.dead);
     stepSoul(this);
     stepPlanks(this);
+    stepScales(this);
+    stepBell(this);
     this.stepShots();
     this.stepZones();
     this.stepPickups();
@@ -370,6 +378,7 @@ export class World {
         const { id } = this.soul;
         if (strikeSoul(this, box, z.hit)) z.struck.set(id, Infinity);
       }
+      strikeBell(this, box, z.hit);
       for (const e of [...this.foes(z.team)]) {
         const next = z.struck.get(e.id);
         if (next !== undefined && (z.every === 0 || z.age < next)) continue;

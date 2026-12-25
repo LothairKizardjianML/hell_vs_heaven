@@ -209,6 +209,9 @@ export interface Hit {
   arm?: boolean;
 }
 
+/** Damage and side effects of older hits do not count as blows. */
+export const counts = (hit: Hit): boolean => hit.source !== 'burn' && hit.source !== 'proc';
+
 export type ShotKind =
   | 'bolt'
   | 'lance'
@@ -348,6 +351,9 @@ export type GameEventType =
   | 'soulhit'
   | 'soulgone'
   | 'claim'
+  | 'bellhit'
+  | 'toll'
+  | 'bellready'
   | 'reclaim'
   | 'buy'
   | 'deny';

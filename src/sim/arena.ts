@@ -1,8 +1,10 @@
+import { newBell } from './bell';
 import type { Build } from './build';
 import { SHIELD } from './combat';
 import { DECREE, decreed, dropStar } from './decrees';
 import type { Fighter } from './entities';
 import { newFighter, setState } from './fighter';
+import { newScales } from './scales';
 import { TILE, TileMap } from './tilemap';
 import { spawnSoul } from './soul';
 import { World } from './world';
@@ -41,6 +43,8 @@ export class ArenaMatch {
     const map = TileMap.parse(stage.rows, false);
     this.world = new World('arena', map, new Rng(seed));
     this.world.decree = decree;
+    if (stage.scales) this.world.scales = newScales(map, stage.scales);
+    if (stage.bell) this.world.bell = newBell(this.world, map.pxW / 2, stage.bell * TILE);
     this.soulIn = this.often(FIRST_SOUL);
     this.blast = { x: -150, y: -130, w: map.pxW + 300, h: map.pxH + 240 };
     builds.forEach((b, i) => {

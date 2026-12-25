@@ -223,6 +223,19 @@ const SOUNDS = {
     v
       .notes([523, 784, 1047, 1319, 1568], 0.05, 0.5, 'triangle', 0.17)
       .hiss({ time: 0.5, filter: 'highpass', from: 1200, to: 6000, vol: 0.16 }),
+  bellhit: (v) =>
+    v
+      .tone({ type: 'triangle', from: 1180, to: 1140, time: 0.5, vol: 0.14 })
+      .tone({ type: 'sine', from: 2790, to: 2700, time: 0.22, vol: 0.08 })
+      .hiss({ time: 0.05, filter: 'highpass', from: 3000, vol: 0.2 }),
+  toll: (v) =>
+    v
+      .tone({ type: 'sine', from: 196, to: 194, time: 3.2, vol: 0.5 })
+      .tone({ type: 'sine', from: 98, to: 97, time: 2.6, vol: 0.34 })
+      .tone({ type: 'triangle', from: 466, to: 462, time: 1.9, vol: 0.14 })
+      .tone({ type: 'sine', from: 784, to: 778, time: 1.3, vol: 0.12 })
+      .hiss({ time: 0.3, filter: 'lowpass', from: 2400, to: 200, vol: 0.3 }),
+  bellready: (v) => v.notes([784, 1175], 0.09, 0.5, 'sine', 0.08),
   buy: (v) => v.notes([988, 1319, 1568], 0.05, 0.14, 'square', 0.06),
   deny: (v) =>
     v

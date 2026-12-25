@@ -1,8 +1,10 @@
 import { awake } from './arms';
+import { BELL, bellReady } from './bell';
 import type { Fighter } from './entities';
 import { canRise, reachOf } from './fighter';
 import { PLANK, pitOf } from './planks';
 import type { Difficulty } from './run';
+import { panBelow, standsOn } from './scales';
 import { soulReady } from './soul';
 import { STAGE_FLOOR } from '../content/stages';
 import { TILE } from './tilemap';
@@ -71,6 +73,8 @@ export class CpuBrain {
   private chasing = false;
   /** The last soul seen, and whether it is worth going for. */
   private soul = { id: 0, wanted: false };
+  /** Whether it means to strike the bell this time, once it has made up its mind. */
+  private bell: boolean | null = null;
 
   constructor(
     difficulty: Difficulty,
@@ -101,7 +105,14 @@ export class CpuBrain {
     const left = Math.min(...w.ledges.map((l) => l.x));
     const right = Math.max(...w.ledges.map((l) => l.x));
     const floor = STAGE_FLOOR * TILE;
-    const off = me.x < left - 4 || me.x > right + 4 || me.y > floor + 6;
+    // The pans of a balance are ground as well, for as long as someone is on them.
+    const pan = panBelow(w, me);
+    const target = w.scales?.pans.find((p) => standsOn(foe, p));
+    const climbing = target !== undefined && me.y < floor - 4 && me.jumpsLeft > 0;
+    const off = me.y > floor + 6 || ((me.x < left - 4 || me.x > right + 4) && !pan && !climbing);
+    const ends = [pan, target].flatMap((p) => (p ? [p.x, p.x + p.w] : []));
+    const lo = Math.min(left, ...ends);
+    const hi = Math.max(right, ...ends);
     if (me.state === 'ledge') {
       if (me.t > 14 + this.rng.int(0, 20)) this.tap = this.rng.chance(0.5) ? B.Jump : B.Up;
       return this.tap;
@@ -133,15 +144,20 @@ export class CpuBrain {
 
     if (this.wait-- <= 0) {
       this.wait = this.skill.react + this.rng.int(0, 5);
-      this.decide(w, me, foe, left, right);
+      this.decide(w, me, foe, lo, hi);
     }
     let out = this.hold | this.tap;
     this.tap = 0;
     // Keeps drift and lunges from carrying it over the edge.
     const room = 18 + me.vx * me.vx * 2.2;
     if (!this.chasing) {
-      if (me.x > right - room && out & B.Right) out = (out & ~B.Right) | (me.grounded ? 0 : B.Left);
-      if (me.x < left + room && out & B.Left) out = (out & ~B.Left) | (me.grounded ? 0 : B.Right);
+      if (me.x > hi - room && out & B.Right) out = (out & ~B.Right) | (me.grounded ? 0 : B.Left);
+      if (me.x < lo + room && out & B.Left) out = (out & ~B.Left) | (me.grounded ? 0 : B.Right);
+    }
+    // Walking on would lead under a pan that hangs higher than the ground.
+    if (target && me.grounded && me.y > target.y + 4) {
+      const edge = target.x < left ? me.x - left : right - me.x;
+      if (edge < 34 && out & (target.x < left ? B.Left : B.Right)) out |= this.pulse(B.Jump);
     }
     // A diving blow over the bridge would end at the bottom of the hole.
     if (over) out &= ~B.Down;
@@ -254,6 +270,7 @@ export class CpuBrain {
 
     const foeOff = foe.x < left - 6 || foe.x > right + 6;
     const brawl = dist < 46 && Math.abs(dy) < 40 && foe.state !== 'stun';
+    if (this.heedBell(w, me, foe, brawl, left, right)) return;
     if (!brawl && this.seekSoul(w, me, left, right)) {
       this.chasing = false;
       return;
@@ -336,12 +353,58 @@ export class CpuBrain {
     if (!s) return false;
     if (this.soul.id !== s.id) this.soul = { id: s.id, wanted: this.rng.chance(this.skill.greed) };
     if (!this.soul.wanted) return false;
-    const dx = s.x - me.x;
-    const dy = s.y - (me.y - 13);
+    this.reachFor(me, s, soulReady(s), left, right);
+    return true;
+  }
+
+  /** Strikes a bell that would throw its foe, and braces for one that is about to toll. */
+  private heedBell(
+    w: World,
+    me: Fighter,
+    foe: Fighter,
+    brawl: boolean,
+    left: number,
+    right: number,
+  ): boolean {
+    const { rng, skill } = this;
+    const b = w.bell;
+    if (!b) return false;
+    const near = (f: Fighter, r: number): boolean =>
+      Math.abs(f.x - b.x) < r && Math.abs(f.y - 13 - b.y) < r;
+    if (b.due > 0 && b.by !== me && near(me, BELL.reach + 8)) {
+      if (!me.grounded || me.shield < 20 || !rng.chance(skill.dodge * 1.5)) return false;
+      this.guard = b.due + 6;
+      this.hold = 0;
+      this.tap = B.Block;
+      return true;
+    }
+    if (!bellReady(b)) {
+      this.bell = null;
+      return false;
+    }
+    this.bell ??= rng.chance(skill.greed);
+    if (!this.bell || brawl || !near(foe, BELL.reach - 10)) return false;
+    // Not worth a long walk.
+    if (Math.abs(me.x - b.x) > 130) return false;
+    this.chasing = false;
+    this.reachFor(me, b, true, left, right);
+    return true;
+  }
+
+  /** Moves to something in the air and swings at it once that is any use. */
+  private reachFor(
+    me: Fighter,
+    at: { x: number; y: number },
+    ready: boolean,
+    left: number,
+    right: number,
+  ): void {
+    const dx = at.x - me.x;
+    const dy = at.y - (me.y - 13);
     const dist = Math.abs(dx);
     const toward = dx > 0 ? B.Right : B.Left;
     if (dist > 14 && this.safe(me, toward, left, right)) this.hold = toward;
-    if (!soulReady(s)) return true;
+    if (!ready) return;
     const reach = reachOf(me);
     if (dist < reach + 8 && Math.abs(dy) < 20) this.tap = B.Attack | toward;
     else if (dist < 24 && dy < 0 && dy > -reach - 22) this.tap = B.Attack | B.Up;
@@ -349,7 +412,6 @@ export class CpuBrain {
     else if (dist < 20 && dy > 20 && !me.grounded) this.tap = B.Attack | B.Down;
     // Keeps rising while the button is held.
     if (me.vy < 0 && dy < -10) this.hold |= B.Jump;
-    return true;
   }
 
   /**

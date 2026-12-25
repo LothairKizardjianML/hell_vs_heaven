@@ -1,3 +1,4 @@
+import { WAVE, drawBehind, drawFixtures, drawWave } from './fixtures';
 import { SOUL, soulReady, type Soul } from '../sim/soul';
 import { ENEMY_TEAM } from '../sim/enemies';
 import { SMALL, plateOf, shelteredBy } from '../sim/traits';
@@ -108,6 +109,7 @@ export class WorldView {
   /** Darkness over a room of the hunt until the part in sight is painted, then lifting. */
   private curtain: number;
   /** A cone of light where someone was knocked out. */
+  private waves: { x: number; y: number; age: number; color: number }[] = [];
   private kos: { x: number; y: number; dx: number; dy: number; age: number; color: number }[] = [];
 
   constructor(
@@ -192,6 +194,8 @@ export class WorldView {
     this.popups = this.popups.filter((p) => p.age < 46);
     for (const s of this.ghosts) s.age++;
     this.ghosts = this.ghosts.filter((s) => s.age < 14);
+    for (const v of this.waves) v.age++;
+    this.waves = this.waves.filter((v) => v.age < WAVE);
     for (const k of this.kos) k.age++;
     this.kos = this.kos.filter((k) => k.age < 50);
     for (const f of this.flashes) f.k *= 0.82;
@@ -845,6 +849,23 @@ export class WorldView {
           scale: 1,
         });
         return;
+      case 'bellhit':
+        say('bellhit');
+        this.kick(3);
+        this.strike('hitSpark', e.x, e.y, ramp);
+        return;
+      case 'toll': {
+        say('toll');
+        this.kick(9);
+        this.burstOfLight(e.x, e.y, ramp);
+        const { color } = FACTIONS[e.tag as 'hell' | 'heaven'];
+        this.waves.push({ x: e.x, y: e.y, age: 0, color });
+        return;
+      }
+      case 'bellready':
+        say('bellready', 0.6);
+        this.fx.play('collectBurst', e.x, e.y + 30, { ramp: 'grace', light: 0.5 });
+        return;
       case 'reclaim':
         say('claim');
         this.fx.play('collectBurst', e.x, e.y + 12, { ramp });
@@ -950,10 +971,12 @@ export class WorldView {
     g.translate(-cam.x + sx, -cam.y + sy);
 
     this.lights(g, 0.55);
+    drawBehind(g, world);
     g.drawImage(terrain.img, 0, 0, world.map.pxW, world.map.pxH);
     for (const l of terrain.lights)
       if (l.flame) drawLoop(g, 'brazier', this.time + l.x * 0.13, l.x, l.y + 30, 0.7);
     for (const p of world.planks) this.plank(g, p);
+    drawFixtures(g, world, this.time);
     if (props) this.props(g, props);
     const seen = [cam.x - 8, cam.y - 8, view.w / cam.zoom + 16, view.h / cam.zoom + 16] as const;
     this.fx.prepare(...seen);
@@ -983,6 +1006,7 @@ export class WorldView {
     this.fx.draw(g, 'front');
     this.parts.draw(g);
     this.lights(g, 0.5);
+    for (const v of this.waves) drawWave(g, v);
     for (const k of this.kos) this.koBeam(g, k);
     for (const p of this.popups) {
       const k = p.age < 6 && p.age >= 0 ? 1.35 : 1;

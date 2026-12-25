@@ -34,7 +34,10 @@ Then open the address it prints (http://localhost:5173).
 3. **Phase 2, the duel.** Your build comes with you. Damage raises your percentage, a higher
    percentage means you fly further, and leaving the screen costs a life. Three lives each. After
    four minutes, damage rises for everyone.
-   There are four stages. On the Broken Causeway, the bridge in the middle gives way underfoot.
+   There are six stages, and three of them take part in the fight. On the Broken Causeway, the bridge
+   in the middle gives way underfoot. The Scales of Minos have two pans over the void: one sinks as
+   the other rises, and wounds weigh. In the Belfry, whoever strikes the bell throws their foe back a
+   moment later, unless the foe blocks or gets away.
    Now and then a lost soul drifts by. Whoever lands the last blow claims it, which heals a little
    and makes skills return three times faster for a few seconds.
 4. **Next round.** Phase 1 starts again with the characters as they are, against foes that match
