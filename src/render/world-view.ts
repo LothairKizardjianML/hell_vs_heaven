@@ -52,6 +52,7 @@ import { moundSprite } from '../art/sprites';
 import { FxLayer, type RampId } from './fx-layer';
 import { Particles } from './particles';
 import { drawWarning } from './kit';
+import { bar } from './ui';
 import { arc, beam, column, ring, snap, threat } from './strokes';
 
 export const FIRE = [0xffd078, 0xf08a2c, 0xc8481a, 0x7c2010];
@@ -1675,30 +1676,11 @@ export class WorldView {
         align: 'center',
         scale: 2,
       });
-    if (e.kind !== 'boss' && e.hp < e.maxHp) {
-      const w = Math.max(18, e.w);
-      g.fillStyle = '#140a18';
-      g.fillRect(Math.round(e.x - w / 2) - 1, Math.round(top) - 1, w + 2, 4);
-      g.fillStyle = e.elite ? '#ffb040' : '#ff4a50';
-      g.fillRect(
-        Math.round(e.x - w / 2),
-        Math.round(top),
-        Math.ceil(w * clamp(e.hp / e.maxHp, 0, 1)),
-        2,
-      );
-    }
-    if (e.plate > 0) {
-      const w = Math.max(18, e.w);
-      g.fillStyle = '#140a18';
-      g.fillRect(Math.round(e.x - w / 2) - 1, Math.round(top) - 4, w + 2, 4);
-      g.fillStyle = css(TRAITS.plated.color);
-      g.fillRect(
-        Math.round(e.x - w / 2),
-        Math.round(top) - 3,
-        Math.ceil((w * e.plate) / plateOf(e)),
-        2,
-      );
-    }
+    const wide = Math.max(18, e.w);
+    if (e.kind !== 'boss' && e.hp < e.maxHp)
+      bar(g, e.x - wide / 2, top, wide, 2, e.hp / e.maxHp, e.elite ? 0xf0a030 : 0xd83c38);
+    if (e.plate > 0)
+      bar(g, e.x - wide / 2, top - 4, wide, 2, e.plate / plateOf(e), TRAITS.plated.color);
     if (traits.length > 0 && e.state !== 'spawn')
       text(g, traits.map((t) => t.name).join(' '), e.x, top - (e.plate > 0 ? 13 : 10), {
         color: traits[0].color,

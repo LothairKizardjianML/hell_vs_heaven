@@ -656,6 +656,9 @@ export const ANIM_FRAMES: Record<AnimId, number> = {
   slam: 7,
 };
 
+/** Animations that go round and round. */
+export const LOOPING = new Set<AnimId>(['idle', 'run', 'fall', 'glide', 'win', 'hurt']);
+
 /** Animations whose feet should stay planted. */
 export const PLANTED = new Set<AnimId>([
   'idle',

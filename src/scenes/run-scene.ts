@@ -6,7 +6,7 @@ import { play } from '../audio/sfx';
 import { prepareFoes } from '../render/anim';
 import { drawBag } from '../render/bag';
 import { drawRunHud, stallsOf } from '../render/hud';
-import { clock, drawChoices, drawPips, panel, rect } from '../render/ui';
+import { clock, divide, drawChoices, drawPips, panel, proclaim, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { rumbleFor } from '../input/rumble';
 import { FACTIONS } from '../content/factions';
@@ -168,9 +168,7 @@ export class RunScene implements Scene {
       } else if (s.bag) drawBag(g, v, s.bag, s.build, input, player, time);
     });
     if (this.sessions.length > 1) {
-      rect(g, 318, 0, 4, SCREEN_H, 0x0a060e);
-      rect(g, 319, 0, 1, SCREEN_H, FACTIONS[this.sessions[0].faction].color);
-      rect(g, 320, 0, 1, SCREEN_H, FACTIONS[this.sessions[1].faction].color);
+      divide(g, 320, SCREEN_H);
     }
 
     const last = this.left <= 600;
@@ -192,7 +190,7 @@ export class RunScene implements Scene {
     if (this.over > 0) {
       const k = Math.min(1, this.over / 20);
       rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x080606, 0.66 * k);
-      text(g, "Time's up!", 320, 140, { align: 'center', scale: 6, color: 0xffe0a0, alpha: k });
+      proclaim(g, "Time's up!", 134, 7, 0xe8b860, this.over);
       text(g, 'The gates of Purgatory open', 320, 200, {
         align: 'center',
         scale: 2,

@@ -1,7 +1,6 @@
-import { drawBackdrop } from '../art/backdrop';
-import { paste } from '../art/pixels';
 import { text } from '../art/font';
-import { heroFor, rigFrame } from '../art/sprites';
+import { drawPlace, huntPlace, paintAhead } from '../art/place';
+import { heroFor } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
@@ -13,6 +12,8 @@ import {
   drawChoices,
   drawDecrees,
   drawPips,
+  band,
+  drawChampion,
   panel,
   rect,
 } from '../render/ui';
@@ -53,6 +54,8 @@ export class IntermissionScene implements Scene {
       series.decree = wisest(this.gift.decrees, this.builds[1], this.builds[0], rng);
     }
     game.track('menu');
+    const sides = this.builds.map((b) => huntPlace(b.faction, '', 1));
+    paintAhead('gate', ...sides);
     play('clear');
   }
 
@@ -105,8 +108,10 @@ export class IntermissionScene implements Scene {
   draw(g: CanvasRenderingContext2D): void {
     const { time, input } = this.game;
     const { series } = this.config;
-    drawBackdrop(g, 'purgatory', 64, Math.sin(time * 0.12) * 60, 0, SCREEN_W, SCREEN_H, time);
-    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0808, 0.45);
+    drawPlace(g, 'gate', Math.sin(time * 0.12) * 30, -20, SCREEN_W, SCREEN_H, time);
+    rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0708, 0.4);
+    band(g, 320, 14, 700, 56, 0x0a0708, 0.8, false);
+    band(g, 320, 230, 700, 112, 0x0a0708, 0.8, false);
     const top = FACTIONS[this.builds[this.winner].faction];
     text(g, `Round ${series.history.length}: ${this.name(this.winner)} wins`, 320, 26, {
       align: 'center',
@@ -125,17 +130,9 @@ export class IntermissionScene implements Scene {
       const x = i ? 344 : 56;
       panel(g, x, 76, 240, 150, f.color, i === this.winner);
       const won = i === this.winner;
-      const s = rigFrame(
-        heroFor(b.faction, i === 1 && same, b.weapon),
-        won ? 'win' : 'crouch',
-        time * 0.8,
-        true,
-      );
-      g.save();
-      g.translate(x + (i ? 186 : 54), 212);
-      g.scale(i ? -3 : 3, 3);
-      paste(g, s);
-      g.restore();
+      const look = heroFor(b.faction, i === 1 && same, b.weapon);
+      const cx = x + (i ? 180 : 60);
+      drawChampion(g, look, won ? 'win' : 'crouch', time * 0.8, cx, 212, 3, i === 1);
       // Near the edge, clear of whatever the champion swings.
       const tx = x + (i ? 44 : 196);
       text(g, this.name(i), tx, 88, { align: 'center' });
@@ -172,6 +169,7 @@ export class IntermissionScene implements Scene {
       const view = { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H };
       const age = this.t - this.shown;
       const who = this.name(gift.player);
+      rect(g, 0, 0, SCREEN_W, SCREEN_H, 0x0a0708, 0.55 * Math.min(1, age / 12));
       if (this.choosing === 'card')
         drawChoices(g, view, `${who}: free power-up`, gift.cards, this.sel, age, b, hint);
       else drawDecrees(g, view, `${who} decrees the next duel`, gift.decrees, this.sel, age, hint);

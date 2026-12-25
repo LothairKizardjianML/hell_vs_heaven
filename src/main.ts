@@ -1,4 +1,3 @@
-import { backdrop } from './art/backdrop';
 import { setVolume, unlockAudio } from './audio/engine';
 import { settings } from './core/settings';
 import { Input } from './input/input';
@@ -37,7 +36,6 @@ function start(): void {
   // `?time=30` shortens phase 1, which helps when testing phase 2.
   const asked = Number(params.get('time'));
   const game = new Game(input, asked > 0 ? asked : RUN_SECONDS);
-  for (const t of ['purgatory', 'hell', 'heaven'] as const) backdrop(t);
   game.scene = new TitleScene(game);
 
   let last = performance.now();
@@ -63,7 +61,7 @@ if (params.has('gallery')) {
   document.getElementById('loading')?.remove();
   showGallery(canvas);
 } else {
-  // Painting the skies takes a moment, so the page gets to show that it is loading first.
+  // The page gets to show that it is loading first.
   requestAnimationFrame(() =>
     setTimeout(() => {
       start();

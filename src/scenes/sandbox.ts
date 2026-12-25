@@ -7,7 +7,7 @@ import { FACTIONS } from '../content/factions';
 import { B } from '../core/buttons';
 import { rumbleFor } from '../input/rumble';
 import { drawArenaHud } from '../render/hud';
-import { DECREE_COLOR, EVOLVED, panel, rect } from '../render/ui';
+import { band, DECREE_COLOR, EVOLVED, panel, rect } from '../render/ui';
 import { WorldView, type View } from '../render/world-view';
 import { ROWS, Sandbox, newSetup, type Setup } from '../sim/sandbox';
 import { SCREEN_H, SCREEN_W, type Game, type Scene } from './game';
@@ -139,7 +139,7 @@ export class SandboxScene implements Scene {
     ROWS.forEach((r, i) => {
       const y = 56 + i * ROW_H;
       const on = i === this.row;
-      if (on) rect(g, 134, y - 1, 372, ROW_H - 3, color, 0.26);
+      if (on) band(g, 320, y - 3, 400, ROW_H, color, 0.34, false);
       const evolved = r.label === 'Evolution' && r.value(setup).indexOf('None') !== 0;
       text(g, r.label, 146, y + 3, { color: on ? 0xffffff : 0xb0a48c });
       text(g, r.value(setup), 370, y + 3, {

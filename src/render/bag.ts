@@ -58,9 +58,20 @@ export function drawBag(
     }
     const part =
       i && spot.kind === 'fusion' && [spot.fusion.a, spot.fusion.b].some((o) => alike(o, i));
-    if ((on || part) && time % 0.7 < 0.45) {
-      rect(g, x - 1, y - 1, CELL + 2, 1, 0xffffff);
-      rect(g, x - 1, y + CELL, CELL + 2, 1, 0xffffff);
+    if (on || part) {
+      // Four corners close in on what is meant.
+      const d = 2 + (time % 0.8 < 0.4 ? 1 : 0);
+      for (const [cx, sx] of [
+        [x - d, 1],
+        [x + CELL + d, -1],
+      ])
+        for (const [cy, sy] of [
+          [y - d, 1],
+          [y + CELL + d, -1],
+        ]) {
+          rect(g, sx > 0 ? cx : cx - 6, cy - (sy > 0 ? 0 : 1), 6, 1, 0xffe8b8);
+          rect(g, cx - (sx > 0 ? 0 : 1), sy > 0 ? cy : cy - 6, 1, 6, 0xffe8b8);
+        }
     }
   };
 
@@ -84,7 +95,7 @@ export function drawBag(
     const on = v.row === i + 2;
     const color = RARITY_COLORS[4];
     panel(g, x0 + 14, y, W - 28, 17, color, on);
-    rect(g, x0 + 16, y + 2, W - 32, 13, color, on ? 0.3 : 0.12);
+    if (on) rect(g, x0 + 18, y + 2, W - 36, 13, color, 0.2);
     text(g, nameOf(f), x0 + 22, y + 5, {
       color: on ? 0xffffff : 0xffb09a,
     });

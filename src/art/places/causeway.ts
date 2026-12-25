@@ -16,7 +16,7 @@ import {
   weather,
 } from '../paint';
 import { spot } from '../light';
-import { sheet, type Painter } from '../place';
+import { sheet, type Painter } from '../sheet';
 import { T } from '../tones';
 
 /**

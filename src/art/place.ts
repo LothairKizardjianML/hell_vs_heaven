@@ -1,69 +1,11 @@
-import { Slab } from './carve';
-import { DENSITY } from './pixels';
-import type { GroundId } from './masonry';
-import { belfry } from './places/belfry';
-import { causeway } from './places/causeway';
-import { cloister } from './places/cloister';
-import { foundry } from './places/foundry';
-import { gate } from './places/gate';
-import { march } from './places/march';
-import { minos } from './places/minos';
-import { styx } from './places/styx';
-import { terraces } from './places/terraces';
-import { throne } from './places/throne';
+import { ask, helped, type Job } from './background';
+import { DENSITY, css } from './pixels';
+import { PLACES, paintSheet, type PlaceId } from './places';
+import type { Sheet } from './sheet';
 import type { Faction } from '../content/factions';
 import type { StageSpec } from '../content/stages';
 
-/** One sheet of scenery. The further it is, the less it moves with the camera. */
-export interface Plane {
-  img: HTMLCanvasElement;
-  /** Where its top left corner lies, from the middle of the view at rest, in units. */
-  x: number;
-  y: number;
-  /** Share of the camera's movement that it follows: 0 is the sky, 1 the ground. */
-  depth: number;
-  /** Units it drifts to the left each second. Such a sheet repeats. */
-  drift?: number;
-  /** Repeats sideways, for places wider than any painting. */
-  tile?: boolean;
-  /** What moves on it, drawn over it in its own frame. */
-  live?(g: CanvasRenderingContext2D, time: number): void;
-}
-
-/** Paints a sheet `w` by `h` units, with (0, 0) at `ox`, `oy` from its corner. */
-export function sheet(
-  w: number,
-  h: number,
-  ox: number,
-  oy: number,
-  depth: number,
-  paint: (s: Slab) => void,
-  more: Partial<Plane> = {},
-): () => Plane {
-  return () => {
-    const s = new Slab(w, h, ox, oy);
-    paint(s);
-    return { img: s.canvas(), x: -ox, y: -oy, depth, ...more };
-  };
-}
-
-/** A place is a list of sheets still to paint, from the sky forward. */
-export type Painter = readonly (() => Plane)[];
-
-/** Every place has a sky and a ground of its own. */
-export type PlaceId = GroundId;
-const PLACES: Record<PlaceId, Painter> = {
-  gate,
-  styx,
-  throne,
-  causeway,
-  minos,
-  belfry,
-  march,
-  foundry,
-  terraces,
-  cloister,
-};
+export type { PlaceId };
 
 const STAGES: Record<string, PlaceId> = {
   purgatory: 'gate',
@@ -84,32 +26,84 @@ export function huntPlace(side: Faction, type: string, room: number): PlaceId {
   return inside ? 'cloister' : 'terraces';
 }
 
-/** Painted places, the last used at the end. Big pictures: only a few are kept. */
-const painted = new Map<PlaceId, Plane[]>();
-const KEEP = 3;
+/** What one sees of a place before it is painted: its air. */
+const AIR: Record<PlaceId, number> = {
+  gate: 0x8a7c84,
+  styx: 0x2c3834,
+  throne: 0xb4b4bc,
+  causeway: 0x7a868a,
+  minos: 0x4c1e1a,
+  belfry: 0x8a6478,
+  march: 0x6a4438,
+  foundry: 0x3a221e,
+  terraces: 0xc8bc9c,
+  cloister: 0xa8aeb8,
+};
 
-/** Paints the next sheet of a place. Says whether it is finished. */
-export function paintPlace(id: PlaceId): boolean {
-  const list: Painter = PLACES[id];
-  let done = painted.get(id);
-  if (!done) painted.set(id, (done = []));
-  if (done.length < list.length) done.push(list[done.length]());
-  return done.length === list.length;
+interface Painted {
+  img: CanvasImageSource & { width: number; height: number };
+  /** When it was finished, so that it can come out of the haze. */
+  born: number;
 }
 
-function planes(id: PlaceId): Plane[] {
-  while (!paintPlace(id));
-  const p = painted.get(id)!;
+/** Painted places, the last used at the end. Big pictures: only a few are kept. */
+const painted = new Map<PlaceId, Painted[]>();
+const KEEP = 5;
+
+/** Whether every sheet of a place is there. */
+export const placeReady = (id: PlaceId): boolean =>
+  PLACES[id].every((_, i) => painted.get(id)?.[i] !== undefined);
+
+const sheetsOf = (id: PlaceId): Painted[] => {
+  let list = painted.get(id);
+  if (!list) painted.set(id, (list = []));
+  return list;
+};
+
+/** Marks a place as used, and lets go of the one that was not for the longest time. */
+function touch(id: PlaceId): void {
+  const list = sheetsOf(id);
   painted.delete(id);
-  painted.set(id, p);
-  while (painted.size > KEEP) painted.delete(painted.keys().next().value!);
-  return p;
+  painted.set(id, list);
+  for (const old of painted.keys()) {
+    if (painted.size <= KEEP) break;
+    painted.delete(old);
+  }
+}
+
+/** Has places painted in the background, the first one first, ahead of all asked for earlier. */
+export function paintAhead(...ids: PlaceId[]): void {
+  const jobs = ids.flatMap((id) => {
+    if (placeReady(id)) return [];
+    touch(id);
+    return PLACES[id].flatMap((_, i): Job[] =>
+      sheetsOf(id)[i]
+        ? []
+        : [
+            {
+              key: `${id}${i}`,
+              order: ['sheet', id, i],
+              done: ({ img }) => (sheetsOf(id)[i] = { img: img!, born: performance.now() }),
+            },
+          ],
+    );
+  });
+  ask(jobs, true);
+}
+
+/** Paints all that is missing of a place at once. Takes a second or two. */
+export function paintNow(id: PlaceId): void {
+  const list = sheetsOf(id);
+  PLACES[id].forEach((_, i) => (list[i] ??= { img: paintSheet(id, i).canvas(), born: -Infinity }));
 }
 
 const snap = (v: number): number => Math.round(v * DENSITY) / DENSITY;
 
+/** Milliseconds a sheet takes to come out of the haze. */
+const REVEAL = 500;
+
 /**
- * Draws a place behind a view `w` by `h` units. (dx, dy) is how far the camera has gone from where
+ * Draws a place behind a view `w` by `h` units. What is not painted yet stays hidden in the haze. (dx, dy) is how far the camera has gone from where
  * the picture was composed for.
  */
 export function drawPlace(
@@ -121,41 +115,70 @@ export function drawPlace(
   h: number,
   time: number,
 ): void {
-  for (const p of planes(id)) {
-    const pw = p.img.width / DENSITY;
-    const ph = p.img.height / DENSITY;
-    let x = snap(w / 2 + p.x - dx * p.depth - (p.drift ?? 0) * time);
-    const y = snap(h / 2 + p.y - dy * p.depth);
-    if (p.tile || p.drift) {
-      x = ((x % pw) + pw) % pw;
-      if (x > 0) x -= pw;
-      x = snap(x);
+  if (!placeReady(id)) {
+    if (helped()) paintAhead(id);
+    else paintNow(id);
+  }
+  touch(id);
+  const list = sheetsOf(id);
+  const now = performance.now();
+  if (!list[0] || now - list[0].born < REVEAL) {
+    g.fillStyle = css(AIR[id]);
+    g.fillRect(0, 0, w, h);
+  }
+  const alpha = g.globalAlpha;
+  PLACES[id].forEach((p, i) => {
+    const { img, born } = list[i] ?? {};
+    if (!img) return;
+    g.globalAlpha = alpha * Math.min(1, (now - born!) / REVEAL);
+    drawSheet(g, p, img, dx, dy, w, h, time);
+  });
+  g.globalAlpha = alpha;
+}
+
+function drawSheet(
+  g: CanvasRenderingContext2D,
+  p: Sheet,
+  img: Painted['img'],
+  dx: number,
+  dy: number,
+  w: number,
+  h: number,
+  time: number,
+): void {
+  const pw = img.width / DENSITY;
+  const ph = img.height / DENSITY;
+  let x = snap(w / 2 - p.ox - dx * p.depth - (p.drift ?? 0) * time);
+  const y = snap(h / 2 - p.oy - dy * p.depth);
+  if (p.tile || p.drift) {
+    x = ((x % pw) + pw) % pw;
+    if (x > 0) x -= pw;
+    x = snap(x);
+  }
+  for (; x < w; x += pw) {
+    // Only the part in view, one pixel of art for one of the picture.
+    const x0 = Math.max(0, x);
+    const y0 = Math.max(0, y);
+    const cw = Math.min(w, x + pw) - x0;
+    const ch = Math.min(h, y + ph) - y0;
+    if (cw > 0 && ch > 0)
+      g.drawImage(
+        img,
+        (x0 - x) * DENSITY,
+        (y0 - y) * DENSITY,
+        cw * DENSITY,
+        ch * DENSITY,
+        x0,
+        y0,
+        cw,
+        ch,
+      );
+    if (p.live) {
+      g.save();
+      g.translate(x + p.ox, y + p.oy);
+      p.live(g, time);
+      g.restore();
     }
-    for (; x < w; x += pw) {
-      // Only the part in view, one pixel of art for one of the picture.
-      const x0 = Math.max(0, x);
-      const y0 = Math.max(0, y);
-      const cw = Math.min(w, x + pw) - x0;
-      const ch = Math.min(h, y + ph) - y0;
-      if (cw > 0 && ch > 0)
-        g.drawImage(
-          p.img,
-          (x0 - x) * DENSITY,
-          (y0 - y) * DENSITY,
-          cw * DENSITY,
-          ch * DENSITY,
-          x0,
-          y0,
-          cw,
-          ch,
-        );
-      if (p.live) {
-        g.save();
-        g.translate(x - p.x, y - p.y);
-        p.live(g, time);
-        g.restore();
-      }
-      if (!p.tile && !p.drift) break;
-    }
+    if (!p.tile && !p.drift) break;
   }
 }
