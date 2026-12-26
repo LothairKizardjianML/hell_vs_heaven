@@ -149,8 +149,9 @@ TypeScript and Canvas 2D, with no runtime dependencies.
   and percentage knockback are rules, not forces, and a rigid-body engine would have to be fought
   for each of them.
 - **Nearly all assets are made in code.** Champions, foes and lords are painted by `src/puppet/`. Icons
-  and lettering are drawn by `src/art/`, the ground by `src/scenery/`. Music and sound effects are
-  synthesized by `src/audio/`. Some hit, magic and fire effects come from
+  and lettering are drawn by `src/art/`, the ground by `src/scenery/`. Sound effects are
+  synthesized by `src/audio/`. The music was written for the game, and recorded by an AI from its
+  scores, see [Music](#music). Some hit, magic and fire effects come from
   [pixelfx](https://github.com/patch-gg/pixelfx) (MIT), kept in `src/vendor/pixelfx`. The only pictures
   that were not made here are the paintings and the photograph of rock listed under
   [Sources](#sources). The look is described in [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
@@ -174,9 +175,9 @@ The last one is also under Settings, as the listening room.
 
 ### Sound
 
-Nothing is recorded. `src/audio/synth` holds the physics: struck bodies that ring, breath through a
-throat, plucked strings, halls. `src/audio/sounds` holds the recipes, and `src/audio/music` the
-instruments and the scores. Workers turn all of it into short pieces while the title is on screen
+No sound effect is recorded. `src/audio/synth` holds the physics: struck bodies that ring, breath through
+a throat, plucked strings, halls. `src/audio/sounds` holds the recipes, and `src/audio/music` the
+instruments and the scores of the music. Workers turn all of it into short pieces while the title is on screen
 (`forge.ts`, `bank.ts`), so that playing one costs a frame next to nothing.
 
 The simulation knows nothing of this. `ears.ts` watches one world and `cues.ts` decides what is heard.
@@ -196,6 +197,26 @@ element or its side. To give it a voice, add one line to a table:
 `npx vite-node tools/sounds.ts blow.` measures all sounds whose names start with `blow.`: loudness,
 peak, brightness, length, and how much their takes differ. `npx vite-node tools/music.ts hell 0.8 40`
 does the same for 40 seconds of a piece. Both write WAV files if a folder is named at the end.
+
+### Music
+
+**The orchestra and the choir you hear are an AI.** They are
+[ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (MIT), a model that plays music, run on an
+ordinary laptop with [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp). The pieces are not
+its own: tunes, chords and pace are written in `src/audio/music/pieces.ts` and `bosses.ts`. For each
+recording it got a sketch, played from the score by the game's own instruments, and a few words about
+who plays and how.
+
+| Step                                                                | What it does                      |
+| ------------------------------------------------------------------- | --------------------------------- |
+| `npx vite-node tools/music.ts take moloch out`                      | Writes the sketch and the request |
+| `ace-synth --models … --src-audio moloch.wav --request moloch.json` | The orchestra plays it            |
+| `python3 tools/master.py moloch0.wav <from> <to> moloch.m4a`        | Trims it and sets its loudness    |
+
+`tools/takes.ts` lists what the orchestra was told, and `src/audio/music/takes.ts` where each recording
+goes round. The hunts and the duel have two recordings of the same bars, a calm one and a heated one,
+and the fight fades between them. If a recording cannot be loaded, `conductor.ts` plays the piece from
+its score with synthesized instruments. In `/?listen` you can hear both.
 
 Checks: `npm test`, `npm run lint`, `npm run typecheck`.
 

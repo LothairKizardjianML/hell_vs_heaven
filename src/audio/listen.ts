@@ -178,12 +178,13 @@ export function showListeningRoom(canvas: HTMLElement): void {
   const now = el('span');
   let heat = 0.3;
   const out = new Set<number>();
+  let fromScore = false;
   let track: TrackId | null = null;
   const start = (id: TrackId | null): void => {
     unlockAudio();
     // Leaving parts out takes a new start, so the old performance has to end first.
     music.play(null);
-    music.leaveOut(new Set(out));
+    music.leaveOut(fromScore || out.size ? new Set(out) : null);
     fixHeat(heat);
     if (id) window.setTimeout(() => track === id && music.play(id), 220);
     window.setTimeout(() => scenery(place), 240);
@@ -208,7 +209,7 @@ export function showListeningRoom(canvas: HTMLElement): void {
     el('h2', { textContent: 'Music' }),
     el('p', {
       textContent:
-        'Heat is how fierce the fight is. The game sets it from the number of foes, how near they are, and the blows that land. Parts that are faded wait for more heat. Click a part to leave it out.',
+        'Heat is how fierce the fight is. The game sets it from the number of foes, how near they are, and the blows that land. The orchestra has recorded a calm and a heated version of most pieces. Played from the score instead, every part can be left out with a click, and those that are faded wait for more heat.',
     }),
     choice(TRACKS, (id) => {
       track = id as TrackId | null;
@@ -229,6 +230,10 @@ export function showListeningRoom(canvas: HTMLElement): void {
       }),
       tick('second half of a boss', (v) => {
         fixLate(v);
+        start(track);
+      }),
+      tick('play from the score', (v) => {
+        fromScore = v;
         start(track);
       }),
       slider('Wounds', 0, (v) => {
