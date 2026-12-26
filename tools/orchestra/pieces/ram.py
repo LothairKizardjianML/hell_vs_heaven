@@ -23,14 +23,14 @@ def first():
     m = s.meter
 
     def hill(cs, bars, hooves, drone=True):
-        s.add("log", drums("x_oo_x o_oo_x".replace("_", "."), bars * m, m, 0.9), db=2)
+        s.add("log", drums("x_oo_x o_oo_x".replace("_", "."), bars * m, m, 0.95), db=6)
         if drone:
             # Bagpipes would hold these. Here the bow is never lifted.
             s.add("celli", line("mf " + " ".join(["D3:24"] * (bars // 4))), db=-2)
             s.add("violas", line("mf " + " ".join(["A3:24"] * (bars // 4))), db=-2)
             s.add("basses", line("mf " + " ".join(["D2:24"] * (bars // 4))), db=-1)
         if hooves:
-            s.add("block", drums("X.xX.xX.xX.x", bars * m, m, 0.8))
+            s.add("block", drums("X.xX.xX.xX.x", bars * m, m, 0.85), db=8)
             s.add("frame", drums("X..x.x X.xx.x", bars * m, m), db=1)
             s.add("gran", drums("X..x..", bars * m, m))
             s.add("celli", figure(cs, "0__00_0__0_1", "f", 38, m, stress=3), db=1)
