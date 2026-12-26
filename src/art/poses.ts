@@ -672,40 +672,6 @@ export const ANIMS = {
 
 export type AnimId = keyof typeof ANIMS;
 
-/** Drawings per animation. Looping ones wrap around. */
-export const ANIM_FRAMES: Record<AnimId, number> = {
-  idle: 10,
-  run: 12,
-  jump: 4,
-  fall: 6,
-  glide: 6,
-  dash: 4,
-  wall: 1,
-  hurt: 4,
-  ledge: 1,
-  crouch: 1,
-  cast: 12,
-  shoot: 12,
-  raise: 12,
-  win: 8,
-  light1: 13,
-  light2: 13,
-  light3: 14,
-  side: 14,
-  stab: 13,
-  up: 13,
-  low: 13,
-  air: 13,
-  airSide: 12,
-  airUp: 12,
-  spike: 12,
-  heavy: 16,
-  heavyUp: 15,
-  heavyLow: 16,
-  slam: 7,
-  finish: 20,
-};
-
 /** Animations that go round and round. */
 export const LOOPING = new Set<AnimId>(['idle', 'run', 'fall', 'glide', 'win', 'hurt']);
 

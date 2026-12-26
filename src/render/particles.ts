@@ -1,3 +1,4 @@
+import { glow as halo } from '../art/light';
 import { css } from '../art/pixels';
 import { Rng } from '../core/rng';
 
@@ -81,33 +82,36 @@ export class Particles {
   }
 
   draw(g: CanvasRenderingContext2D): void {
+    g.lineCap = 'round';
     for (const glow of [false, true]) {
       g.globalCompositeOperation = glow ? 'lighter' : 'source-over';
       for (const p of this.list) {
         if (p.glow !== glow) continue;
         const k = 1 - p.age / p.life;
-        const s = Math.max(1, Math.round(p.size * (0.35 + 0.65 * k) * 1.5)) / 2;
-        g.fillStyle = css(p.color);
+        const r = Math.max(0.3, p.size * (0.3 + 0.7 * k) * 0.42);
         g.globalAlpha = Math.min(1, k * 2);
-        const x = Math.round((p.x - s / 2) * 2) / 2;
-        const y = Math.round((p.y - s / 2) * 2) / 2;
-        // Bits have no corners once they are large enough to show them.
-        if (s > 1.5) {
-          g.fillRect(x + 0.5, y, s - 1, s);
-          g.fillRect(x, y + 0.5, s, s - 1);
-        } else g.fillRect(x, y, s, s);
-        // Whatever is fast leaves a streak.
-        if (Math.abs(p.vx) + Math.abs(p.vy) < 1.4) continue;
-        const t = Math.max(0.5, s / 2);
-        for (const back of [0.6, 1.2])
-          g.fillRect(
-            Math.round((p.x - p.vx * back - t / 2) * 2) / 2,
-            Math.round((p.y - p.vy * back - t / 2) * 2) / 2,
-            t,
-            t,
-          );
+        // Whatever is fast is a streak, all else a round grain. Burning things have a halo.
+        const v = Math.hypot(p.vx, p.vy);
+        g.strokeStyle = g.fillStyle = css(p.color);
+        if (v > 0.9) {
+          const back = Math.min(2.6, 0.7 + v * 0.35);
+          g.lineWidth = r * 1.5;
+          g.beginPath();
+          g.moveTo(p.x, p.y);
+          g.lineTo(p.x - p.vx * back, p.y - p.vy * back);
+          g.stroke();
+        } else {
+          g.beginPath();
+          g.arc(p.x, p.y, r, 0, Math.PI * 2);
+          g.fill();
+        }
+        if (glow) {
+          g.globalAlpha *= 0.55;
+          g.drawImage(halo(p.color), p.x - r * 5, p.y - r * 5, r * 10, r * 10);
+        }
       }
     }
+    g.lineCap = 'butt';
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }

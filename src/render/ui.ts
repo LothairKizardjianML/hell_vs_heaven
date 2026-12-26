@@ -1,10 +1,10 @@
 import { measure, paragraph, text, tall } from '../art/font';
 import { FRAME_PAD, brush, frame, gem, pointer, post, rosette, rule, trough } from '../art/frames';
 import { ARM_SIZE, SIZE, icon, weaponArt, type IconId } from '../art/icons';
-import type { Body } from '../art/heroes';
-import { DENSITY, css, mix, paste } from '../art/pixels';
+import { DENSITY, css, mix } from '../art/pixels';
 import type { AnimId } from '../art/poses';
-import { portrait } from '../art/sprites';
+import type { Doll } from '../puppet/doll';
+import { Puppet } from '../puppet/puppet';
 import { titleWidth } from '../art/titles';
 import { drawRite } from '../art/rite-icons';
 import { DECREES, type Decree } from '../content/decrees';
@@ -434,24 +434,25 @@ export function proclaim(
 /** The iron post between two halves of the screen. */
 export const divide = (g: G, x: number, h: number): void => lay(g, post(h), x - 5, 0);
 
-/** A champion larger than life, for menus, with its feet at (x, y). Comes out of the dark. */
+/** Whoever stands in a menu, by what they wear and how large they are. */
+const standing = new Map<string, Puppet>();
+
+/** A champion larger than life, for menus, with its feet at (x, y). */
 export function drawChampion(
   g: G,
-  look: Body,
+  doll: Doll,
   anim: AnimId,
-  time: number,
   x: number,
   y: number,
   size: number,
   left = false,
 ): void {
-  const s = portrait(look, anim, time, size);
-  if (!s) return;
-  g.save();
-  g.translate(snap(x), snap(y));
-  g.scale(left ? -1 : 1, 1);
-  paste(g, s);
-  g.restore();
+  const id = `${doll.id}|${size}`;
+  let who = standing.get(id);
+  if (!who) standing.set(id, (who = new Puppet(doll, left ? 2 : 0)));
+  const time = performance.now() / 1000;
+  who.play(anim, time * 0.7 + (left ? 0.4 : 0));
+  who.draw(g, { x, y, facing: left ? -1 : 1, time, size, floor: y });
 }
 
 export function menuList(

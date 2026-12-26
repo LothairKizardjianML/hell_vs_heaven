@@ -20,103 +20,6 @@ function once(key: string, make: () => Slab): Sprite {
 
 const { hell: FIRE, heaven: HOLY } = LIT;
 
-export type SlashTint = 'ash' | 'steel' | 'fire' | 'holy';
-/** Dark to bright: the body of a sweep, its middle, and its edge. */
-const SLASH: Record<SlashTint, readonly [number, number, number, number]> = {
-  ash: [0x3c2228, 0x7c4038, 0xc88a68, 0xf8e4c8],
-  steel: [0x54586c, 0x9498ac, 0xd4d4dc, 0xffffff],
-  fire: [0x6e1812, 0xc8481a, 0xffa03c, 0xfff0c0],
-  holy: [0x8a6428, 0xd8a848, 0xfbe4a0, 0xffffff],
-};
-const TORN: Record<SlashTint, number> = { ash: 1, steel: 0.25, fire: 1, holy: 0.15 };
-
-/**
- * A crescent swept from one angle to another. `k` runs 0 to 1 over its life: the tail catches up with
- * the tip. Angles are in degrees, facing right. It never reaches past `r`, which is where it cuts.
- */
-export function slash(from: number, to: number, r: number, k: number, tint: SlashTint): Sprite {
-  const step = Math.min(6, Math.floor(k * 7));
-  return once(`s${from}|${to}|${r}|${step}|${tint}`, () => {
-    const s = new Slab(r * 2 + 8, r * 2 + 8, r + 4, r + 4);
-    const head = Math.min(1, [0.5, 0.82, 1, 1, 1, 1, 1][step]);
-    const tail = [0, 0.04, 0.16, 0.34, 0.52, 0.7, 0.84][step];
-    const body = [0.4, 0.46, 0.42, 0.32, 0.22, 0.13, 0.06][step] * r;
-    const torn = TORN[tint];
-    const at = (t: number, d: number): [number, number] => {
-      const a = ((from + (to - from) * t) * Math.PI) / 180;
-      return [Math.cos(a) * d, -Math.sin(a) * d];
-    };
-    const n = Math.max(8, Math.ceil((Math.abs(to - from) * r) / 170));
-    SLASH[tint].forEach((color, l) => {
-      const deep = body * [1, 0.72, 0.42, 0.17][l];
-      const out: number[] = [];
-      const back: number[] = [];
-      for (let i = 0; i <= n; i++) {
-        const u = i / n;
-        const t = tail + (head - tail) * u;
-        // It is widest close behind the blade, and closes on it at once.
-        const w = Math.sin(Math.min(1, u ** 1.7 * 0.94 + 0.05) * Math.PI) ** 0.8 * deep;
-        // Hell's cuts are ragged on the inside, like a torn cloak.
-        const rag = l < 3 && i % 2 ? 1 - torn * (0.16 + 0.5 * dice(i + step, 700 + l)) : 1;
-        out.push(...at(t, r - l * 0.3));
-        back.unshift(...at(t, r - l * 0.3 - w * rag));
-      }
-      s.fill([...out, ...back], color);
-    });
-    // Scratches that lag behind the sweep.
-    for (let i = 0; i < 4; i++) {
-      const d = r * (0.5 + dice(i, 701) * 0.4);
-      const [a, b] = [
-        tail + (head - tail) * (0.1 + dice(i, 702) * 0.3),
-        tail + (head - tail) * (0.5 + dice(i, 703) * 0.4),
-      ];
-      if (step > 4 || (b - a) * Math.abs(to - from) < 6) continue;
-      const line: number[] = [];
-      for (let q = 0; q <= 6; q++) line.push(...at(a + ((b - a) * q) / 6, d + q * 0.3));
-      s.line(line, SLASH[tint][step < 3 ? 3 : 2]);
-    }
-    return s;
-  });
-}
-
-/** A thrust to the right that reaches `r`. */
-export function stab(r: number, k: number, tint: SlashTint): Sprite {
-  const step = Math.min(5, Math.floor(k * 6));
-  return once(`t${r}|${step}|${tint}`, () => {
-    const s = new Slab(r + 10, 26, 6, 13);
-    const x0 = [0, 3, 9, 16, 23, 29][step] * (r / 40);
-    const w = [4.4, 5, 4, 2.8, 1.6, 0.8][step];
-    SLASH[tint].forEach((color, l) => {
-      const q = [1, 0.74, 0.48, 0.24][l];
-      const x = x0 + l * 2;
-      s.fill(
-        [
-          x,
-          0,
-          x + (r - x) * 0.62,
-          -w * q,
-          x + (r - x) * 0.86,
-          -w * q * 0.7,
-          r - l * 0.5,
-          0,
-          x + (r - x) * 0.86,
-          w * q * 0.7,
-          x + (r - x) * 0.62,
-          w * q,
-        ],
-        color,
-      );
-    });
-    // The air it pushed aside.
-    if (step < 5)
-      for (const f of [-1, 1]) {
-        const x = x0 + (r - x0) * 0.4;
-        s.fill([x - 7, f * (w + 3.5), x + 6, f * (w + 1.5), x + 1, f * (w + 3)], SLASH[tint][2]);
-      }
-    return s;
-  });
-}
-
 export type ShotArt =
   | 'bolt'
   | 'ember'
@@ -312,7 +215,7 @@ export function drawPool(
     const top = y + 0.5 + wave(x + at + 2, 0);
     g.fillStyle = side === 'hell' ? '#26232a' : '#fff8dc';
     const l = 3 + (i % 3) * 1.5;
-    g.fillRect(Math.round((x + at) * 2) / 2, top - 0.5, l, 1);
-    g.fillRect(Math.round((x + at + 1) * 2) / 2, top + 0.5, l - 1.5, 0.5);
+    g.fillRect(x + at, top - 0.5, l, 1);
+    g.fillRect(x + at + 1, top + 0.5, l - 1.5, 0.5);
   }
 }

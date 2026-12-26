@@ -1,6 +1,8 @@
+import { heroDoll } from '../puppet/cast';
+import { dress } from '../puppet/puppet';
+import { FILM } from '../render/anim';
 import { placeOf } from '../art/place';
 import { paragraph, text } from '../art/font';
-import { heroFor, preloadHero } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { DECREES } from '../content/decrees';
 import { FACTIONS } from '../content/factions';
@@ -58,7 +60,7 @@ export class SandboxScene implements Scene {
     );
     this.view.snap(VIEW);
     for (const f of match.world.fighters) {
-      preloadHero(heroFor(f.faction, false, f.build.weapon));
+      dress(heroDoll(f.faction, false, f.build.weapon), FILM);
       // Whatever closed the board must not also swing a weapon.
       f.input = 0xffff;
     }
@@ -120,7 +122,7 @@ export class SandboxScene implements Scene {
       this.drawBoard(g);
       return;
     }
-    drawArenaHud(g, match, game.input, ['You', 'Opponent'], [false, false], game.time, true);
+    drawArenaHud(g, match, game.input, ['You', 'Opponent'], [false, false], true);
     text(g, `${game.input.label(0, 'Bag')} to change anything`, 320, 8, {
       align: 'center',
       color: 0xe0d4bc,

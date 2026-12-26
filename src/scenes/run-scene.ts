@@ -1,10 +1,10 @@
+import { heroDoll } from '../puppet/cast';
+import { dress } from '../puppet/puppet';
 import { text } from '../art/font';
 import { huntPlace } from '../art/place';
-import { ANIM_FRAMES, type AnimId } from '../art/poses';
-import { heroFor, prepare, preloadHero } from '../art/sprites';
 import { bossTrack } from '../audio/music/pieces';
 import { play } from '../audio/sfx';
-import { prepareFoes } from '../render/anim';
+import { FILM, prepareFoes } from '../render/anim';
 import { prepareBosses } from '../render/lords';
 import { drawBag } from '../render/bag';
 import { drawRunHud, stallsOf } from '../render/hud';
@@ -69,7 +69,9 @@ export class RunScene implements Scene {
       () => game.go(() => new TitleScene(game)),
       () => this.sessions[0].build.weapon.cls,
     );
-    this.sessions.forEach((s, i) => preloadHero(heroFor(s.faction, this.isAlt(i), s.build.weapon)));
+    this.sessions.forEach((s, i) =>
+      dress(heroDoll(s.faction, this.isAlt(i), s.build.weapon), FILM),
+    );
     this.weapons = this.sessions.map((s) => s.build.weapon);
     for (const side of new Set(this.sessions.map((s) => s.realm))) prepareFoes(side);
     this.awaitLords();
@@ -130,8 +132,7 @@ export class RunScene implements Scene {
       s.update(input.held[i as 0 | 1]);
       if (this.weapons[i] !== s.build.weapon) {
         this.weapons[i] = s.build.weapon;
-        const look = heroFor(s.faction, this.isAlt(i), s.build.weapon);
-        prepare(look, Object.keys(ANIM_FRAMES) as AnimId[], true);
+        dress(heroDoll(s.faction, this.isAlt(i), s.build.weapon), FILM);
       }
       if (this.worlds[i].world !== s.world) {
         this.worlds[i] = this.makeView(i);

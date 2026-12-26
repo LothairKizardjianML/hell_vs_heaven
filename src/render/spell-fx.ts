@@ -1,5 +1,7 @@
+import type { Motion, Shown } from './troupe';
 import { FxLayer, type RampId } from './fx-layer';
 import type { Particles } from './particles';
+import { chain, mote } from './strokes';
 import { flame, shotArt } from '../art/fx';
 import { icon, weaponArt } from '../art/icons';
 import { css, mix, paste, silhouette, type Sprite } from '../art/pixels';
@@ -23,7 +25,7 @@ import {
 import { glow } from '../art/terrain';
 import type { Faction } from '../content/factions';
 import { RARITY_COLORS } from '../content/weapons';
-import { TAU, clamp, lerp } from '../core/math';
+import { TAU, clamp } from '../core/math';
 import type { Entity, Fighter, GameEvent, Gear, Shot, Thing, Zone } from '../sim/entities';
 import { rarityOf } from '../sim/items';
 import { heading } from '../sim/spells/hell';
@@ -77,8 +79,8 @@ export interface Stage {
   fx: FxLayer;
   parts: Particles;
   kick(n: number): void;
-  /** The picture of a fighter as they would stand or strike. */
-  pose(f: Fighter, state: 'idle' | 'light' | 'heavy', k: number): Sprite;
+  /** Draws someone who takes after a fighter, as they would stand or strike. */
+  twin(g: CanvasRenderingContext2D, id: number, of: Fighter, now: Motion, how: Shown): void;
 }
 
 /** Draws everything that spells put into the world, and what falls from foes. */
@@ -228,7 +230,7 @@ export class SpellFx {
       this.held(g, f);
       this.stance(g, f);
       if (f.state !== 'dead') this.bond(g, f);
-      if (f.tow) this.links(g, f.x + f.facing * 6, f.y - 15, f.tow.x, f.tow.y - 13);
+      if (f.tow) chain(g, f.x + f.facing * 6, f.y - 15, f.tow.x, f.tow.y - 13);
     }
     for (const e of world.enemies) this.bond(g, e);
     for (const o of world.gear) this.gear(g, o);
@@ -262,7 +264,7 @@ export class SpellFx {
     const { facing = 1, rot = 0, flash = false, scale = 1, alpha = 1 } = o;
     g.save();
     g.globalAlpha *= alpha;
-    g.translate(Math.round(x * 2) / 2, Math.round(y * 2) / 2);
+    g.translate(x, y);
     if (facing < 0) g.scale(-1, 1);
     if (rot) g.rotate(rot);
     paste(g, flash ? { ...s, img: silhouette(s.img) } : s, 0, 0, scale);
@@ -364,23 +366,23 @@ export class SpellFx {
         this.star(g, t.x, mid, 5 + Math.sin(time * 5 + t.id), alpha);
         break;
       case 'likeness': {
-        const s = this.stage.pose(t.owner, 'idle', time * 0.8);
+        const now: Motion = { anim: 'idle', t: time * 0.8 };
         this.shine(g, t.x, mid, 32, 0xffe9a0, 0.5);
-        this.put(g, s, t.x, t.y, { facing, alpha: 0.78 * alpha });
-        this.put(g, { ...s, img: silhouette(s.img, '#fff0b8') }, t.x, t.y, {
-          facing,
-          alpha: 0.3 + 0.14 * Math.sin(time * 6),
-        });
+        const at = { x: t.x, y: t.y, facing, floor: t.y };
+        this.stage.twin(g, t.id, t.owner, now, { ...at, alpha: 0.78 * alpha });
+        const gleam = 0.3 + 0.14 * Math.sin(time * 6);
+        this.stage.twin(g, t.id, t.owner, now, { ...at, alpha: gleam, flat: 0xfff0b8 });
         break;
       }
       case 'second': {
         const busy = t.state !== '' && t.st < 22;
-        const pose = !busy ? 'idle' : t.state === 'crushes' ? 'heavy' : 'light';
-        const s = this.stage.pose(t.owner, pose, busy ? t.st / 22 : time * 0.8);
-        const pale = { ...s, img: silhouette(s.img, '#ffe9b0') };
+        const now: Motion = busy
+          ? { anim: t.state === 'crushes' ? 'heavy' : 'light1', t: t.st / 22 }
+          : { anim: 'idle', t: time * 0.8 };
+        const at = { x: t.x, y: t.y, facing };
         this.shine(g, t.x, mid, 30, 0xffe9a0, 0.4);
-        this.put(g, s, t.x, t.y, { facing, alpha: 0.55 * alpha });
-        this.put(g, pale, t.x, t.y, { facing, alpha: 0.42 });
+        this.stage.twin(g, t.id, t.owner, now, { ...at, alpha: 0.55 * alpha });
+        this.stage.twin(g, t.id, t.owner, now, { ...at, alpha: 0.42, flat: 0xffe9b0 });
         break;
       }
       case 'cherub':
@@ -447,7 +449,7 @@ export class SpellFx {
       g.fill();
     }
     g.fillStyle = '#ffffff';
-    g.fillRect(x - 1, y - 1, 2, 2);
+    mote(g, x, y, 1.1);
     g.globalAlpha = 1;
   }
 
@@ -590,9 +592,16 @@ export class SpellFx {
     const mid = e.y - e.h / 2;
     if (e.slow > 0) {
       pool(g, e.x, e.y + 1, e.w + 8, this.time, 0);
+      // Tar clings to their feet in threads.
       g.fillStyle = '#20161c';
-      for (let i = 0; i < 3; i++)
-        g.fillRect(e.x - 6 + i * 5, e.y - 6 - ((i * 7) % 4), 1.5, 6 + ((i * 5) % 3));
+      for (let i = 0; i < 3; i++) {
+        const [x, up] = [e.x - 5 + i * 5, 6 + ((i * 7) % 4)];
+        g.beginPath();
+        g.moveTo(x - 2.4, e.y + 1);
+        g.quadraticCurveTo(x - 0.3, e.y - 1, x, e.y - up);
+        g.quadraticCurveTo(x + 0.3, e.y - 1, x + 2.4, e.y + 1);
+        g.fill();
+      }
     }
     if (!e.bind) return;
     switch (e.bind.kind) {
@@ -600,7 +609,7 @@ export class SpellFx {
         this.put(g, jaws(0.75), e.x, e.y + 1);
         break;
       case 'gibbet': {
-        this.links(g, e.x, mid - 14, e.x, mid - 120);
+        chain(g, e.x, mid - 14, e.x, mid - 120);
         g.strokeStyle = '#74727e';
         g.lineWidth = 1.5;
         for (const k of [-1, -0.35, 0.35, 1]) {
@@ -611,7 +620,7 @@ export class SpellFx {
         // One notch for each blow that it still takes.
         for (let i = 0; i < e.bind.blows; i++) {
           g.fillStyle = '#ffd27a';
-          g.fillRect(e.x - 6 + i * 5, mid - e.h / 2 - 14, 3, 3);
+          mote(g, e.x - 5 + i * 5, mid - e.h / 2 - 13, 1.6);
         }
         break;
       }
@@ -629,15 +638,6 @@ export class SpellFx {
       }
       case 'stun':
         this.stage.fx.hold(`bound${e.id}`, 'stunned', e.x, e.y + 4);
-    }
-  }
-
-  private links(g: G, x0: number, y0: number, x1: number, y1: number): void {
-    const n = Math.max(1, Math.floor(Math.hypot(x1 - x0, y1 - y0) / 6));
-    for (let i = 0; i <= n; i++) {
-      g.fillStyle = i % 2 ? '#a4a2ae' : '#5c5a66';
-      const [x, y] = [lerp(x0, x1, i / n), lerp(y0, y1, i / n)];
-      g.fillRect(Math.round(x) - 1, Math.round(y) - 1, i % 2 ? 2 : 3, i % 2 ? 4 : 3);
     }
   }
 
@@ -679,9 +679,11 @@ export class SpellFx {
   /** Whoever carries something shows what it is. */
   private carried(g: G, e: World['enemies'][number]): void {
     if (e.dead || !e.carries.length || e.state === 'spawn' || e.state === 'under') return;
+    // Lords wear crowns, wings and haloes, and it hangs clear of those.
+    const up = e.kind === 'boss' ? 46 : 26;
     e.carries.forEach((item, i) => {
       const x = e.x + (i - (e.carries.length - 1) / 2) * 18;
-      const y = e.y - e.h - 26 + Math.sin(this.time * 3 + i) * 1.5;
+      const y = e.y - e.h - up + Math.sin(this.time * 3 + i) * 1.5;
       const color = RARITY_COLORS[rarityOf(item)];
       this.shine(g, x, y, 15, color, 0.7);
       this.item(g, item, e.faction === 'hell' ? 'heaven' : 'hell', x, y, 0.8);

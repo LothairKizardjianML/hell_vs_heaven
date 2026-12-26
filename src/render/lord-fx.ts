@@ -15,8 +15,9 @@ import { ECHO, STAVE } from '../sim/bosses/seraphine';
 import { core, looks } from '../sim/bosses/wheel';
 import type { Enemy, Shot, Sign } from '../sim/entities';
 import type { World } from '../sim/world';
-import { lordSprite } from './lords';
-import { arc, column, ring, snap, threat } from './strokes';
+import type { P2 } from '../puppet/beasts/clips';
+import { arc, column, mote, ring, snap, threat } from './strokes';
+import type { Motion, Shown } from './troupe';
 
 /** What the moves of the lords look like beyond their own bodies: fire, light, songs and eyes. */
 
@@ -26,6 +27,9 @@ const { hell: FIRE, heaven: HOLY } = LIT;
 const RED = 0xff2030;
 const FAR = 700;
 
+/** Shows a lord a second time: under which name, what it does there, and how it stands. */
+export type Double = (name: string, now: Motion, how: Shown) => void;
+
 /** How far a warning has come, 0 to 1. */
 const nearness = (e: Enemy): number => {
   const m = LORE[bossOf(e).id].moves[e.pattern];
@@ -33,7 +37,25 @@ const nearness = (e: Enemy): number => {
 };
 const blinks = (w: World): boolean => w.frame % 6 < 3;
 
-/** Something that pours from a point along an angle, cut in slices so that its edges stay crisp. */
+/** Lays a soft outline through points along one side, and back along the other. */
+function flow(g: G, there: readonly P2[], back: readonly P2[]): void {
+  const side = (pts: readonly P2[]): void => {
+    for (let i = 1; i < pts.length; i++) {
+      const [p, q] = [pts[i - 1], pts[i]];
+      g.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+    }
+    g.lineTo(...pts[pts.length - 1]);
+  };
+  g.beginPath();
+  g.moveTo(...there[0]);
+  side(there);
+  g.lineTo(...back[back.length - 1]);
+  side([...back].reverse());
+  g.closePath();
+  g.fill();
+}
+
+/** Something that pours from a point along an angle, in layers that each move at their own pace. */
 function stream(
   g: G,
   x: number,
@@ -45,30 +67,55 @@ function stream(
   time: number,
   { root = 0.4, rough = 0.3, alpha = 1, end = 0, sag = 0 } = {},
 ): void {
+  if (half < 0.3 || long < 1) return;
   const [dx, dy] = [Math.cos(a), Math.sin(a)];
-  const wide = Math.abs(dx) >= Math.abs(dy);
-  const lean = Math.max(Math.abs(dx), Math.abs(dy));
-  const step = 1.5;
-  const n = Math.floor((long * lean) / step);
+  // It may set out from another height than the one it settles at.
+  const off = (t: number): number => {
+    const u = Math.min(1, t / 64);
+    return sag * (1 - u * u * (3 - 2 * u));
+  };
+  const step = rough || sag ? 7 : 40;
+  const n = Math.max(2, Math.ceil(long / step));
+  const at = (t: number, side: number, l: number): P2 => {
+    const k = 1 - l / tones.length;
+    const grow = root + (1 - root) * Math.min(1, t / 70);
+    const wave = 1 - rough + rough * drift(t * 0.045 - time * 13, 31 + l * 2 + side);
+    const close = end ? Math.max(0, Math.min(1, (long - t) / end)) ** 0.6 : 1;
+    const h = half * k * grow * wave * close * side;
+    const slope = Math.atan((off(t + 1) - off(t - 1)) / 2) * Math.sign(dx || 1);
+    const [nx, ny] = [-Math.sin(a + slope), Math.cos(a + slope)];
+    return [x + dx * t + nx * h, y + dy * t + off(t) + ny * h];
+  };
+  const old = g.globalAlpha;
   tones.forEach((color, l) => {
     g.fillStyle = css(color);
     g.globalAlpha = alpha;
-    const k = 1 - l / tones.length;
-    for (let i = 0; i < n; i++) {
-      const t = (i * step) / lean;
-      const grow = root + (1 - root) * Math.min(1, t / 70);
-      const wave = 1 - rough + rough * drift(t * 0.055 - time * 13, 31 + l);
-      const close = end ? Math.min(1, (long - t) / end) : 1;
-      const h = snap((half * k * grow * wave * close) / lean);
-      if (h < 0.5) continue;
-      // It may set out from another height than the one it settles at.
-      const u = Math.min(1, t / 64);
-      const off = sag * (1 - u * u * (3 - 2 * u));
-      if (wide) g.fillRect(snap(x + dx * t), snap(y + dy * t + off) - h, step, h * 2);
-      else g.fillRect(snap(x + dx * t) - h, snap(y + dy * t), h * 2, step);
-    }
+    const edge = (side: number): P2[] =>
+      Array.from({ length: n + 1 }, (_, i) => at((i / n) * long, side, l));
+    flow(g, edge(1), edge(-1));
   });
-  g.globalAlpha = 1;
+  // Tongues come loose along its edges, and streaks of light run inside.
+  if (rough > 0.2)
+    for (let i = 0; i < Math.min(26, long / 16); i++) {
+      const t = (time * 300 + i * 61.8) % Math.max(60, long - 20);
+      const side = i % 2 ? 1 : -1;
+      const l = 12 + (i % 4) * 5;
+      const inner = i % 3 === 0;
+      const reach = inner ? 0.24 : 0.92;
+      const lie = (u: number, k: number): P2 => {
+        const p = at(t + u * l, side, 0);
+        const c = at(t + u * l, 0, 0);
+        return [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k];
+      };
+      g.fillStyle = css(tones[inner ? tones.length - 1 : 1]);
+      g.globalAlpha = alpha * 0.8;
+      flow(
+        g,
+        [lie(0, reach), lie(0.5, reach + 0.2), lie(1, reach + (inner ? 0 : 0.34))],
+        [lie(0, reach), lie(0.5, reach - 0.06), lie(1, reach + (inner ? 0 : 0.34))],
+      );
+    }
+  g.globalAlpha = old;
 }
 
 /** Fire that stands as tall as the space it burns. `k` runs from 0 to 1 over its life. */
@@ -138,20 +185,28 @@ const WARNINGS: Record<string, (...v: View) => void> = {
   },
 };
 
+/** The mouths of Cerberus while they breathe, from the lowest head to the highest. */
+const MOUTHS: readonly P2[] = [
+  [48, -17],
+  [51, -42],
+  [42, -60],
+];
+
 /** Over the lords, while a blow lasts. `e.t` counts its frames. */
 const BLOWS: Record<string, (...v: View) => void> = {
   breath(g, w, e, time) {
     const out = clamp((62 - e.t) / 8, 0, 1);
-    for (const b of jets(w, e)) {
+    const awake = MOUTHS.filter((_, i) => i !== e.aimY);
+    for (const [i, b] of jets(w, e).entries()) {
       const x = e.facing > 0 ? b.x : b.x + b.w;
       const y = b.y + b.h / 2;
       const a = e.facing > 0 ? 0 : Math.PI;
-      // Out of one of its mouths first, then along the whole storey.
-      const [mx, my] = [e.x + e.facing * 26, e.y - 38];
+      // Out of the mouth of its own head first, then along the whole storey.
+      const [mx, my] = [e.x + e.facing * awake[i][0], e.y + awake[i][1]];
       const half = (b.h / 2) * out * 1.15;
       const long = b.w + Math.abs(x - mx);
       stream(g, mx, y, a, long, half, FIRE.slice(1), time + b.y, { root: 0.3, sag: my - y });
-      shine(g, 0xff7a28, mx, my, 60, 0.7 * out);
+      shine(g, 0xff7a28, mx, my, 44, 0.6 * out);
     }
   },
   sweep(g, _w, e, time) {
@@ -185,14 +240,19 @@ const BLOWS: Record<string, (...v: View) => void> = {
     });
   },
   gale(g, _w, e, time) {
-    g.fillStyle = '#c8b8a4';
+    g.strokeStyle = '#c8b8a4';
+    g.lineCap = 'round';
     for (let i = 0; i < 26; i++) {
       const u = (time * 1.9 + i * 0.137) % 1;
       const x = e.x + e.facing * (24 + u * 260);
       const y = e.y - 20 + drift(i * 3.3, 5) * (16 + u * 62);
       g.globalAlpha = 0.55 * Math.sin(u * Math.PI);
       const l = 10 + (i % 4) * 7;
-      g.fillRect(snap(e.facing > 0 ? x : x - l), snap(y), l, i % 3 ? 0.5 : 1);
+      g.lineWidth = i % 3 ? 0.5 : 0.9;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + (e.facing * l) / 2, y - 1.4, x + e.facing * l, y + 0.6);
+      g.stroke();
     }
     g.globalAlpha = 1;
   },
@@ -257,29 +317,19 @@ function look(g: G, w: World, e: Enemy, time: number, k: number): void {
     paste(g, lordShot('eye', sees ? 2 : 0), f.x, top, 0.8);
     if (!sees) continue;
     g.fillStyle = css(RED);
-    if (blinks(w) || k < 0.5) g.fillRect(snap(f.x + f.facing * 2) - 2, snap(top) - 2, 4, 4);
+    if (blinks(w) || k < 0.5) mote(g, f.x + f.facing * 2, top, 2);
   }
 }
 
 /** One who sings with her. Shows where it aims, holds that line, and then its voice is a blade. */
-function echo(g: G, w: World, e: Enemy, s: Sign, time: number): void {
+function echo(g: G, w: World, s: Sign, time: number, double: Double): void {
   const left = s.life - s.t;
   const facing = Math.cos(s.a) < 0 ? -1 : 1;
   const come = Math.min(1, s.t / 14) * Math.min(1, left / 5);
   shine(g, 0xfbeab0, s.x, s.y, 46, 0.7 * come);
-  g.save();
-  g.translate(snap(s.x), snap(s.y + 30));
-  g.scale(facing, 1);
-  g.globalAlpha = 0.62 * come;
-  const like: Enemy = {
-    ...e,
-    state: left <= ECHO.hold ? 'windup' : 'roam',
-    pattern: 'spiral',
-    vx: 0,
-    t: 40,
-  };
-  paste(g, lordSprite(like, 0, time));
-  g.restore();
+  const now: Motion =
+    left <= ECHO.hold ? { anim: 'cast', t: 0.35 } : { anim: 'idle', t: time * 0.8 };
+  double(`echo${s.x},${s.y}`, now, { x: s.x, y: s.y + 30, facing, alpha: 0.62 * come });
   if (left > ECHO.hold) return;
   if (left > ECHO.sing) {
     aimed(g, s.x, s.y, s.a, 6, 1 - (left - ECHO.sing) / (ECHO.hold - ECHO.sing), blinks(w));
@@ -339,7 +389,7 @@ export function omens(g: G, w: World, e: Enemy, time: number): void {
 }
 
 /** Drawn over everyone. */
-export function wonders(g: G, w: World, e: Enemy, time: number): void {
+export function wonders(g: G, w: World, e: Enemy, time: number, double: Double): void {
   if (e.state === 'strike') BLOWS[e.pattern]?.(g, w, e, time, 1);
   if (e.state === 'windup' && e.pattern === 'behold') look(g, w, e, time, nearness(e));
   if (e.state === 'windup' && e.pattern === 'javelin') {
@@ -358,7 +408,7 @@ export function wonders(g: G, w: World, e: Enemy, time: number): void {
     arc(g, e.x, e.y - 28, 33, mid - 0.7, mid + 0.3, 1, 0xffffff);
   }
   for (const s of e.signs) {
-    if (s.kind === 'echo') echo(g, w, e, s, time);
+    if (s.kind === 'echo') echo(g, w, s, time, double);
     if (s.kind === 'eye') eye(g, w, s);
     if (s.kind === 'spear') planted(g, s, time);
   }

@@ -1,9 +1,9 @@
-import { closing, column, snap, threat } from './strokes';
+import { closing, column, mote, snap, threat } from './strokes';
 import { burst, burstLight, type Asked } from '../art/bursts';
 import { ARM_SIZE, SIZE, icon, weaponArt, type IconId } from '../art/icons';
-import { spot } from '../art/light';
+import { glow, spot } from '../art/light';
 import { droppedWeapon } from '../art/pickups';
-import { css, outline, paste } from '../art/pixels';
+import { DENSITY, css, outline, paste } from '../art/pixels';
 import { LIT, RARE } from '../art/tones';
 import type { Faction } from '../content/factions';
 import type { WeaponClass } from '../content/weapons';
@@ -31,7 +31,7 @@ export function drawPrize(
   const img = own
     ? icon(prize.icon, zoom)
     : weaponArt(prize.weapon, prize.side, rarity, (zoom * SIZE) / ARM_SIZE);
-  const [w, h] = [img.width / 2, img.height / 2];
+  const [w, h] = [img.width / DENSITY, img.height / DENSITY];
   g.drawImage(img, snap(x - w / 2), snap(y - h / 2), w, h);
 }
 
@@ -64,12 +64,7 @@ export function drawDrop(
   for (let i = 0; i < 2 + rarity * 2; i++) {
     const q = (time * 0.5 + i * 0.37) % 1;
     g.fillStyle = css(c[q < 0.5 ? 5 : 3]);
-    g.fillRect(
-      snap(x + Math.sin(i * 2.4 + q * 3) * 9),
-      snap(y - 4 - q * (30 + rarity * 9)),
-      0.5,
-      1,
-    );
+    mote(g, x + Math.sin(i * 2.4 + q * 3) * 9, y - 4 - q * (30 + rarity * 9), 0.45);
   }
 }
 
@@ -123,3 +118,34 @@ export function drawWarning(
 export { arc, beam, closing, column, ring, snap, threat } from './strokes';
 export { Etch } from '../art/etch';
 export { crescent, lick, lump, puff, spike } from '../art/bursts';
+
+/** The sign over a foe that is about to strike: a spike of light over a spark. (x, y) is its foot. */
+export function alarm(g: CanvasRenderingContext2D, x: number, y: number): void {
+  const spike = (grow: number): void => {
+    g.beginPath();
+    g.moveTo(x - 0.7 - grow * 0.5, y - 4.6 + grow);
+    g.quadraticCurveTo(x - 2.6 - grow, y - 11, x - 1.4 - grow, y - 14 - grow);
+    g.quadraticCurveTo(x, y - 12.6 - grow, x + 1.4 + grow, y - 14 - grow);
+    g.quadraticCurveTo(x + 2.6 + grow, y - 11, x + 0.7 + grow * 0.5, y - 4.6 + grow);
+    g.closePath();
+    g.moveTo(x, y - 3.6 - grow * 1.3);
+    g.lineTo(x + 1.6 + grow * 1.2, y - 1.6);
+    g.lineTo(x, y + 0.4 + grow * 1.3);
+    g.lineTo(x - 1.6 - grow * 1.2, y - 1.6);
+    g.closePath();
+    g.fill();
+  };
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.globalAlpha *= 0.6;
+  g.drawImage(glow(0xff5020), x - 14, y - 21, 28, 28);
+  g.restore();
+  g.fillStyle = '#4a0c0a';
+  spike(0.7);
+  const wash = g.createLinearGradient(x, y - 14, x, y);
+  wash.addColorStop(0, '#fff0b8');
+  wash.addColorStop(0.5, '#ffc040');
+  wash.addColorStop(1, '#ff7a28');
+  g.fillStyle = wash;
+  spike(0);
+}

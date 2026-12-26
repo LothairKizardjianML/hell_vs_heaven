@@ -1,8 +1,8 @@
+import { heroDoll } from '../puppet/cast';
 import { paste } from '../art/pixels';
 import { drawPlace, huntPlace } from '../art/place';
 import { text } from '../art/font';
 import { logo } from '../art/logo';
-import { heroFor } from '../art/sprites';
 import { play } from '../audio/sfx';
 import { FACTIONS } from '../content/factions';
 import { Particles } from '../render/particles';
@@ -90,7 +90,7 @@ export class ResultsScene implements Scene {
     const alt = this.winner === 1 && this.builds[0].faction === this.builds[1].faction;
     const rise = easeOut(clamp(this.t / 40, 0, 1));
     band(g, 130, 326, 420, 40, 0x0a0708, 0.8, false);
-    drawChampion(g, heroFor(b.faction, alt, b.weapon), 'win', time * 0.8, 126, 336, 4.6);
+    drawChampion(g, heroDoll(b.faction, alt, b.weapon), 'win', 126, 336, 4.6);
     this.parts.draw(g);
 
     const word = logo(b.faction);

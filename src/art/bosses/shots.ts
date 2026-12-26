@@ -1,4 +1,4 @@
-import { joint, tread, TAU, wave, type P2 } from './pose';
+import { joint, tread, TAU, wave, type P2 } from '../../puppet/beasts/clips';
 import { lick, lump } from '../bursts';
 import { Slab } from '../carve';
 import { limb, oval } from '../paint';

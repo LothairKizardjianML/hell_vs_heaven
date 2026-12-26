@@ -4,35 +4,16 @@ import { DIG, ENEMY_TEAM, PRAYER } from '../sim/enemies';
 import { SMALL, plateOf, shelteredBy } from '../sim/traits';
 import { TRAITS } from '../content/traits';
 import { Ears } from '../audio/ears';
-import {
-  drawPool,
-  flame,
-  roomColor,
-  shotArt,
-  slash,
-  stab,
-  type ShotArt,
-  type SlashTint,
-} from '../art/fx';
+import { drawPool, flame, roomColor, shotArt, type ShotArt } from '../art/fx';
 import { pickupArt, soulArt } from '../art/pickups';
 import { chestArt, graveArt, merchantArt, portal, stallArt, standard } from '../art/rooms';
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
-import {
-  DENSITY,
-  Pix,
-  css,
-  makeCanvas,
-  mix,
-  outline,
-  paste,
-  silhouette,
-  type Sprite,
-} from '../art/pixels';
+import { DENSITY, Pix, css, makeCanvas, mix, paste, silhouette, type Sprite } from '../art/pixels';
 import { drawTerrain, glow, plankArt, type Light, type Terrain, type Theme } from '../art/terrain';
 import { fire, type FlameId } from '../art/light';
 import { dice } from '../art/paint';
-import { drawPlace, type PlaceId } from '../art/place';
+import { drawMist, drawPlace, type PlaceId } from '../art/place';
 import { FACTIONS, type Faction } from '../content/factions';
 import { SKILLS, type SkillId } from '../content/skills';
 import { MOVES, strokeOf } from '../content/weapons';
@@ -46,15 +27,19 @@ import { clamp, lerp } from '../core/math';
 import type { Enemy, Entity, Fighter, GameEvent, Zone } from '../sim/entities';
 import { DOOR_LABELS, type Chest, type Grave, type Portal, type ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
-import { ELITE, enemySprite, fighterSprite, poseSprite } from './anim';
+import { ELITE, fighterMotion, foeMotion, lookOf, sizeOf } from './anim';
+import { Troupe, type Motion, type Shown } from './troupe';
+import { heroDoll } from '../puppet/cast';
+import { sweep, thrust, type SlashTint } from '../puppet/trail';
+import { Between, Glide } from '../core/beat';
 import { SPELL_EVENTS, SpellFx } from './spell-fx';
 import { blaze, omens, thrown, wonders } from './lord-fx';
-import { moundSprite } from '../art/sprites';
+import { moundSprite } from '../art/mound';
 import { FxLayer, type RampId } from './fx-layer';
 import { Particles } from './particles';
-import { drawWarning } from './kit';
+import { alarm, drawWarning } from './kit';
 import { bar } from './ui';
-import { arc, beam, column, ring, snap, threat } from './strokes';
+import { arc, beam, chain, column, glint, mote, ring, snap, threat } from './strokes';
 
 export const FIRE = [0xffd078, 0xf08a2c, 0xc8481a, 0x7c2010];
 const SOUL_DUST = [0xffffff, 0xc8e4ff, 0x70a8ff];
@@ -76,7 +61,7 @@ interface Ghost {
   y: number;
   facing: number;
   age: number;
-  color: string;
+  color?: string;
 }
 
 interface Popup {
@@ -127,11 +112,9 @@ function risen(e: Enemy): number {
 function star(g: CanvasRenderingContext2D, x: number, y: number): void {
   g.drawImage(glow(0xffe9a0), x - 8, y - 8, 16, 16);
   g.fillStyle = '#f0cc70';
-  g.fillRect(x - 2.5, y - 2, 5, 1.5);
-  g.fillRect(x - 1, y - 4.5, 2, 9);
+  glint(g, x, y, 6);
   g.fillStyle = '#fffdf0';
-  g.fillRect(x - 2, y - 1.5, 4, 0.5);
-  g.fillRect(x - 0.5, y - 4, 1, 9.5);
+  glint(g, x, y, 4);
 }
 
 /** Marks on their way from the slain to the next foe. */
@@ -163,6 +146,13 @@ export class WorldView {
   private flashes: { color: string; k: number }[] = [];
   /** Everything is drawn here first, at one size of pixel, and then shown as large as the camera wants. */
   private readonly film = makeCanvas(1, 1);
+  /** Pixels of the film to a unit. */
+  private fine = DENSITY;
+  private readonly troupe = new Troupe();
+  private readonly between = new Between();
+  private readonly glide = new Glide();
+  /** The clock and the zoom one step ago. */
+  private was = { time: 0, zoom: 1 };
   /** Darkness over a room of the hunt until the part in sight is painted, then lifting. */
   private curtain: number;
   /** A cone of light where someone was knocked out. */
@@ -193,7 +183,10 @@ export class WorldView {
       fx: this.fx,
       parts: this.parts,
       kick: (n) => this.kick(n),
-      pose: (f, state, k) => poseSprite(f, alt[f.slot], state, k),
+      twin: (g, id, of, now, how) => {
+        this.troupe.move(`twin${id}`, heroDoll(of.faction, alt[of.slot], of.build.weapon), now);
+        this.troupe.draw(g, `twin${id}`, 1, this.time, how);
+      },
     });
   }
 
@@ -206,6 +199,7 @@ export class WorldView {
   /** Puts the camera on its target at once. */
   snap(view: View): void {
     this.follow(view, 1);
+    this.was.zoom = this.cam.zoom;
   }
 
   private follow(view: View, k: number): void {
@@ -240,6 +234,9 @@ export class WorldView {
 
   step(view: View): void {
     const { world } = this;
+    this.between.step();
+    this.troupe.step();
+    this.was = { time: this.time, zoom: this.cam.zoom };
     this.time += 1 / 60;
     this.terrain.more();
     this.follow(view, 0.11);
@@ -254,15 +251,9 @@ export class WorldView {
       const b = this.body(e.id);
       if (e.hitstop === 0) b.stride += Math.abs(e.vx);
       // A thrown foe leaves a trail for as long as it can knock others over.
-      if (e.hurler && Math.hypot(e.vx, e.vy) > HURL.min && world.frame % 2 === 0)
-        this.ghosts.push({
-          s: enemySprite(e, b.stride, this.time),
-          x: e.x,
-          y: e.y,
-          facing: e.facing,
-          age: 1,
-          color: '#ffe0a8',
-        });
+      const flies = e.hurler && Math.hypot(e.vx, e.vy) > HURL.min && world.frame % 2 === 0;
+      this.troupe.move(`${e.id}`, lookOf(e), foeMotion(e, b.stride, this.time));
+      if (flies) this.echo(e, { ...this.stand(e), size: sizeOf(e) }, 0xffe0a8, 1);
     }
     this.ambient(view);
     this.loops();
@@ -284,6 +275,29 @@ export class WorldView {
     this.kos = this.kos.filter((k) => k.age < 50);
     for (const f of this.flashes) f.k *= 0.82;
     this.flashes = this.flashes.filter((f) => f.k > 0.03);
+    this.glide.mark([
+      this.cam,
+      ...world.fighters,
+      ...world.enemies,
+      ...world.shots,
+      ...world.pickups.map((p) => p.body),
+    ]);
+  }
+
+  /** How a painted figure stands: its feet, its side, and whether there is ground for its cloth. */
+  private stand(e: Entity & { facing: number }): Shown {
+    return { x: e.x, y: e.y, facing: e.facing, floor: e.grounded ? e.y : undefined };
+  }
+
+  /** Someone who is not there: a foe shown at another place, or before it is back. */
+  private phantom(g: CanvasRenderingContext2D, e: Enemy, name: string, now: Motion, how: Shown) {
+    this.troupe.move(name, lookOf(e), now);
+    this.troupe.draw(g, name, 1, this.time, { ...how, size: sizeOf(e) });
+  }
+
+  private echo(e: Entity, how: Shown, color: number, age: number): void {
+    const s = this.troupe.echo(`${e.id}`, this.time, how, color);
+    if (s) this.ghosts.push({ s, x: e.x, y: e.y, facing: 1, age });
   }
 
   private animate(f: Fighter): void {
@@ -292,6 +306,8 @@ export class WorldView {
     b.sy += (1 - b.sy) * 0.22;
     const fast = f.state === 'stun' && Math.hypot(f.vx, f.vy) > 6.5;
     b.spin = fast ? b.spin + 0.36 * -f.facing : 0;
+    const doll = heroDoll(f.faction, this.alt[f.slot], f.build.weapon);
+    this.troupe.move(`${f.id}`, doll, fighterMotion(f, b.stride, this.time));
     const every = this.world.frame % 2 === 0;
     if (
       every &&
@@ -300,14 +316,7 @@ export class WorldView {
         f.dive > 0 ||
         fast)
     )
-      this.ghosts.push({
-        s: fighterSprite(f, this.alt[f.slot], b.stride, this.time),
-        x: f.x,
-        y: f.y,
-        facing: f.facing,
-        age: 0,
-        color: f.faction === 'hell' ? '#ff6a2a' : '#ffe9a0',
-      });
+      this.echo(f, this.stand(f), f.faction === 'hell' ? 0xff6a2a : 0xffe9a0, 0);
     const colors = f.faction === 'hell' ? FIRE : HOLY;
     if (f.state === 'skill' && f.skill === 'rush')
       this.parts.burst(f.x, f.y - 13, {
@@ -1082,17 +1091,17 @@ export class WorldView {
     }
   }
 
-  /** Readies the film for a view, with one unit of the world at two of its pixels. */
+  /** Readies the film for a view. */
   private expose(w: number, h: number, camX: number, camY: number): CanvasRenderingContext2D {
     const { film } = this;
-    const [pw, ph] = [Math.ceil(w * DENSITY) + 4, Math.ceil(h * DENSITY) + 4];
+    const [pw, ph] = [Math.ceil(w * this.fine) + 4, Math.ceil(h * this.fine) + 4];
     if (film.width < pw || film.height < ph) {
       film.width = Math.max(film.width, pw);
       film.height = Math.max(film.height, ph);
     }
     const g = film.getContext('2d')!;
-    g.setTransform(DENSITY, 0, 0, DENSITY, 0, 0);
-    g.imageSmoothingEnabled = false;
+    g.setTransform(this.fine, 0, 0, this.fine, 0, 0);
+    g.imageSmoothingEnabled = true;
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     const { world } = this;
@@ -1103,7 +1112,21 @@ export class WorldView {
     return g;
   }
 
+  /** Shows the world where it is between its last two steps. */
   draw(screen: CanvasRenderingContext2D, view: View, props?: Props): void {
+    const { k } = this.between;
+    const { time, cam, was } = this;
+    const { zoom } = cam;
+    // No finer than the screen can show, and no finer than things are made.
+    this.fine = Math.max(2, Math.min(DENSITY, Math.ceil(screen.getTransform().a)));
+    this.time = lerp(was.time, time, k);
+    cam.zoom = lerp(was.zoom, zoom, k);
+    this.glide.show(k, () => this.picture(screen, view, k, props));
+    this.time = time;
+    cam.zoom = zoom;
+  }
+
+  private picture(screen: CanvasRenderingContext2D, view: View, part: number, props?: Props): void {
     const { cam, world, terrain } = this;
     // Painting it at once would stop the game, which the other player would notice.
     const ms = this.curtain === 1 ? ROOM_MS : Infinity;
@@ -1145,17 +1168,17 @@ export class WorldView {
     this.spells.back(g);
     const lords = world.enemies.filter((e) => e.kind === 'boss');
     for (const e of lords) omens(g, world, e, this.time);
-    for (const e of world.enemies) this.enemy(g, e);
+    for (const e of world.enemies) this.enemy(g, e, part);
     this.passing(g);
     for (const s of this.ghosts) {
       g.globalAlpha = 0.5 * (1 - s.age / 14);
       this.put(g, s.s, s.x, s.y, s.facing, 1, 1, 0, s.color);
       g.globalAlpha = 1;
     }
-    for (const f of world.fighters) this.fighter(g, f);
+    for (const f of world.fighters) this.fighter(g, f, part);
     if (world.soul) this.soul(g, world.soul);
     for (const s of world.shots) if (!this.spells.shot(g, s)) this.shot(g, s);
-    for (const e of lords) wonders(g, world, e, this.time);
+    for (const e of lords) wonders(g, world, e, this.time, (...a) => this.phantom(g, e, ...a));
     this.spells.front(g);
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
@@ -1184,6 +1207,10 @@ export class WorldView {
       const bob = Math.sin(this.time * 6) * 1.5;
       text(g, `${props.key}  ${t}`, x, y - 8 + bob, { align: 'center', color: 0xffe9a0 });
     }
+    g.save();
+    g.translate(camX, camY);
+    drawMist(g, this.place, camX - world.map.pxW / 2, vw + 1, vh + 1, this.time);
+    g.restore();
     this.show(screen, view, cam.x - sx - camX, cam.y - sy - camY, vw, vh);
   }
 
@@ -1196,8 +1223,13 @@ export class WorldView {
     w: number,
     h: number,
   ): void {
-    const k = DENSITY;
-    g.drawImage(this.film, x * k, y * k, w * k, h * k, view.x, view.y, view.w, view.h);
+    const k = this.fine;
+    // At rest every pixel of the film falls on one of the screen. Any other zoom is smoothed.
+    const plain = Math.abs(w - view.w) < 0.01;
+    const at = (v: number): number => (plain ? Math.round(v * k) : v * k);
+    g.imageSmoothingEnabled = true;
+    g.drawImage(this.film, at(x), at(y), w * k, h * k, view.x, view.y, view.w, view.h);
+    g.imageSmoothingEnabled = true;
     g.drawImage(vignette(), view.x, view.y, view.w, view.h);
     for (const f of this.flashes) {
       g.globalAlpha = f.k;
@@ -1284,10 +1316,9 @@ export class WorldView {
     g.restore();
   }
 
-  private fighter(g: CanvasRenderingContext2D, f: Fighter): void {
+  private fighter(g: CanvasRenderingContext2D, f: Fighter, part: number): void {
     if (f.state === 'dead') return;
     const b = this.body(f.id);
-    const s = fighterSprite(f, this.alt[f.slot], b.stride, this.time);
     // Trembles while frozen by a hit.
     const jig =
       f.hitstop > 0 && f.state === 'stun'
@@ -1307,18 +1338,16 @@ export class WorldView {
       f.state !== 'stun' &&
       Math.floor(this.world.frame / 3) % 2 === 0;
     if (f.state === 'attack') this.trail(g, f, false);
-    g.globalAlpha = blink ? 0.45 : 1;
-    this.put(
-      g,
-      f.flash > 2 ? { ...s, img: silhouette(s.img) } : s,
-      f.x + jig,
-      f.y,
-      f.facing,
-      2 - b.sy,
-      b.sy,
-      b.spin,
-    );
-    g.globalAlpha = 1;
+    const how = this.stand(f);
+    this.troupe.draw(g, `${f.id}`, part, this.time, {
+      ...how,
+      x: how.x + jig,
+      sx: 2 - b.sy,
+      sy: b.sy,
+      spin: b.spin,
+      alpha: blink ? 0.45 : 1,
+      flat: f.flash > 2 ? 0xffffff : undefined,
+    });
     if (f.state === 'attack') this.trail(g, f, true);
     if (f.state === 'shield') this.bubble(g, f);
     if (f.ward > 0) this.veil(g, f);
@@ -1338,8 +1367,8 @@ export class WorldView {
     g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < e.marks.n; i++) {
       const a = this.time * 2.4 + i * Math.PI;
-      const x = Math.round((e.x + Math.cos(a) * (e.w / 2 + 9)) * 2) / 2;
-      const top = Math.round((y - 4 + Math.sin(a) * 5) * 2) / 2;
+      const x = e.x + Math.cos(a) * (e.w / 2 + 9);
+      const top = y - 4 + Math.sin(a) * 5;
       star(g, x, top);
     }
     g.globalCompositeOperation = 'source-over';
@@ -1361,7 +1390,7 @@ export class WorldView {
           const x = lerp(f.x, f.to.x, q);
           const y = lerp(f.y, f.to.y - 14, q) - Math.sin(q * Math.PI) * (18 + i * 8);
           g.globalAlpha = alpha;
-          star(g, Math.round(x * 2) / 2, Math.round(y * 2) / 2);
+          star(g, x, y);
         }
       }
     g.globalAlpha = 1;
@@ -1422,19 +1451,36 @@ export class WorldView {
     arc(g, x, e.y - 14, 15, mid - 0.7, mid + 0.4, 1, 0xffc8b8);
   }
 
+  /** Draws around a point, toward one side, turned by some degrees. */
+  private from(
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    facing: number,
+    deg: number,
+    draw: () => void,
+  ): void {
+    g.save();
+    g.translate(x, y);
+    g.scale(facing, 1);
+    g.rotate((deg * Math.PI) / 180);
+    draw();
+    g.restore();
+  }
+
   /** The sweep of an invader's blade, over the space where it cuts. */
   private cut(g: CanvasRenderingContext2D, e: Enemy): void {
     const second = e.pattern === 'combo' && e.t > 13;
     const t = second ? e.t - 20 : e.t;
     const tint = e.faction === 'hell' ? 'fire' : 'holy';
     if (e.pattern === 'thrust') {
-      if (t <= 14) this.put(g, stab(38, t / 15, tint), e.x, e.y - 15, e.facing);
+      if (t <= 14) this.from(g, e.x, e.y - 15, e.facing, 0, () => thrust(g, 38, t / 15, tint));
       return;
     }
     if (t < 0 || t > 9) return;
     const [from, to] = second ? [-55, 65] : e.pattern === 'crush' ? [150, -50] : [80, -40];
     const r = e.pattern === 'crush' ? 44 : 36;
-    this.put(g, slash(from, to, r, clamp(t / 8, 0, 1), tint), e.x, e.y - 15, e.facing);
+    this.from(g, e.x, e.y - 15, e.facing, 0, () => sweep(g, from, to, r, t / 9, tint));
   }
 
   /** The block bubble. It shrinks and reddens as its strength runs out. */
@@ -1456,14 +1502,19 @@ export class WorldView {
     arc(g, x, y, r - 3, Math.PI * 0.14, Math.PI * 0.36, 1, mix(color, 0xffffff, 0.6));
     // Cracks run in from the rim once it is about to give.
     if (k < 0.5) {
-      g.fillStyle = '#ffffff';
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 0.5;
+      g.beginPath();
       for (let i = 0; i < 3 + (1 - k * 2) * 5; i++) {
         const a = i * 2.4 + 0.5;
-        for (let q = 0; q < r * (0.7 - k * 0.6); q += 1) {
-          const b = a + Math.sin(q * 0.9 + i) * 0.13;
-          g.fillRect(snap(x + Math.cos(b) * (r - q)), snap(y + Math.sin(b) * (r - q)), 0.5, 0.5);
+        for (let q = 0; q < r * (0.7 - k * 0.6); q += 2.2) {
+          const b = a + Math.sin(q * 1.9 + i) * 0.13;
+          const p = [x + Math.cos(b) * (r - q), y + Math.sin(b) * (r - q)] as const;
+          if (q) g.lineTo(...p);
+          else g.moveTo(...p);
         }
       }
+      g.stroke();
     }
   }
 
@@ -1485,11 +1536,7 @@ export class WorldView {
           : 'steel';
     if (f.move === 'slam') {
       if (t < 1) return;
-      g.save();
-      g.translate(f.x, f.y - 36);
-      g.rotate(Math.PI / 2);
-      this.put(g, stab(42, 0.2, tint), 0, 0);
-      g.restore();
+      this.from(g, f.x, f.y - 36, 1, 90, () => thrust(g, 42, 0.2, tint));
       return;
     }
     // Fades soon after the last frame that can hit, so it never promises a hit it cannot give.
@@ -1498,12 +1545,7 @@ export class WorldView {
     const k = (t - 1) / life;
     const y = f.y + PIVOT.y;
     if (kind === 'stab') {
-      g.save();
-      g.translate(f.x, y);
-      g.scale(f.facing, 1);
-      g.rotate((-from * Math.PI) / 180);
-      this.put(g, stab(Math.round(r), k, tint), 0, 0);
-      g.restore();
+      this.from(g, f.x, y, f.facing, -from, () => thrust(g, r, k, tint));
       return;
     }
     g.save();
@@ -1513,14 +1555,13 @@ export class WorldView {
       g.rect(f.x - r - 20, f.y - r - 40, r * 2 + 40, r + 42);
       g.clip();
     }
-    this.put(g, slash(from, to, Math.round(r), k, tint), f.x + f.facing * PIVOT.x, y, f.facing);
+    const x = f.x + f.facing * PIVOT.x;
+    this.from(g, x, y, f.facing, 0, () => sweep(g, from, to, r, k, tint));
     g.restore();
   }
 
-  private enemy(g: CanvasRenderingContext2D, e: Enemy): void {
+  private enemy(g: CanvasRenderingContext2D, e: Enemy, part: number): void {
     if (e.state === 'under') return this.furrow(g, e);
-    const b = this.body(e.id);
-    const s = enemySprite(e, b.stride, this.time);
     const scale = e.elite ? ELITE : e.small ? SMALL : 1;
     const traits = e.traits.map((t) => TRAITS[t]);
     const guarded = shelteredBy(this.world, e) !== undefined;
@@ -1573,10 +1614,11 @@ export class WorldView {
           : 0;
     if (e.kind === 'digger' && e.state === 'windup') this.grave(g, e);
     if (e.kind === 'mourner' && e.state === 'windup' && e.pattern === 'raise') this.prayer(g, e);
+    let rimmed: number | undefined;
     if (e.raised) {
       // Not quite here, and worth nothing.
       g.globalAlpha *= 0.8;
-      this.put(g, outline(s, 0xfbeab0), e.x + jig, e.y, e.facing);
+      rimmed = 0xfbeab0;
     }
     const rise = e.kind === 'digger' ? risen(e) : 1;
     if (rise < 1) {
@@ -1597,11 +1639,14 @@ export class WorldView {
       );
     // The rim names the trait at a glance. Allies of a herald wear its colour.
     const rims = guarded ? [TRAITS.herald] : traits;
-    if (rims.length > 0) {
-      const rim = rims[Math.floor(this.time * 1.5) % rims.length].color;
-      this.put(g, outline(s, rim), e.x + jig, e.y, e.facing);
-    }
-    this.put(g, e.flash > 2 ? { ...s, img: silhouette(s.img) } : s, e.x + jig, e.y, e.facing);
+    if (rims.length > 0) rimmed = rims[Math.floor(this.time * 1.5) % rims.length].color;
+    this.troupe.draw(g, `${e.id}`, part, this.time, {
+      ...this.stand(e),
+      x: e.x + jig,
+      size: sizeOf(e),
+      flat: e.flash > 2 ? 0xffffff : undefined,
+      rim: rimmed,
+    });
     if (rise < 1) g.restore();
     g.globalAlpha = 1;
     if (e.kind === 'digger' && e.grounded && (rise < 1 || e.pattern === 'open'))
@@ -1620,12 +1665,7 @@ export class WorldView {
       });
     const top = e.y - e.h * scale - 12;
     if (e.state === 'windup' && e.kind !== 'boss' && this.world.frame % 8 < 6)
-      text(g, '!', e.x, top - (traits.length > 0 ? 16 : 6), {
-        color: 0xffd040,
-        edge: 0x7a1010,
-        align: 'center',
-        scale: 2,
-      });
+      alarm(g, e.x, top - (traits.length > 0 ? 12 : 3));
     const wide = Math.max(18, e.w);
     if (e.kind !== 'boss' && e.hp < e.maxHp)
       bar(g, e.x - wide / 2, top, wide, 2, e.hp / e.maxHp, e.elite ? 0xf0a030 : 0xd83c38);
@@ -1666,17 +1706,13 @@ export class WorldView {
       pattern: '',
     };
     g.globalAlpha = 0.12 + 0.5 * k;
-    this.put(
-      g,
-      enemySprite(ghost, 0, this.time),
-      dead.x,
-      dead.y + 8 * (1 - k),
-      1,
-      1,
-      1,
-      0,
-      '#fffdf0',
-    );
+    const y = dead.y + 8 * (1 - k);
+    this.phantom(g, ghost, `prayer${e.id}`, foeMotion(ghost, 0, this.time), {
+      x: dead.x,
+      y,
+      facing: 1,
+      flat: 0xfffdf0,
+    });
     g.globalCompositeOperation = 'lighter';
     g.globalAlpha = 0.5 + 0.4 * k;
     g.drawImage(glow(0xffe9a0), dead.x - 24, dead.y - 30, 48, 48);
@@ -1686,7 +1722,7 @@ export class WorldView {
       const q = (this.time * 0.9 + i / 7) % 1;
       const x = lerp(e.x + e.facing * 6, dead.x, q);
       const y = lerp(e.y - 24, dead.y - 8, q) - Math.sin(q * Math.PI) * 22;
-      g.fillRect(Math.round(x * 2) / 2 - 0.5, Math.round(y * 2) / 2 - 0.5, 1.5, 1.5);
+      mote(g, x, y, 0.8);
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
@@ -1732,18 +1768,7 @@ export class WorldView {
     if (s.kind === 'chain' && s.hit.attacker) {
       // Links back to whoever threw it.
       const a = s.hit.attacker;
-      const x0 = a.x + a.facing * 8;
-      const y0 = a.y - 15;
-      const n = Math.max(1, Math.floor(Math.hypot(s.x - x0, s.y - y0) / 6));
-      for (let i = 0; i < n; i++) {
-        g.fillStyle = i % 2 ? '#9aa3c0' : '#5a5f7a';
-        g.fillRect(
-          Math.round(lerp(x0, s.x, i / n)) - 1,
-          Math.round(lerp(y0, s.y, i / n)) - 1,
-          i % 2 ? 4 : 3,
-          i % 2 ? 2 : 3,
-        );
-      }
+      chain(g, a.x + a.facing * 8, a.y - 15, s.x, s.y);
     }
     const spins = s.kind === 'halo';
     const kind = (spins && s.r > 10 ? 'bighalo' : s.kind) as ShotArt;

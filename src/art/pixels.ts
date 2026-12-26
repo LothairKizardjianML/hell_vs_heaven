@@ -2,7 +2,7 @@ import { dither, noise } from './noise';
 import { lerp } from '../core/math';
 
 /** Fine pixels to each unit of the world, for whatever is drawn in it. */
-export const DENSITY = 2;
+export const DENSITY = 4;
 
 /** Three tones of one material: shadow, base, light. */
 export type Ramp = readonly [number, number, number];

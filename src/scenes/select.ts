@@ -1,9 +1,11 @@
+import { heroDoll } from '../puppet/cast';
+import { dress } from '../puppet/puppet';
+import { FILM } from '../render/anim';
 import { Slab } from '../art/carve';
 import { paragraph, text } from '../art/font';
 import { fire } from '../art/light';
-import { DENSITY, mix, paste, type Sprite } from '../art/pixels';
+import { mix, paste, type Sprite } from '../art/pixels';
 import { drawPlace, paintAhead, type PlaceId } from '../art/place';
-import { heroFor, preloadHero } from '../art/sprites';
 import { drawTerrain, type Terrain } from '../art/terrain';
 import { metal } from '../art/titles';
 import { play } from '../audio/sfx';
@@ -95,7 +97,7 @@ export class SelectScene implements Scene {
     this.started = true;
     play('gong');
     const { game, solo, pick } = this;
-    pick.forEach((f, i) => preloadHero(heroFor(f, i === 1 && pick[0] === f, starter(f))));
+    pick.forEach((f, i) => dress(heroDoll(f, i === 1 && pick[0] === f, starter(f)), FILM));
     const config = {
       solo,
       factions: [...pick] as [Faction, Faction],
@@ -132,9 +134,9 @@ export class SelectScene implements Scene {
     drawGround(g, f.id, i, time);
 
     const alt = i === 1 && this.pick[0] === this.pick[1];
-    const look = heroFor(f.id, alt, starter(f.id));
+    const look = heroDoll(f.id, alt, starter(f.id));
     // On guard once chosen: a raised weapon would cross the name above.
-    drawChampion(g, look, this.ready[i] ? 'crouch' : 'idle', time * 0.7, mid, STAND, 3.4, i === 1);
+    drawChampion(g, look, this.ready[i] ? 'crouch' : 'idle', mid, STAND, 3.4, i === 1);
 
     text(g, cpu ? 'Computer' : `Player ${i + 1}`, mid, 42, { align: 'center', color: 0xfff4e0 });
     text(g, f.name, mid, 53, { align: 'center', scale: 4, color: f.color });
@@ -182,7 +184,13 @@ function drawGround(g: CanvasRenderingContext2D, side: Faction, i: number, time:
     grounds.set(side + i, (t = drawTerrain(map, HOMES[side], (side === 'hell' ? 5 : 8) + i * 6)));
   }
   if (!t.reach(0, 320, 3)) t.more();
-  g.drawImage(t.img, 0, STAND - 4 * TILE, t.img.width / DENSITY, t.img.height / DENSITY);
+  // Without the first row, where a roof would begin.
+  const row = t.img.height / 12;
+  g.drawImage(
+    t.img,
+    ...([0, row, t.img.width, t.img.height - row] as const),
+    ...([0, STAND - 3 * TILE, 20 * TILE, 11 * TILE] as const),
+  );
   for (const l of t.lights)
     if (l.flame) paste(g, fire(side, l.flame, time + l.x), l.x, l.y + STAND - 4 * TILE);
   for (const [y, a] of [
