@@ -200,7 +200,23 @@ does the same for 40 seconds of a piece. Both write WAV files if a folder is nam
 
 ### Music
 
-**The orchestra and the choir you hear are an AI.** They are
+**Real players.** The music is moving to an orchestra of recorded musicians: every note is a person who
+was recorded on that note. "Lord of Hell" (`moloch`) is the first piece. `tools/orchestra` reads a score,
+picks a recording for every note, seats the players in a stone hall and mixes them.
+
+| Step                                                                        | What it does                              |
+| --------------------------------------------------------------------------- | ----------------------------------------- |
+| `python3 tools/samples.py`                                                  | Fetches the recorded instruments (1.7 GB) |
+| `python3 tools/orchestra/library.py`                                        | Measures pitch, attack and level of each  |
+| `python3 tools/orchestra/play.py moloch moloch.wav`                         | Plays `tools/orchestra/pieces/moloch.py`  |
+| `python3 tools/master.py moloch.wav <from> <to> src/audio/takes/moloch.m4a` | Trims it and sets its loudness            |
+
+The recordings come from [Sonatina Symphonic Orchestra](https://github.com/peastman/sso) by Mattias
+Westlund and others ([CC Sampling Plus 1.0](https://creativecommons.org/licenses/sampling+/1.0/)),
+[VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and
+[VCSL](https://github.com/sgossner/VCSL) by Versilian Studios (both CC0).
+
+**The title and the hunt in Hell are still played by an AI,** until they are recorded again. They are
 [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (MIT), a model that plays music, run on an
 ordinary laptop with [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp). The pieces are not
 its own: tunes, chords and pace are written in `src/audio/music/pieces.ts` and `bosses.ts`. For each

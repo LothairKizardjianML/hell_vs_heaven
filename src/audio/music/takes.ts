@@ -29,7 +29,7 @@ export const RECORDINGS: Partial<Record<TrackId, Recording>> = {
     calm: { file: 'hell', from: 0, to: 99.884, gain: 0.55 },
     hot: { file: 'hell-hot', from: 0, to: 99.884, gain: 0.75 },
   },
-  moloch: { calm: { file: 'moloch', from: 7.382, to: 80.406 } },
+  moloch: { calm: { file: 'moloch', from: 13.223, to: 130.269 } },
 };
 
 /** How far a fight is from calm to hot, for the two recordings of it. */
