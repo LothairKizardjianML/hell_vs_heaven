@@ -1,4 +1,4 @@
-import { closing, column, snap, threat } from './strokes';
+import { closing, column, mote, snap, threat } from './strokes';
 import { burst, burstLight, type Asked } from '../art/bursts';
 import { ARM_SIZE, SIZE, icon, weaponArt, type IconId } from '../art/icons';
 import { glow, spot } from '../art/light';
@@ -64,12 +64,7 @@ export function drawDrop(
   for (let i = 0; i < 2 + rarity * 2; i++) {
     const q = (time * 0.5 + i * 0.37) % 1;
     g.fillStyle = css(c[q < 0.5 ? 5 : 3]);
-    g.fillRect(
-      snap(x + Math.sin(i * 2.4 + q * 3) * 9),
-      snap(y - 4 - q * (30 + rarity * 9)),
-      0.5,
-      1,
-    );
+    mote(g, x + Math.sin(i * 2.4 + q * 3) * 9, y - 4 - q * (30 + rarity * 9), 0.45);
   }
 }
 

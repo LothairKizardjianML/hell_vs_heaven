@@ -132,7 +132,7 @@ export class IntermissionScene implements Scene {
       const won = i === this.winner;
       const look = heroDoll(b.faction, i === 1 && same, b.weapon);
       const cx = x + (i ? 180 : 60);
-      drawChampion(g, look, won ? 'win' : 'crouch', cx, 212, 3, i === 1);
+      drawChampion(g, look, won ? 'win' : 'crouch', cx, 214, 2.3, i === 1);
       // Near the edge, clear of whatever the champion swings.
       const tx = x + (i ? 44 : 196);
       text(g, this.name(i), tx, 88, { align: 'center' });

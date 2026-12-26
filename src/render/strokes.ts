@@ -46,6 +46,55 @@ export function arc(
   g.fill();
 }
 
+/** A round grain of light. */
+export function mote(g: G, x: number, y: number, r: number): void {
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fill();
+}
+
+/** A star with four points, twice as high as it is wide. */
+export function glint(g: G, x: number, y: number, r: number): void {
+  g.beginPath();
+  g.moveTo(x, y - r);
+  g.quadraticCurveTo(x, y, x + r * 0.55, y);
+  g.quadraticCurveTo(x, y, x, y + r);
+  g.quadraticCurveTo(x, y, x - r * 0.55, y);
+  g.quadraticCurveTo(x, y, x, y - r);
+  g.fill();
+}
+
+/** An iron chain between two points. Every second link is seen from its edge. */
+export function chain(g: G, x0: number, y0: number, x1: number, y1: number): void {
+  const long = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.max(1, Math.round(long / 4.4));
+  g.save();
+  g.translate(x0, y0);
+  g.rotate(Math.atan2(y1 - y0, x1 - x0));
+  const w = long / n;
+  for (const [color, wide, up] of [
+    ['#0c0b0e', 2, 0],
+    ['#5c5a66', 1.1, 0],
+    ['#b4b2bc', 0.4, -0.35],
+  ] as const) {
+    g.strokeStyle = color;
+    g.lineWidth = wide;
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * w;
+      if (i % 2) {
+        g.moveTo(x - w * 0.62, up);
+        g.lineTo(x + w * 0.62, up);
+      } else {
+        g.moveTo(x + w * 0.68, up);
+        g.ellipse(x, up, w * 0.68, 1.5, 0, 0, TAU);
+      }
+    }
+    g.stroke();
+  }
+  g.restore();
+}
+
 const shafts = new Map<number, HTMLCanvasElement>();
 /** Light seen from the side: full in the middle, nothing at both sides, fading at the top. */
 function shaft(color: number): HTMLCanvasElement {

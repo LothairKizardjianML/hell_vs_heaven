@@ -11,5 +11,5 @@ export const AIR: Record<GroundId, number> = {
   march: 0x583024,
   foundry: 0x402418,
   terraces: 0xb8a67c,
-  cloister: 0xa09890,
+  cloister: 0x72685a,
 };

@@ -39,7 +39,7 @@ import { FxLayer, type RampId } from './fx-layer';
 import { Particles } from './particles';
 import { alarm, drawWarning } from './kit';
 import { bar } from './ui';
-import { arc, beam, column, ring, snap, threat } from './strokes';
+import { arc, beam, chain, column, glint, mote, ring, snap, threat } from './strokes';
 
 export const FIRE = [0xffd078, 0xf08a2c, 0xc8481a, 0x7c2010];
 const SOUL_DUST = [0xffffff, 0xc8e4ff, 0x70a8ff];
@@ -112,11 +112,9 @@ function risen(e: Enemy): number {
 function star(g: CanvasRenderingContext2D, x: number, y: number): void {
   g.drawImage(glow(0xffe9a0), x - 8, y - 8, 16, 16);
   g.fillStyle = '#f0cc70';
-  g.fillRect(x - 2.5, y - 2, 5, 1.5);
-  g.fillRect(x - 1, y - 4.5, 2, 9);
+  glint(g, x, y, 6);
   g.fillStyle = '#fffdf0';
-  g.fillRect(x - 2, y - 1.5, 4, 0.5);
-  g.fillRect(x - 0.5, y - 4, 1, 9.5);
+  glint(g, x, y, 4);
 }
 
 /** Marks on their way from the slain to the next foe. */
@@ -1504,14 +1502,19 @@ export class WorldView {
     arc(g, x, y, r - 3, Math.PI * 0.14, Math.PI * 0.36, 1, mix(color, 0xffffff, 0.6));
     // Cracks run in from the rim once it is about to give.
     if (k < 0.5) {
-      g.fillStyle = '#ffffff';
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 0.5;
+      g.beginPath();
       for (let i = 0; i < 3 + (1 - k * 2) * 5; i++) {
         const a = i * 2.4 + 0.5;
-        for (let q = 0; q < r * (0.7 - k * 0.6); q += 1) {
-          const b = a + Math.sin(q * 0.9 + i) * 0.13;
-          g.fillRect(snap(x + Math.cos(b) * (r - q)), snap(y + Math.sin(b) * (r - q)), 0.5, 0.5);
+        for (let q = 0; q < r * (0.7 - k * 0.6); q += 2.2) {
+          const b = a + Math.sin(q * 1.9 + i) * 0.13;
+          const p = [x + Math.cos(b) * (r - q), y + Math.sin(b) * (r - q)] as const;
+          if (q) g.lineTo(...p);
+          else g.moveTo(...p);
         }
       }
+      g.stroke();
     }
   }
 
@@ -1719,7 +1722,7 @@ export class WorldView {
       const q = (this.time * 0.9 + i / 7) % 1;
       const x = lerp(e.x + e.facing * 6, dead.x, q);
       const y = lerp(e.y - 24, dead.y - 8, q) - Math.sin(q * Math.PI) * 22;
-      g.fillRect(x - 0.5, y - 0.5, 1.2, 1.2);
+      mote(g, x, y, 0.8);
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
@@ -1765,18 +1768,7 @@ export class WorldView {
     if (s.kind === 'chain' && s.hit.attacker) {
       // Links back to whoever threw it.
       const a = s.hit.attacker;
-      const x0 = a.x + a.facing * 8;
-      const y0 = a.y - 15;
-      const n = Math.max(1, Math.floor(Math.hypot(s.x - x0, s.y - y0) / 6));
-      for (let i = 0; i < n; i++) {
-        g.fillStyle = i % 2 ? '#9aa3c0' : '#5a5f7a';
-        g.fillRect(
-          Math.round(lerp(x0, s.x, i / n)) - 1,
-          Math.round(lerp(y0, s.y, i / n)) - 1,
-          i % 2 ? 4 : 3,
-          i % 2 ? 2 : 3,
-        );
-      }
+      chain(g, a.x + a.facing * 8, a.y - 15, s.x, s.y);
     }
     const spins = s.kind === 'halo';
     const kind = (spins && s.r > 10 ? 'bighalo' : s.kind) as ShotArt;

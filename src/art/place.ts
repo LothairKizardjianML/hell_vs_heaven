@@ -69,7 +69,7 @@ const RAYS: Partial<Record<PlaceId, readonly [number, number, number]>> = {
   minos: [0xff6a38, 0.12, 0.6],
   foundry: [0xffa050, 0.2, 0.62],
   terraces: [0xfff0b8, 0.36, 0.7],
-  cloister: [0xfff4dc, 0.34, 0.5],
+  cloister: [0xffeec8, 0.26, 0.42],
 };
 
 let beam: HTMLCanvasElement | null = null;

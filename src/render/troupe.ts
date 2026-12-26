@@ -47,7 +47,7 @@ function apart(
   s: Shown,
   { reach, middle }: typeof ROOM,
   draw: (h: G) => void,
-  lay: (h: HTMLCanvasElement) => void,
+  lay: (stamp: (dx: number, dy: number) => void, k: number) => void,
 ): void {
   const { a, b } = g.getTransform();
   const k = Math.hypot(a, b);
@@ -63,7 +63,8 @@ function apart(
   g.imageSmoothingEnabled = true;
   g.translate(x, y);
   g.scale(w / side, w / side);
-  lay(layer);
+  // The layer is as large as the largest figure so far, so only this one's part of it counts.
+  lay((dx, dy) => g.drawImage(layer, 0, 0, side, side, dx, dy, side, side), k);
   g.restore();
 }
 
@@ -104,11 +105,9 @@ export class Troupe {
         how,
         room,
         (h) => p.puppet.draw(h, stand, rim),
-        (img) => {
-          const px = (RIM * img.width) / (room.reach * 2 * (how.size ?? 1));
-
+        (stamp, k) => {
           for (let i = 0; i < 8; i++)
-            g.drawImage(img, Math.cos((i * Math.PI) / 4) * px, Math.sin((i * Math.PI) / 4) * px);
+            stamp(Math.cos((i * Math.PI) / 4) * RIM * k, Math.sin((i * Math.PI) / 4) * RIM * k);
         },
       );
     if (alpha >= 1 && g.globalAlpha >= 1) return p.puppet.draw(g, stand, flat);
@@ -117,9 +116,9 @@ export class Troupe {
       how,
       room,
       (h) => p.puppet.draw(h, stand, flat),
-      (img) => {
+      (stamp) => {
         g.globalAlpha *= alpha;
-        g.drawImage(img, 0, 0);
+        stamp(0, 0);
       },
     );
   }
