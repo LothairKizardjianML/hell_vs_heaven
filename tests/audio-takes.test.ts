@@ -4,7 +4,7 @@ import type { Mixer } from '../src/audio/engine';
 import { PIECES, type TrackId } from '../src/audio/music/pieces';
 import type { Piece } from '../src/audio/music/score';
 import { RECORDINGS, blend, type Recording, type Take } from '../src/audio/music/takes';
-import { Playback, SEAM } from '../src/audio/player';
+import { LEAD, Playback, TRAIL } from '../src/audio/player';
 import { SESSIONS } from '../tools/takes';
 
 const DIR = new URL('../src/audio/takes/', import.meta.url);
@@ -83,10 +83,11 @@ describe('a recording on its way round', () => {
     for (let t = 100; t < 300; t += 0.09) p.tick(t, 0);
     expect(starts[0]).toEqual([100, 0]);
     // It ends at 170, then every 60 seconds.
-    const lead = SEAM / 2;
-    expect(starts.slice(1).map(([at]) => at + lead)).toEqual([170, 230, 290]);
-    for (const [, offset] of starts.slice(1)) expect(offset + lead).toBeCloseTo(10);
-    for (const [, sec] of curves) expect(sec).toBeCloseTo(SEAM);
+    [170, 230, 290].forEach((end, i) => {
+      expect(starts[i + 1][0] + LEAD).toBeCloseTo(end);
+      expect(starts[i + 1][1] + LEAD).toBeCloseTo(10);
+    });
+    for (const [, sec] of curves) expect(sec).toBeCloseTo(LEAD + TRAIL);
   });
 
   it('starts at its very beginning if that is where it goes back to', () => {

@@ -14,8 +14,8 @@ import wave
 
 import numpy as np
 
-# As in `src/audio/player.ts`: both ends of a round are heard for this long.
-SEAM = 1.6
+# As in `src/audio/player.ts`: for this long after the end of a round, both its ends are heard.
+TRAIL = 1.3
 LOUD = -17.0
 RATE = 48000
 
@@ -64,9 +64,9 @@ def main():
     source, out = sys.argv[1], sys.argv[4]
     start, end = float(sys.argv[2]), float(sys.argv[3])
     x = read(source)
-    stop = int((end + SEAM / 2 + 0.3) * RATE)
+    stop = int((end + TRAIL + 0.3) * RATE)
     assert stop <= len(x), "The recording is too short for its round."
-    a, b = [x[int(max(0, t) * RATE) :][: int(SEAM * RATE)] for t in (start, end)]
+    a, b = [x[int(t * RATE) :][: int(TRAIL * RATE)] for t in (start, end)]
     fit = float(pitches(a) @ pitches(b))
     step = loudness(b) - loudness(a)
     x = x[:stop] * 10 ** ((LOUD - loudness(x[:stop])) / 20)

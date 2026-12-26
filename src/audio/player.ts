@@ -12,8 +12,12 @@ const FILES = import.meta.glob<string>('./takes/*.m4a', {
   import: 'default',
 });
 
-/** Seconds in which both ends of a round are heard. */
-export const SEAM = 1.6;
+/**
+ * Seconds around the end of a round in which both its ends are heard. Nearly all of it comes after the
+ * end, where both play the same notes.
+ */
+export const LEAD = 0.15;
+export const TRAIL = 1.3;
 /** Seconds that a round is handed out ahead of time. Hidden pages only wake up once a second. */
 const AHEAD = 2.5;
 /** Recordings that are kept open. One of a minute and a half weighs 30 MB. */
@@ -110,14 +114,14 @@ export class Playback {
     if (now + AHEAD < this.ends) return;
     const { from, to } = this.rows[0].take;
     // A page that slept through the end starts again as soon as it can.
-    const end = Math.max(this.ends, now + SEAM);
-    const lead = Math.min(SEAM / 2, from);
-    const [begin, over] = [end - lead, lead + SEAM / 2];
+    const end = Math.max(this.ends, now + LEAD * 2);
+    const lead = Math.min(LEAD, from);
+    const [begin, over] = [end - lead, lead + TRAIL];
     for (const { fade, src } of this.last) {
       fade.gain.setValueCurveAtTime(FALL, begin, over);
       src.stop(begin + over + 0.05);
     }
-    this.round(begin, from - lead, lead ? over : 0);
+    this.round(begin, from - lead, over);
     this.ends = end + to - from;
   }
 

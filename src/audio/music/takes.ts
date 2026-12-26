@@ -24,7 +24,8 @@ export interface Recording {
 }
 
 export const RECORDINGS: Partial<Record<TrackId, Recording>> = {
-  menu: { calm: { file: 'menu', from: 0, to: 167.796 } },
+  menu: { calm: { file: 'menu', from: 0, to: 167.796, gain: 1.3 } },
+  moloch: { calm: { file: 'moloch', from: 7.382, to: 80.406 } },
 };
 
 /** How far a fight is from calm to hot, for the two recordings of it. */
