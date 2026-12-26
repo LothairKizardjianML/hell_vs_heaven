@@ -5,13 +5,19 @@ import { LEAD, instrument, roundOf, type InstrumentId } from './music/instrument
 import { into, touch } from './music/touch';
 import { PIECES, type TrackId } from './music/pieces';
 import { perform, presence, type Bar, type Note, type Part, type Piece } from './music/score';
+import { RECORDINGS } from './music/takes';
+import { Playback, open } from './player';
 import { scenery, tendScenery } from './scenery';
 import { tendDrones } from './sfx';
 
 /**
- * Leads the orchestra. It reads a few bars ahead, gives each note to the players just before it is
- * due, and brings parts in and out as the fight gets hotter or cools down.
+ * Leads the orchestra, which has recorded its pieces. Where a recording cannot be had, it plays from
+ * the score: it reads a few bars ahead, gives each note to the players just before it is due, and
+ * brings parts in and out as the fight gets hotter or cools down.
  */
+
+/** Seconds that a recording may take to arrive before the piece is played from the score. */
+const PATIENCE = 9;
 
 /** Seconds that notes are handed out ahead of time. A busy frame must not make a gap. */
 const AHEAD = 0.45;
@@ -206,8 +212,10 @@ const ready = (piece: Piece): boolean => {
 
 let wanted: TrackId | null = null;
 let mute: ReadonlySet<number> | null = null;
-let playing: { id: TrackId; piece: Piece; show: Performance } | null = null;
+let playing: { id: TrackId; late: boolean; show: Performance | Playback } | null = null;
 let notBefore = 0;
+/** When the piece that is wanted now was first asked for. */
+let since = 0;
 let timer = 0;
 
 /** What each listener thinks of the fight, and when it last said so. */
@@ -244,6 +252,15 @@ function feel(now: number): number {
 const isLate = (id: TrackId): boolean =>
   fixedLate || [...opinions.values()].some((o) => o.late === id);
 
+/** When the boss of the piece that plays lost half its life, until the second half begins. */
+let roar = 0;
+
+/** Sends for the recordings of a piece, so that they are here when it is their turn. */
+function fetchAhead(m: Mixer, id: TrackId): void {
+  const known = mute ? undefined : RECORDINGS[id];
+  for (const take of [known?.calm, known?.hot, known?.second]) if (take) open(m, take.file);
+}
+
 /** Asks for the instruments of a piece, those of its second half after the others. */
 function call(piece: Piece): void {
   const who = (p: Piece): string[] => p.parts.map((q) => q.who);
@@ -251,11 +268,31 @@ function call(piece: Piece): void {
   hurry('note', who(piece));
 }
 
-function begin(id: TrackId, piece: Piece, from: number): void {
-  const m = getMixer();
-  if (!m) return;
+/**
+ * Starts a piece at `from`, if it can. A recording is waited for. If it does not come, the piece is
+ * played from the score as soon as its instruments are there.
+ */
+function begin(m: Mixer, id: TrackId, late: boolean, from: number, waited: number): boolean {
+  const whole: Piece = PIECES[id];
+  const piece = late && whole.second ? whole.second : whole;
+  const known = mute ? undefined : RECORDINGS[id];
+  const takes = known && (late ? [known.second ?? known.calm] : [known.calm, known.hot]);
+  const rows = (takes ?? []).flatMap((take) =>
+    take ? [{ take, buffer: open(m, take.file) }] : [],
+  );
+  if (rows.length && rows.every((r) => r.buffer !== undefined) && waited < PATIENCE) {
+    const here = rows.flatMap(({ take, buffer }) => (buffer ? [{ take, buffer }] : []));
+    if (here.length < rows.length) return false;
+    playing = { id, late, show: new Playback(m, here, from) };
+    return true;
+  }
+  if (!ready(piece)) {
+    call(whole);
+    return false;
+  }
   const seed = Math.floor(Math.random() * 1e9);
-  playing = { id, piece, show: new Performance(m, piece, from, seed, mute) };
+  playing = { id, late, show: new Performance(m, piece, from, seed, mute) };
+  return true;
 }
 
 function tick(): void {
@@ -271,18 +308,26 @@ function tick(): void {
       playing.show.end(now, 1.6);
       playing = null;
       notBefore = now + 1.1 + (whole?.wait ?? 0);
+      since = now;
     }
     if (wanted && whole) {
-      const piece = whole.second && isLate(wanted) ? whole.second : whole;
-      if (!ready(piece)) call(whole);
-      else if (now >= notBefore) begin(wanted, piece, now + 0.15);
+      const late = !!whole.second && isLate(wanted);
+      since ||= now;
+      if (now >= notBefore) begin(m, wanted, late, now + 0.15, now - since);
+      // It is sent for during the silence before it.
+      else fetchAhead(m, wanted);
     }
-  } else if (playing && whole?.second && playing.piece === whole && isLate(playing.id)) {
+  } else if (playing && whole?.second && !playing.late && isLate(playing.id)) {
     // It roars, everything stops, and what comes after the breath is another fight.
-    if (ready(whole.second)) {
-      playing.show.end(now, 0.5);
-      begin(playing.id, whole.second, now + (whole.second.wait ?? 1));
-    } else call(whole);
+    const { show } = playing;
+    roar ||= now;
+    if (begin(m, playing.id, true, now + (whole.second.wait ?? 1), now - roar)) {
+      show.end(now, 0.5);
+      roar = 0;
+    }
+  } else if (playing && whole?.second && !playing.late) {
+    roar = 0;
+    fetchAhead(m, playing.id);
   }
   playing?.show.tick(now, k);
 }
@@ -290,11 +335,12 @@ function tick(): void {
 export const music = {
   /** Changes to another piece. The old one gets a moment to end. */
   play(id: TrackId | null): void {
+    if (id !== wanted) since = 0;
     wanted = id;
     if (id === 'menu') scenery('title');
     if (!timer && typeof AudioContext !== 'undefined') timer = window.setInterval(tick, TICK);
   },
-  /** Plays it again from the start with some parts left out, for the listening page. */
+  /** Plays from the score, with some parts left out, for the listening page. */
   leaveOut(parts: ReadonlySet<number> | null): void {
     mute = parts;
   },
@@ -303,7 +349,7 @@ export const music = {
   },
   /** Whether a boss has driven it into its second half. */
   get late(): boolean {
-    return !!playing && playing.piece !== PIECES[playing.id];
+    return !!playing?.late;
   },
   get playing(): TrackId | null {
     return playing?.id ?? null;

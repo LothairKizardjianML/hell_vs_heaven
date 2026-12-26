@@ -197,21 +197,32 @@ function work(): void {
   share();
 }
 
-/** Starts making everything. Call it once, as early as possible. */
+/**
+ * Starts making everything but the instruments, since the music is recorded. Call it once, as early as
+ * possible.
+ */
 export function openBank(): void {
   if (!canHear() || asked.size > 0) return;
-  queue = orders();
+  queue = orders().filter((o) => o.kind !== 'note');
   for (const o of queue) asked.add(o.id);
   work();
 }
 
 /**
  * Moves what is needed right now to the front: everything whose name starts with one of these. Only what
- * every fight needs stays before it.
+ * every fight needs stays before it. An instrument is only made once a piece is played from the score.
  */
 export function hurry(kind: Order['kind'], heads: readonly string[]): void {
   if (kind === 'sound')
     for (const [id, list] of takes) if (heads.some((h) => id.startsWith(h))) warm(...list);
+  if (kind === 'note' && canHear() && heads.some((h) => !asked.has(`note ${h}`))) {
+    const more = orders().filter(
+      (o) => o.kind === kind && !asked.has(`note ${o.id}`) && heads.some((h) => o.id.startsWith(h)),
+    );
+    for (const o of more) asked.add(`note ${o.id}`);
+    queue.push(...more.map((o) => ({ ...o, core: false })));
+    if (more.length) work();
+  }
   if (!queue.length) return;
   const now = queue.filter(
     (o) => !o.core && o.kind === kind && heads.some((h) => o.id.startsWith(h)),

@@ -11,3 +11,7 @@ coverage
 # Local agent skills and the PixelFX checkout
 .claude/skills/
 .tools/
+
+# Recorded instruments, fetched by tools/samples.py
+samples/
+__pycache__/

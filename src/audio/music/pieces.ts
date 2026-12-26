@@ -19,32 +19,59 @@ const FALL_CHORDS = {
   B: 'F C7 Gm A Dm Bb Gm:2 A:1 Dm',
 };
 
+/** The Fall as everybody sings it, once. */
+const RISE = {
+  A: "f D4:1.5 E4:.5 F4 | A4:2 G4 | ' Bb4:1.5 A4:.5 E4 | F4:3 | ' G4:1.5 F4:.5 Bb3 | D4:2 C4 | ' Eb4:1.5 D4:.5 A3 | D4:3",
+  B: "ff F4:1.5 G4:.5 A4 | C5:2 Bb4 | ' A4:1.5 G4:.5 D4 | E4:3 | ' F4:1.5 G4:.5 A4 | D5:2 C5 | ' f Bb4:1.5 A4:.5 C#4 | D4:3>",
+};
+
 const title: Piece = {
   gain: 2.6,
   bpm: 52,
   meter: 3,
-  free: 1,
+  free: 0.8,
   chords: {
     ...FALL_CHORDS,
     intro: 'Dm Bb/D Gm/D Dm Dm Bb/D Asus4 A',
+    // The ground begins to move.
+    climb: 'Dm Bb/D Gm/D A',
     // Nothing but the hall, and a bell.
     still: 'D5 D5 D5 D5',
   },
-  form: [
-    'intro',
-    'A:cello',
-    'still',
-    'A:voice',
-    'B:cello+low',
-    'still',
-    'B:voice+low',
-    'A:cello+low',
-    'still',
-  ],
+  form: ['intro', 'A:cello', 'B:voice+low', 'climb', 'A:all', 'B:all', 'A:cello+low', 'still'],
   again: 0,
   parts: [
     { who: 'cello', kind: 'line', role: 'cello', gain: 1, pan: -0.15, play: FALL },
     { who: 'soprano', kind: 'line', role: 'voice', gain: 0.62, pan: 0.2, shift: 1, play: FALL },
+    { who: 'corni', kind: 'line', role: 'all', gain: 1.15, pan: 0.2, play: RISE },
+    { who: 'women', kind: 'line', role: 'all', gain: 0.95, shift: 1, play: RISE },
+    {
+      who: 'strings',
+      kind: 'line',
+      role: 'all',
+      gain: 0.8,
+      pan: -0.1,
+      shift: 1,
+      play: { B: RISE.B },
+    },
+    {
+      who: 'trombones',
+      kind: 'pad',
+      role: 'all',
+      gain: 0.55,
+      voices: 3,
+      around: 50,
+      play: { A: 'mf', B: 'f' },
+    },
+    {
+      who: 'men',
+      kind: 'pad',
+      role: 'all',
+      gain: 0.8,
+      voices: 4,
+      around: 53,
+      play: { A: 'mf', B: 'f' },
+    },
     {
       who: 'harp',
       kind: 'harp',
@@ -57,15 +84,62 @@ const title: Piece = {
       },
     },
     { who: 'women', kind: 'pad', gain: 0.55, voices: 3, around: 67, play: { intro: 'pp', B: 'p' } },
-    { who: 'strings', kind: 'pad', gain: 0.6, voices: 3, around: 62, play: { A: 'pp', B: 'p' } },
+    {
+      who: 'strings',
+      kind: 'pad',
+      gain: 0.6,
+      voices: 3,
+      around: 62,
+      play: { climb: 'mp', A: 'pp', B: 'p' },
+    },
     { who: 'basses', kind: 'bass', role: 'low', gain: 0.8, play: { A: 'p r:3', B: 'mp r:3' } },
     { who: 'basses', kind: 'bass', gain: 0.5, play: { intro: 'pp r:3', still: 'pp r:3' } },
+    // Under the slow tune everything walks four times as fast.
+    {
+      who: 'basses',
+      kind: 'bass',
+      role: 'all',
+      gain: 0.9,
+      play: { '*': 'mf r:.5 r:.25 r:.25 r:.5 r:.5 f:.5 r:.5' },
+    },
+    {
+      who: 'basses',
+      kind: 'bass',
+      gain: 0.7,
+      play: { climb: 'mp r:.5 r:.25 r:.25 r:.5 r:.5 f:.5 r:.5' },
+    },
+    {
+      who: 'timpani',
+      kind: 'line',
+      gain: 0.7,
+      play: {
+        climb:
+          'p D3 _:2 | mp D3 _ D3 | mf D3 _ D3:.5 D3:.5 | f A2:.5 A2:.5 A2:.5 A2:.5 A2:.25 A2:.25 A2:.25 A2:.25',
+      },
+    },
+    {
+      who: 'gran',
+      kind: 'drum',
+      role: 'all',
+      gain: 0.6,
+      play: { '*': 'X.....o..... X.....o...o.' },
+    },
+    {
+      who: 'tam',
+      kind: 'drum',
+      role: 'all',
+      gain: 0.45,
+      pan: -0.3,
+      play: {
+        '*': 'x_______________________________________________________________________________________________',
+      },
+    },
     {
       who: 'bell',
       kind: 'line',
       gain: 0.5,
       pan: -0.4,
-      play: { still: 'p _:3 D3:3 _:6', intro: 'pp D3:3 _:21' },
+      play: { still: 'p _:3 D3:3 _:6', intro: 'pp D3:3 _:21', climb: 'mp D3:3 _:9' },
     },
   ],
 };
