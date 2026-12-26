@@ -43,8 +43,8 @@ def first():
         cs = chords(CA, m)
         for w, octave, db in who:
             s.add(w, line(A if step < 2 else STRUCK), shift=octave, db=db, lead=True)
-        s.add("violins", line(FALL), db=2)
-        s.add("violas", line(FALL), db=1)
+        s.add("violins", line(FALL), db=6)
+        s.add("violas", line(FALL), db=4)
         s.add("celli", line(FALL), shift=-1, db=1)
         # The weight.
         s.add("trombones", line("fff _:8 Bb2:2^> _:8 Eb3:2^> _:8 B2:2^> _:8 Eb3:2^>"), db=3)
@@ -59,25 +59,25 @@ def first():
         s.add("basses.trem", bass(cs, "mp", 26), db=1)
         if step:
             # The hotter it gets, the less it can pretend.
-            s.add("celli.wood", figure(cs, "0_00_0__0_ 00_0_00_0_", "f", 39, m), db=2)
+            s.add("celli.wood", figure(cs, "0_00_0__0_ 00_0_00_0_", "f", 39, m), db=5)
             s.add("basses", figure(cs, "0_00_0__0_ 00_0_00_0_", "mf", 27, m))
-            s.add("frame", drums("x..x..x... X..x..x.xx", 8 * m, m, 0.9))
+            s.add("frame", drums("x..x..x... X..x..x.xx", 8 * m, m, 0.95), db=5)
             s.add("men", pad(cs, "mf", 3, 51, 5, ((0, 0.7), (1, 1.1))))
-            s.add("violins.trem", pad(cs, "mp", 3, 65, 5, ((0, 0.6), (1, 1.15))))
+            s.add("violins.trem", pad(cs, "mf", 3, 67, 5, ((0, 0.6), (1, 1.15))), db=4)
         if step == 2:
             s.add("celli", figure(cs, "0010100101 0010100121", "f", 39, m), db=1)
             s.add("violas", figure(cs, "0121012101", "f", 48, m))
             s.add("war", drums("x.....x... X..x....xx", 8 * m, m))
             s.add("women", pad(cs, "f", 3, 71, 5, ((0, 0.7), (1, 1.1))))
-            s.add("trumpets", line("f _:8 Bb4:2^< | ' B4:3^ _:5 Eb5:2^< | ' F#5:3^ _:5 F#5:2^< | ' F5:5^< | Eb5:3^ _:2"))
+            s.add("trumpets", line("f _:8 Bb4:2^< | ' B4:3^ _:5 Eb5:2^< | ' F#5:3^ _:5 F#5:2^< | ' F5:5^< | Eb5:3^ _:2"), db=4)
             s.add("clash", drums("..... ...X.", 8 * m, m))
         s.now += 8 * m
 
     still(0)
-    creep([("cello", 0, 6), ("celli", 0, 2), ("bass-clarinet", 0, 1)], 0)
+    creep([("cello", 0, 5), ("celli", 0, 0), ("bass-clarinet", 0, 1)], 0)
     still(1)
-    creep([("horns", 0, 4), ("celli", 0, 3)], 1)
-    creep([("horns", 1, 4), ("trombones", 0, 3), ("celli", 0, 1)], 2)
+    creep([("horns", 0, 2), ("celli", 0, 1)], 1)
+    creep([("horns", 1, 2), ("trombones", 0, 1), ("celli", 0, -1)], 2)
     s.dial = [(0, 4), (50, 2), (100, 0)]
     s.ring(0, s.now / m)
     return s

@@ -84,10 +84,11 @@ def first():
 
     def dance(text, cs, low, shade, shift=0):
         """Everybody who ever died of her, in a ring."""
-        s.add("fiddle", line(text.replace("mf", "f", 1)), db=5, shift=shift, lead=True)
-        s.add("violins", line(text.replace("mf", "f", 1)), db=3, shift=shift, lead=True)
-        s.add("horns", line(low.replace("mp", "ff")), db=0)
-        s.add("celli", line(low.replace("mp", "f")), db=1)
+        s.add("fiddle", line(text.replace("mf", "f", 1)), db=8, shift=shift, lead=True)
+        s.add("violins", line(text.replace("mf", "ff", 1)), db=6, shift=shift, lead=True)
+        s.add("horn", line(text.replace("mf", "f", 1)), db=5, shift=shift - 1, lead=True)
+        s.add("horns", line(low.replace("mp", "f")), db=-1)
+        s.add("celli", line(low.replace("mp", "f")), db=-1)
         s.add("women", line(shade.replace("mp", "f")), db=1)
         web(cs, 8, "f", 1)
         s.add("violas", figure(cs, "001200120012", "f", 48, m, stress=3), db=1)

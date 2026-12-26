@@ -53,7 +53,8 @@ def first():
         s.add("celli", line(head(0, 9)), db=4, lead=True)
         s.add("violas", line(head(0, 9)), db=2, lead=True)
         s.add("horns2", line(head(1, 9)), db=5, lead=True)
-        s.add("trombones", line(head(2, 9)), db=3, lead=True)
+        s.add("trombones", line(head(2, 9)), db=8, lead=True)
+        s.add("trumpets", line(head(2, 9)), db=1, lead=True)
         s.add("basses", figure(cs, "0_00_00_0", "f", 26, m, stress=3))
         if add:
             # The bows come after them.
@@ -111,9 +112,10 @@ def second():
         cs = lift(chords("Em Em F F Dm Dm F B", m), 1)
         pulse(s, 8, 1)
         s.add("clash", drums("X........ ......... ......... .........", 8 * m, m))
-        s.add("horns", line(ONE), up=1, db=4, lead=True)
-        s.add("horns2", line(TWO), up=1, db=6, lead=True)
-        s.add("trumpets", line(THREE), up=1, db=3, lead=True)
+        s.add("women", line(THREE), up=1, db=4, lead=True)
+        s.add("horns", line(ONE), up=1, db=7, lead=True)
+        s.add("horns2", line(TWO), up=1, db=9, lead=True)
+        s.add("trumpets", line(THREE), up=1, db=9, lead=True)
         s.add("trombones", pad(cs, "ff", 3, 48, 5, how="struck", join=False), db=1)
         s.add("tuba", bass(cs, "ff", 29, "struck"))
         s.add("celli", figure(cs, "0_00_00_0", "f", 36, m, stress=3), db=1)

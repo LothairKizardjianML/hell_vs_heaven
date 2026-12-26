@@ -209,7 +209,7 @@ export function showListeningRoom(canvas: HTMLElement): void {
     el('h2', { textContent: 'Music' }),
     el('p', {
       textContent:
-        'Heat is how fierce the fight is. The game sets it from the number of foes, how near they are, and the blows that land. The orchestra has recorded a calm and a heated version of most pieces. Played from the score instead, every part can be left out with a click, and those that are faded wait for more heat.',
+        'Heat is how fierce the fight is. The game sets it from the number of foes, how near they are, and the blows that land. The hunts and the duel have a calm and a heated recording. Played from the score instead, by synthesized instruments, every part can be left out with a click, and those that are faded wait for more heat.',
     }),
     choice(TRACKS, (id) => {
       track = id as TrackId | null;

@@ -136,7 +136,7 @@ def second():
         s.add("clash", drums("X........... ............ ............ ............", 8 * m, m))
         s.add("horns", line(B), up=2, db=5, lead=True)
         s.add("trombones", line(B), up=-10, db=3, lead=True)
-        s.add("women", line(B), up=14, db=3, lead=True)
+        s.add("women", line(B.replace("E5<", "E4<")), up=14, db=3, lead=True)
         if last:
             s.add("violins", line(B), up=14, db=3, lead=True)
             s.add("bells", line("ff C#4:3 | _:3 | A4:3 | _:3 | D4:3 | _:3 | G#4:3 | _:3"))
