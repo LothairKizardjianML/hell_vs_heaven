@@ -1,12 +1,13 @@
 """Plays a score on recorded instruments and writes it down.
 
-    python3 tools/orchestra/play.py <piece> <out.wav> [--from bar] [--to bar] [--only horns,men]
+    python3 tools/orchestra/play.py <piece>[:<kind>] <out.wav> [--from bar] [--to bar] [--only horns,men]
 
-Every note is a person who was recorded on that note, or at most a few half steps from it.
+A fight has two kinds, `calm` and `hot`, and a boss has a `second` half. Every note is a person who was recorded on that note, or at most a few half steps from it.
 """
 
 import argparse
 import importlib
+import json
 import sys
 import wave
 import zlib
@@ -128,6 +129,17 @@ def kept(job, piece):
     said = repr((part, starts.round(5).tolist(), ends.round(5).tolist(), total, replace(p, db=0)))
     name = f"{part.who}{'~' if part.far else ''}"
     return KEPT / piece / f"{name}-{zlib.crc32(CODE + said.encode()):08x}.npy"
+
+
+def out_of_reach(part):
+    """Notes for which nobody was recorded near enough. They would be missing without a word."""
+    p, lost = PLAYERS[part.who], set()
+    for n in part.notes:
+        desks = p.held if p.held and n.how != "short" else p.short or p.held
+        near = [abs(pick(d.soft, n.midi, 0, 0)[1]) for d in desks]
+        if min(near) > (4.6 if p.held else 6.5):
+            lost.add(n.midi)
+    return lost
 
 
 def perform(task):
@@ -283,7 +295,8 @@ def main():
     a.add_argument("--to", dest="last", type=float)
     a.add_argument("--only")
     o = a.parse_args()
-    s = importlib.import_module(f"pieces.{o.piece}").write()
+    piece, _, kind = o.piece.partition(":")
+    s = importlib.import_module(f"pieces.{piece}").write(kind or "calm")
     lo = o.first * s.meter
     hi = o.last * s.meter if o.last else max(n.beat + n.len for p in s.parts for n in p.notes)
     zero = s.seconds(np.array([lo]))[0]
@@ -301,19 +314,47 @@ def main():
     jobs.sort(key=lambda j: -len(j[0].notes))
     n = int(total * RATE)
     mix = np.zeros((n, 2), np.float32)
-    tasks = [(j, kept(j, o.piece)) for j in jobs]
+    for part, *_ in jobs:
+        if lost := out_of_reach(part):
+            print(f"  {part.who} cannot play {sorted(lost)}")
+    tasks = [(j, kept(j, piece)) for j in jobs]
+    tunes = {}
+    for a, b, low, high, who in s.leads:
+        if lo <= a < hi:
+            tune = tunes.setdefault(a, dict(end=b, low=low, high=high, who=set()))
+            tune.update(end=max(b, tune["end"]), low=min(low, tune["low"]), high=max(high, tune["high"]))
+            tune["who"].add(who)
+    for a, tune in tunes.items():
+        tune["from"], tune["to"] = [int((t - zero + 0.25) * RATE) for t in s.seconds(np.array([a, tune["end"]]))]
+        tune["sound"] = 0
     with Pool(4) as pool:
         for who, far, file in pool.imap_unordered(perform, tasks, chunksize=1):
             x = np.load(file) * 10 ** (PLAYERS[who].db / 20)
             mix += x
+            for tune in tunes.values():
+                if (who, far) in tune["who"]:
+                    tune["sound"] = tune["sound"] + x[tune["from"] : tune["to"]].mean(1)
             w = RATE // 2
             level = 10 * np.log10((x[: n // w * w] ** 2).mean(1).reshape(-1, w).mean(1) + 1e-12)
             on = level[level > level.max() - 30]
             print(f"  {who + ('~' if far else ''):14s} most {level.max():6.1f} dB, usually {np.median(on):6.1f}")
-    if not o.only and not o.first and not o.last:
-        for old in set((KEPT / o.piece).glob("*.npy")) - {f for _, f in tasks}:
-            old.unlink()
+    for a, tune in sorted(tunes.items()):
+        # The tune against everybody else, where its notes and their first overtones are.
+        ours = tune["sound"]
+        rest = mix[tune["from"] : tune["to"]].mean(1)[: len(ours)] - ours
+        f = np.fft.rfftfreq(len(ours), 1 / RATE)
+        low, high = [440 * 2 ** ((m - 69) / 12) for m in (tune["low"], tune["high"])]
+        band = (f > low * 0.95) & (f < min(high * 4, 6000))
+        over = [10 * np.log10((np.abs(np.fft.rfft(y)[band]) ** 2).sum() + 1e-9) for y in (ours, rest)]
+        print(f"  bar {a / s.meter:5.1f}: the tune stands {over[0] - over[1]:+5.1f} dB over the rest ({', '.join(sorted(w for w, _ in tune['who']))})")
+    (KEPT / f"{piece}-{kind or 'calm'}.json").write_text(json.dumps([[j[0].who, j[0].far, str(f)] for j, f in tasks]))
     print(f"together: peak {np.abs(mix).max():.2f}")
+    if s.dial:
+        # It turns within the last second before the beat.
+        when = s.seconds(np.array([b for b, _ in s.dial], float)) - zero + 0.25
+        db = [d for _, d in s.dial]
+        at = [t for w in when[1:] for t in (w - 1, w)]
+        mix *= 10 ** (np.interp(np.arange(len(mix)) / RATE, at, [d for d in db for _ in (0, 1)][1:-1])[:, None] / 20)
     mix = glue(tone(mix * 0.5))
     mix *= 0.8 / np.abs(mix).max()
     save(o.out, mix)

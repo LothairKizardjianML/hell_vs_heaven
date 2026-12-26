@@ -5,7 +5,7 @@
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -46,14 +46,32 @@ class Score:
     # Beats at which time gives way, and by how much: (from, to, factor).
     holds: list = field(default_factory=list)
     loop: tuple = (0, 0)
+    now: float = 0
+    # The hand on the dial: from each beat on, how many dB the whole orchestra is turned up.
+    dial: list = field(default_factory=list)
+    # Who has the tune, and when: (from, to, lowest note, highest note, (who, far)).
+    leads: list = field(default_factory=list)
 
-    def add(self, who, notes, at=0, db=0.0, far=0.0, shift=0):
-        moved = [Note(n.beat + at, n.len, n.midi + 12 * shift, n.force, n.how, n.tied, n.shape, db) for n in notes]
+    def add(self, who, notes, at=None, db=0.0, far=0.0, shift=0, up=0, lead=False):
+        """`shift` is in octaves, `up` in half steps. A lead is told apart so that its balance can be checked.
+        Without `at` it begins where the section that is being written begins: at the beat `now`."""
+        at = self.now if at is None else at
+        moved = [Note(n.beat + at, n.len, n.midi + 12 * shift + up, n.force, n.how, n.tied, n.shape, db) for n in notes]
+        if lead:
+            pitches = [n.midi for n in moved]
+            self.leads.append((moved[0].beat, moved[-1].beat + moved[-1].len, min(pitches), max(pitches), (who, far)))
         for p in self.parts:
             if (p.who, p.far) == (who, far):
                 p.notes += moved
                 return
         self.parts.append(Part(who, moved, far))
+
+    def ring(self, first, last):
+        """It goes round from the bar `last` to the bar `first`: what is heard after the end is what is heard there."""
+        self.loop = (first, last)
+        a, away, size = first * self.meter, (last - first) * self.meter, np.ceil(2.2 * self.bpm / 60)
+        for p in self.parts:
+            p.notes += [replace(n, beat=n.beat + away) for n in p.notes if a <= n.beat < a + size]
 
     def seconds(self, beat):
         """When a beat falls. A hold stretches the beats inside it, slowly in and slowly out."""
@@ -137,6 +155,10 @@ def chords(text, meter=4):
     return out
 
 
+def lift(cs, up):
+    return [Chord(c.at, c.len, (c.bass + up) % 12, tuple((t + up) % 12 for t in c.tones)) for c in cs]
+
+
 def near(tone, to):
     d = (tone - to) % 12
     return to + (d - 12 if d > 6 else d)
@@ -155,8 +177,9 @@ def pad(cs, level, voices=3, around=60, wide=5, shape=(), how="held", join=True)
             if free:
                 free.remove(tone)
             m = near(tone, round(to))
-            while m in now:
-                m += 12
+            if m in now:
+                m = min((q for q in range(int(spots[i]) - 11, int(spots[i]) + 12) if q % 12 in c.tones and q not in now),
+                        key=lambda q: abs(q - spots[i]))
             now.append(m)
         now.sort()
         for i, m in enumerate(now):
@@ -170,13 +193,18 @@ def pad(cs, level, voices=3, around=60, wide=5, shape=(), how="held", join=True)
     return out
 
 
+def bass(cs, level, low, how="held", shape=()):
+    """The lowest note of every chord, on the lowest octave from `low` on."""
+    return [Note(c.at, c.len, low + (c.bass - low) % 12, FORCE[level], how, False, shape) for c in cs]
+
+
 def chord_at(cs, beat):
     return [c for c in cs if c.at <= beat + 1e-6][-1]
 
 
-def figure(cs, text, level, low=36, meter=4, how="short", size=0.25, tail=1.0):
-    """A pattern that never stops, on the notes of the chord. `0` is the bass, `3` the next octave up or so;
-    a capital in the beat pattern is not needed: whatever falls on a beat is leaned on."""
+def figure(cs, text, level, low=36, meter=4, how="short", size=0.25, tail=1.0, stress=1):
+    """A pattern that never stops, on the notes of the chord. `0` is the bass, `3` the next octave up or so.
+    Whatever falls on a multiple of `stress` beats is leaned on."""
     out, bars, end = [], words(text), cs[-1].at + cs[-1].len
     b = 0
     while b * meter < end - 1e-6:
@@ -187,11 +215,12 @@ def figure(cs, text, level, low=36, meter=4, how="short", size=0.25, tail=1.0):
                 continue
             beat = b * meter + i * step
             c = chord_at(cs, beat)
-            floor = near(c.bass, low)
+            # `low` is the lowest that they can play.
+            floor = low + (c.bass - low) % 12
             ladder = sorted({(t - floor) % 12 for t in c.tones})
             n = int(ch)
             m = floor + ladder[n % len(ladder)] + 12 * (n // len(ladder))
-            weight = 1.0 if i == 0 else 0.93 if beat % 1 < 1e-6 else 0.78
+            weight = 1.0 if i == 0 else 0.93 if (beat - b * meter) % stress < 1e-6 else 0.78
             out.append(Note(beat, max(size, step) * tail, m, FORCE[level] * weight, how))
         b += 1
     return out

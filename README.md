@@ -150,8 +150,8 @@ TypeScript and Canvas 2D, with no runtime dependencies.
   for each of them.
 - **Nearly all assets are made in code.** Champions, foes and lords are painted by `src/puppet/`. Icons
   and lettering are drawn by `src/art/`, the ground by `src/scenery/`. Sound effects are
-  synthesized by `src/audio/`. The music was written for the game, and recorded by an AI from its
-  scores, see [Music](#music). Some hit, magic and fire effects come from
+  synthesized by `src/audio/`. The music was written for the game and is played on recorded instruments,
+  see [Music](#music). Some hit, magic and fire effects come from
   [pixelfx](https://github.com/patch-gg/pixelfx) (MIT), kept in `src/vendor/pixelfx`. The only pictures
   that were not made here are the paintings and the photograph of rock listed under
   [Sources](#sources). The look is described in [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md).
@@ -200,9 +200,12 @@ does the same for 40 seconds of a piece. Both write WAV files if a folder is nam
 
 ### Music
 
-**Real players.** The music is moving to an orchestra of recorded musicians: every note is a person who
-was recorded on that note. "Lord of Hell" (`moloch`) is the first piece. `tools/orchestra` reads a score,
-picks a recording for every note, seats the players in a stone hall and mixes them.
+Every note is a person who was recorded on that note. `tools/orchestra` reads a score, picks a recording
+for each note, seats the players in a stone hall and mixes them. French horns lead most of it. Each boss
+has a key, a pulse and an instrument of its own: a bass clarinet and a lone violin for Vexa, three packs
+that hunt each other for Cerberus, low strings and silence for the gargoyle, trombones for the dragon, a
+choir for Seraphine, glass and harmonics for the wheel of eyes, a flute and hooves for the ram, trumpets
+for the archangel, an organ for Justicar.
 
 | Step                                                                        | What it does                              |
 | --------------------------------------------------------------------------- | ----------------------------------------- |
@@ -216,23 +219,12 @@ Westlund and others ([CC Sampling Plus 1.0](https://creativecommons.org/licenses
 [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and
 [VCSL](https://github.com/sgossner/VCSL) by Versilian Studios (both CC0).
 
-**The title and the hunt in Hell are still played by an AI,** until they are recorded again. They are
-[ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) (MIT), a model that plays music, run on an
-ordinary laptop with [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp). The pieces are not
-its own: tunes, chords and pace are written in `src/audio/music/pieces.ts` and `bosses.ts`. For each
-recording it got a sketch, played from the score by the game's own instruments, and a few words about
-who plays and how.
-
-| Step                                                                | What it does                      |
-| ------------------------------------------------------------------- | --------------------------------- |
-| `npx vite-node tools/music.ts take moloch out`                      | Writes the sketch and the request |
-| `ace-synth --models … --src-audio moloch.wav --request moloch.json` | The orchestra plays it            |
-| `python3 tools/master.py moloch0.wav <from> <to> moloch.m4a`        | Trims it and sets its loudness    |
-
-`tools/takes.ts` lists what the orchestra was told, and `src/audio/music/takes.ts` where each recording
-goes round. The hunts and the duel have two recordings of the same bars, a calm one and a heated one,
-and the fight fades between them. If a recording cannot be loaded, `conductor.ts` plays the piece from
-its score with synthesized instruments. In `/?listen` you can hear both.
+The hunts and the duel have two recordings of the same bars, a calm one and a heated one
+(`play.py hell` and `play.py hell:hot`), and the fight fades between them. A boss that has lost half its
+life gets a second piece (`play.py moloch:second`). `play.py` prints where each recording goes round, how
+far the tune stands over everybody else, and which notes nobody can play. `src/audio/music/takes.ts` tells
+the game about it. If a recording cannot be loaded, `conductor.ts` plays the piece from the scores in
+`src/audio/music` with synthesized instruments. In `/?listen` you can hear both.
 
 Checks: `npm test`, `npm run lint`, `npm run typecheck`.
 

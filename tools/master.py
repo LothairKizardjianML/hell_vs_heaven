@@ -1,11 +1,10 @@
 """Makes the file that the game plays from what the orchestra recorded.
 
-    python3 tools/master.py <recorded.wav> <from> <to> <out.m4a> [<rest.wav> <at> <back>]
+    python3 tools/master.py <recorded.wav> <from> <to> <out.m4a>
 
 It cuts the recording a little after the end of its round, brings it to one loudness, holds back the
 highest peaks, and packs it as AAC with the encoder of macOS. It also tells how well the end of the
-round fits its start. A second recording takes over at the second `at`, up to the end of the round, where
-the first goes on from its own second `back`.
+round fits its start.
 """
 
 import subprocess
@@ -17,8 +16,6 @@ import numpy as np
 
 # As in `src/audio/player.ts`: for this long after the end of a round, both its ends are heard.
 TRAIL = 1.3
-# Seconds in which one recording fades into another.
-JOIN = 0.8
 LOUD = -17.0
 RATE = 48000
 
@@ -77,23 +74,10 @@ def pitches(x):
     return c / np.linalg.norm(c)
 
 
-def join(a, b, at):
-    """Goes from one recording to another, while both of them play the same."""
-    i, n = int(at * RATE), int(JOIN * RATE)
-    k = np.linspace(0, np.pi / 2, n)[:, None]
-    return np.concatenate([a[:i], a[i : i + n] * np.cos(k) + b[:n] * np.sin(k), b[n:]])
-
-
 def main():
     source, out = sys.argv[1], sys.argv[4]
     start, end = float(sys.argv[2]), float(sys.argv[3])
     x = read(source)
-    if len(sys.argv) > 6:
-        rest, at, back = read(sys.argv[5]), float(sys.argv[6]), float(sys.argv[7])
-        i, n = int(at * RATE), 12 * RATE
-        rest *= 10 ** ((loudness(x[i : i + n]) - loudness(rest[:n])) / 20)
-        # Back before the end, or the next bar of the second would still be heard.
-        x = join(join(x, rest, at), x[int((back - JOIN) * RATE) :], end - JOIN)
     stop = int((end + TRAIL + 0.3) * RATE)
     assert stop <= len(x), "The recording is too short for its round."
     x = even(x[:stop] * 10 ** ((LOUD - loudness(x[:stop])) / 20))

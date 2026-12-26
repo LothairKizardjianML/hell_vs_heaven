@@ -69,6 +69,25 @@ SETS = {
     "celli3": (V + "Strings/Cello Section/susvib", r"_v3_", "held"),
     "celli3.short": (V + "Strings/Cello Section/spic", r"_v2_", "short"),
     "bass3.short": (V + "Strings/Solo Contrabass/Spic", r"_v[23]_", "short"),
+    "violins1.pizz": ("sso/1st Violins", r"-piz-", "struck"),
+    "violins1.harm": ("sso/1st Violins", r"-hrm-", "held"),
+    "violas.pizz": ("sso/Violas", r"-piz-", "struck"),
+    "violas.harm": ("sso/Violas", r"-hrm-", "held"),
+    "violas.wood": ("sso/Violas", r"-col-", "struck"),
+    "celli.pizz": ("sso/Celli", r"-piz-", "struck"),
+    "celli.harm": ("sso/Celli", r"-hrm-", "held"),
+    "celli.wood": ("sso/Celli", r"-col-", "struck"),
+    "basses.pizz": ("sso/Basses", r"-piz-", "struck"),
+    "basses.wood": ("sso/Basses", r"-col-", "struck"),
+    "fiddle": ("sso/Violin", r"^violin-[a-g]#?\d\.wav", "held"),
+    "fiddle.short": ("sso/Violin", r"-spiccato-", "short"),
+    "flute": ("sso/Flute", r"", "held"),
+    "cor-anglais": ("sso/Cor Anglais", r"", "held"),
+    "bass-clarinet": ("sso/Bass Clarinet", r"", "held"),
+    "contrabassoon": ("sso/Contrabassoon", r"", "held"),
+    "celeste": ("sso/Celeste", r"-hard", "struck"),
+    "crotales": ("sso/Crotales", r"-ff", "struck"),
+    "glock": ("sso/Percussion", r"glockenspiel-", "struck"),
     "cello": ("sso/Cello", r"-sus-|cello-[a-g]", "held"),
     "men": ("sso/Chorus", r"-male-", "held"),
     "women": ("sso/Chorus", r"-female-", "held"),
@@ -82,6 +101,13 @@ SETS = {
     "timpani.roll": ("sso/Percussion", r"timpani-roll-(?!crsc)", "struck"),
     "timpani.cresc": ("sso/Percussion", r"timpani-roll-crsc", "struck"),
     "timpani.sso": ("sso/Percussion", r"timpani-f-", "struck"),
+    "frame": (STRUCK + "Frame Drum", r"HDrumL_(Hit|HitMuted)_v3", "struck"),
+    "frame.high": (STRUCK + "Frame Drum", r"HDrumS_(Hit|HitMuted)_v3", "struck"),
+    "log": (V + "VSCO 1 Percussion/varWood/log_drum", r"slitdrum[01]_ff", "struck"),
+    "log.high": (V + "VSCO 1 Percussion/varWood/log_drum", r"slitdrum[23]_ff", "struck"),
+    "block": (METAL + "Woodblock", r"_ff?(_|\.)|_vl2", "struck"),
+    "ratchet": ("sso/Percussion", r"ratchet", "struck"),
+    "triangle": ("sso/Percussion", r"triangle-opn", "struck"),
     "gran": (DRUM + "bass", r"bdrum3?_fff_", "struck"),
     "gran.mf": (DRUM + "bass", r"bdrum_(f|mp)_", "struck"),
     "gran2": (STRUCK + "Bass Drum 2", r"hit_ff?\.", "struck"),
@@ -102,14 +128,17 @@ SETS = {
     "organ": (P + "Aerophones/Edge-blown Aerophones/Pipe Organ/Loud", r"", "held"),
 }
 # Struck metal and skin have no plain overtones to tell their octave by.
-OCTAVES = {"bells": 1, "timpani.sso": 1, "timpani.roll": 1, "timpani.cresc": 1, "harp": 0}
+OCTAVES = {"bells": 1, "timpani.sso": 1, "timpani.roll": 1, "timpani.cresc": 1, "harp": 0,
+           "celeste": 0, "crotales": 0, "glock": 2}
+# The overtones of metal plates stand anywhere: only their first tone counts.
+PLATES = {"celeste", "crotales", "glock"}
 # Kettledrums are not named after their pitch. This is the strongest tone of each that has a clear one.
 KETTLES = {"7G": 39.92, "7E": 41.23, "7D": 41.72, "2A": 43.16, "7B": 43.6, "6J": 44.25, "7A": 44.62,
            "6I": 45.5, "3A": 45.94, "6H": 46.39, "6G": 47.32, "3B": 47.93, "6F": 48.88, "6E": 49.0,
            "6D": 50.23, "8B": 51.66, "2B": 52.08, "6B": 52.26}
 # Drums whose names carry no pitch.
 UNPITCHED = {"gran", "gran.mf", "gran2", "gran.roll", "gran.cresc", "war", "war.sticks", "tenor",
-             "tenor.mf", "clash", "cymbal.swell", "gong", "gong.mf", "tamtam", "anvil", "snare"}
+             "tenor.mf", "frame", "frame.high", "log", "log.high", "block", "ratchet", "triangle", "clash", "cymbal.swell", "gong", "gong.mf", "tamtam", "anvil", "snare"}
 
 
 def read(path):
@@ -173,14 +202,14 @@ def octave_of(m, rate, midi):
     return max((b for b in best if b[1] > top - 0.12), key=lambda b: b[0])
 
 
-def cents_of(m, rate, midi, most=65):
+def cents_of(m, rate, midi, most=65, overtones=8):
     """How many cents sharp it is, by where its overtones stand."""
     n = 1 << 19
     a = np.abs(np.fft.rfft(m * np.hanning(len(m)), n))
     cents = np.arange(-most, most + 1, 1.0)
     f = 440 * 2 ** ((midi - 69 + cents / 100) / 12)
     total = np.zeros(len(cents))
-    for h in range(1, 9):
+    for h in range(1, overtones + 1):
         if f[-1] * h < min(9000, rate / 2.2):
             row = np.interp(f * h, np.arange(len(a)) * rate / n, a)
             total += row / (a.max() + 1e-9) * min(1, 0.4 + 0.2 * h)
@@ -219,10 +248,12 @@ def measure(job):
                 out.update(midi=whole, octave=0, cents=round(100 * (KETTLES[kettle[1]] - whole)))
             return name, out
         midi = STEPS[found[1].lower()] + (found[2] == "#") + 12 * (int(found[3]) + 1)
-        a = int((on * step + (0.3 if kind != "short" else 0.03)) * rate)
-        part = m[a : a + int((0.7 if kind != "short" else 0.25) * rate)]
-        octave, sure = octave_of(part, rate, midi)
-        out.update(midi=midi, octave=octave, cents=cents_of(part, rate, midi + 12 * octave, 135 if kind == "short" else 65),
+        brief = kind == "short" or len(m) / rate - on * step < 0.8
+        a = int((on * step + (0.03 if brief else 0.3)) * rate)
+        part = m[a : a + int((0.25 if brief else 0.7) * rate)]
+        octave, sure = (OCTAVES[name], 1) if name in PLATES else octave_of(part, rate, midi)
+        out.update(midi=midi, octave=octave, cents=cents_of(part, rate, midi + 12 * octave, 135 if brief or "-piz-" in file else 65,
+                                                            1 if name in PLATES else 8),
                    sure=round(float(sure), 2))
     return name, out
 

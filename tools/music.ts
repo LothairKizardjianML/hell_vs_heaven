@@ -14,7 +14,6 @@ import { into, touch } from '../src/audio/music/touch';
 import { echo } from '../src/audio/synth/halls';
 import { average, brightness, loudness } from '../src/audio/synth/measure';
 import { RATE, gain, lay, peak, shape } from '../src/audio/synth/wave';
-import { ALWAYS, SESSIONS } from './takes';
 import { wav } from './wav';
 
 /**
@@ -22,46 +21,11 @@ import { wav } from './wav';
  *
  *   npx vite-node tools/music.ts notes [outdir] [instrument]
  *   npx vite-node tools/music.ts <piece> <heat> <seconds> [outdir] [name]
- *   npx vite-node tools/music.ts <piece> <heat> A:cello,B:horns/1 [outdir]
- *   npx vite-node tools/music.ts take <name> <outdir>
  *
  * `moloch+` is the second half of `moloch`. With a name, the file is brought to the loudness of a
- * preview for a phone. With a form in place of the seconds, it writes the sketch of a recording: that
- * form once, and what follows when it starts again at the part after the `/`. `take` does so for one of
- * those in `takes.ts`, and writes down what the orchestra is told.
+ * preview for a phone.
  */
-const args = process.argv.slice(2);
-if (args[0] === 'take') {
-  const [, name, dir] = args;
-  const s = SESSIONS[name];
-  const request = {
-    task_type: 'cover-nofsq',
-    // How much of the time it looks at the sketch. Drums need a stricter hand, or they blur.
-    audio_cover_strength: s.heat > 0.5 ? 0.75 : 0.5,
-    caption: `${s.words}. ${ALWAYS}`,
-    lyrics: '[Instrumental]',
-    vocal_language: 'unknown',
-    bpm: s.pulse,
-    keyscale: s.key,
-    timesignature: s.meter ? `${s.meter}` : '',
-    seed: s.seed,
-    output_format: 'wav16',
-  };
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(`${dir}/${name}.json`, JSON.stringify(request, null, 2));
-  args.splice(
-    0,
-    3,
-    s.late ? `${s.piece}+` : s.piece,
-    `${s.heat}`,
-    `${s.form.join()}/${s.again}`,
-    dir,
-    name,
-  );
-}
-const [what = 'notes', a = '0', b = '40', c, d] = args;
-/** Seconds that a sketch goes on after its form. An orchestra that sees the end slows down for it. */
-const ON = 14;
+const [what = 'notes', a = '0', b = '40', c, d] = process.argv.slice(2);
 
 const baked = new Map<string, Float32Array>();
 const note = (id: InstrumentId, midi: number): Float32Array => {
@@ -98,19 +62,16 @@ if (what === 'notes') {
   // `moloch+` is the second half of `moloch`.
   const id = what.replace('+', '') as TrackId;
   const whole: Piece = PIECES[id];
-  const half = what.endsWith('+') && whole.second ? whole.second : whole;
-  const [form, again = '0'] = b.split('/');
-  const sketch = /[a-z]/i.test(form);
-  const piece = sketch ? { ...half, form: form.split(','), again: Number(again) } : half;
+  const piece = what.endsWith('+') && whole.second ? whole.second : whole;
   const heat = Number(a);
-  const sec = sketch ? once(piece) + ON : Number(b);
+  const sec = Number(b);
   const n = Math.round((sec + 3) * RATE);
   const [L, R, hallL, hallR] = Array.from({ length: 4 }, () => new Float32Array(n));
   // What each part does on its own, to see who is drowned.
   const alone = piece.parts.map(() => new Float32Array(n));
   const all = piece.gain ?? 1;
   const send = piece.hall ?? 0;
-  let at = sketch ? 0 : 0.1;
+  let at = 0.1;
   const rng = new Rng(11);
   const bars = perform(piece, new Rng(5));
   const sections: string[] = [];
@@ -161,13 +122,6 @@ if (what === 'notes') {
   console.log(
     `${what} heat ${heat}: average ${average(mono).toFixed(1)} dB, loudest 0.4 s ${loudness(mono, 0.4).toFixed(1)}, peak ${Math.max(peak(L), peak(R)).toFixed(2)}, centre ${Math.round(brightness(mono))} Hz`,
   );
-  if (sketch) {
-    const [from, to] = [
-      once({ ...piece, form: piece.form.slice(0, piece.again), again: 0 }),
-      once(piece),
-    ];
-    console.log(`  goes round from ${from.toFixed(3)} to ${to.toFixed(3)}`);
-  }
   console.log('  each 5 s:', windows.join(' '), '|', sections.join(', '));
   const parts = piece.parts.map((p, i) =>
     peak(alone[i])
@@ -178,29 +132,12 @@ if (what === 'notes') {
   if (c) {
     mkdirSync(c, { recursive: true });
     // A preview is brought to one loudness. Phones have small speakers.
-    const k =
-      d && !sketch
-        ? Math.min(0.89 / Math.max(peak(L), peak(R)), Math.pow(10, (-17 - average(mono)) / 20))
-        : sketch
-          ? 0.7 / Math.max(peak(L), peak(R))
-          : 1;
+    const k = d
+      ? Math.min(0.89 / Math.max(peak(L), peak(R)), Math.pow(10, (-17 - average(mono)) / 20))
+      : 1;
     const end = (x: Float32Array): Float32Array =>
       shape(gain(x, k), (t) => Math.min(1, Math.max(0, (sec + 3 - t) / 2.4)));
     writeFileSync(`${c}/${d ?? `${what}-${heat}`}.wav`, wav(end(L), RATE, end(R)));
-  }
-}
-
-/** Seconds that a form takes, played once. */
-function once(piece: Piece): number {
-  if (!piece.form.length) return 0;
-  const bars = perform(piece, new Rng(5));
-  let sec = 0;
-  // A form that is over begins again with the first bar of some part.
-  for (let i = 0, at = 0; ; i++) {
-    const bar = bars.next().value;
-    if (i && !bar.n) at++;
-    if (at >= piece.form.length) return sec;
-    sec += bar.sec;
   }
 }
 

@@ -5,7 +5,6 @@ import { PIECES, type TrackId } from '../src/audio/music/pieces';
 import type { Piece } from '../src/audio/music/score';
 import { RECORDINGS, blend, type Recording, type Take } from '../src/audio/music/takes';
 import { LEAD, Playback, TRAIL } from '../src/audio/player';
-import { SESSIONS } from '../tools/takes';
 
 const DIR = new URL('../src/audio/takes/', import.meta.url);
 const ALL = Object.entries(RECORDINGS) as [TrackId, Recording][];
@@ -33,13 +32,10 @@ describe('recordings', () => {
       if (hot) expect([hot.from, hot.to], id).toEqual([calm.from, calm.to]);
   });
 
-  it('come from the score', () => {
-    for (const [name, s] of Object.entries(SESSIONS)) {
-      const whole: Piece = PIECES[s.piece];
-      const piece = s.late ? whole.second : whole;
-      expect(piece, name).toBeDefined();
-      for (const f of s.form) expect(piece!.chords, name).toHaveProperty(f.split(':')[0]);
-      expect(s.again, name).toBeLessThan(s.form.length);
+  it('are there for every piece, and for the second half of every boss', () => {
+    for (const [id, piece] of Object.entries(PIECES) as [TrackId, Piece][]) {
+      expect(RECORDINGS[id]?.calm, id).toBeDefined();
+      if (piece.second) expect(RECORDINGS[id]?.second, id).toBeDefined();
     }
   });
 });

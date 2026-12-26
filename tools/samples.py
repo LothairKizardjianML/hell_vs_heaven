@@ -21,7 +21,9 @@ LIBRARIES = {
     'sso': ('peastman/sso', '825e240e', [SSO + f for f in (
         'Horns', 'Horn', 'Trombones', 'Bass Trombone', 'Trumpets', 'Tuba',
         '1st Violins', '2nd Violins', 'Violas', 'Celli', 'Basses', 'Cello',
-        'Chorus', 'Percussion', 'Harp', 'Flutes', 'Oboes', 'Clarinets', 'Bassoons')]),
+        'Chorus', 'Percussion', 'Harp', 'Flutes', 'Oboes', 'Clarinets', 'Bassoons',
+        'Violin', 'Flute', 'Cor Anglais', 'Bass Clarinet', 'Contrabassoon', 'Celeste',
+        'Crotales')]),
     # CC0
     'vsco': ('sgossner/VSCO-2-CE', '44030090', [
         'Brass/F Horn/sus', 'Brass/F Horn/stac', 'Brass/Tenor Trombone/sus',
@@ -29,7 +31,7 @@ LIBRARIES = {
         'Percussion/Timpani', 'Percussion/Timpani/Rolls', DRUMS + 'bass',
         DRUMS + 'other/ethnic/giant', DRUMS + 'other/ethnic/giant/mallet',
         DRUMS + 'other/ethnic/giant/sticks', DRUMS + 'tenor/tenor_lower',
-        DRUMS + 'tenor/tenor_higher', 'VSCO 1 Percussion/varMetal/Cymbals/clash',
+        DRUMS + 'tenor/tenor_higher', 'VSCO 1 Percussion/varWood/log_drum', 'VSCO 1 Percussion/varMetal/Cymbals/clash',
         'VSCO 1 Percussion/varMetal/Cymbals/susp', 'Strings/Cello Section/susvib',
         'Strings/Cello Section/spic', 'Strings/Solo Contrabass/SusVib',
         'Strings/Solo Contrabass/Spic', 'Strings/Violin Section/susVib',
@@ -39,7 +41,9 @@ LIBRARIES = {
     'vcsl': ('sgossner/VCSL', '2a79b53b', [
         'Idiophones/Struck Idiophones/Anvil', 'Idiophones/Struck Idiophones/Gong 1',
         'Idiophones/Struck Idiophones/Tubular Bells 1',
+        'Idiophones/Struck Idiophones/Woodblock', 'Idiophones/Struck Idiophones/Slit Drum',
         'Membranophones/Struck Membranophones/Bass Drum 2',
+        'Membranophones/Struck Membranophones/Frame Drum',
         'Membranophones/Struck Membranophones/Timpani 2/Hit',
         'Aerophones/Edge-blown Aerophones/Pipe Organ/Loud',
         'Aerophones/Edge-blown Aerophones/Pipe Organ/Loud Pedal']),
