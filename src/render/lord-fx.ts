@@ -15,8 +15,8 @@ import { ECHO, STAVE } from '../sim/bosses/seraphine';
 import { core, looks } from '../sim/bosses/wheel';
 import type { Enemy, Shot, Sign } from '../sim/entities';
 import type { World } from '../sim/world';
-import { lordSprite } from './lords';
 import { arc, column, ring, snap, threat } from './strokes';
+import type { Motion, Shown } from './troupe';
 
 /** What the moves of the lords look like beyond their own bodies: fire, light, songs and eyes. */
 
@@ -25,6 +25,9 @@ type View = [g: G, w: World, e: Enemy, time: number, k: number];
 const { hell: FIRE, heaven: HOLY } = LIT;
 const RED = 0xff2030;
 const FAR = 700;
+
+/** Shows a lord a second time: under which name, what it does there, and how it stands. */
+export type Double = (name: string, now: Motion, how: Shown) => void;
 
 /** How far a warning has come, 0 to 1. */
 const nearness = (e: Enemy): number => {
@@ -262,24 +265,14 @@ function look(g: G, w: World, e: Enemy, time: number, k: number): void {
 }
 
 /** One who sings with her. Shows where it aims, holds that line, and then its voice is a blade. */
-function echo(g: G, w: World, e: Enemy, s: Sign, time: number): void {
+function echo(g: G, w: World, s: Sign, time: number, double: Double): void {
   const left = s.life - s.t;
   const facing = Math.cos(s.a) < 0 ? -1 : 1;
   const come = Math.min(1, s.t / 14) * Math.min(1, left / 5);
   shine(g, 0xfbeab0, s.x, s.y, 46, 0.7 * come);
-  g.save();
-  g.translate(snap(s.x), snap(s.y + 30));
-  g.scale(facing, 1);
-  g.globalAlpha = 0.62 * come;
-  const like: Enemy = {
-    ...e,
-    state: left <= ECHO.hold ? 'windup' : 'roam',
-    pattern: 'spiral',
-    vx: 0,
-    t: 40,
-  };
-  paste(g, lordSprite(like, 0, time));
-  g.restore();
+  const now: Motion =
+    left <= ECHO.hold ? { anim: 'cast', t: 0.35 } : { anim: 'idle', t: time * 0.8 };
+  double(`echo${s.x},${s.y}`, now, { x: s.x, y: s.y + 30, facing, alpha: 0.62 * come });
   if (left > ECHO.hold) return;
   if (left > ECHO.sing) {
     aimed(g, s.x, s.y, s.a, 6, 1 - (left - ECHO.sing) / (ECHO.hold - ECHO.sing), blinks(w));
@@ -339,7 +332,7 @@ export function omens(g: G, w: World, e: Enemy, time: number): void {
 }
 
 /** Drawn over everyone. */
-export function wonders(g: G, w: World, e: Enemy, time: number): void {
+export function wonders(g: G, w: World, e: Enemy, time: number, double: Double): void {
   if (e.state === 'strike') BLOWS[e.pattern]?.(g, w, e, time, 1);
   if (e.state === 'windup' && e.pattern === 'behold') look(g, w, e, time, nearness(e));
   if (e.state === 'windup' && e.pattern === 'javelin') {
@@ -358,7 +351,7 @@ export function wonders(g: G, w: World, e: Enemy, time: number): void {
     arc(g, e.x, e.y - 28, 33, mid - 0.7, mid + 0.3, 1, 0xffffff);
   }
   for (const s of e.signs) {
-    if (s.kind === 'echo') echo(g, w, e, s, time);
+    if (s.kind === 'echo') echo(g, w, s, time, double);
     if (s.kind === 'eye') eye(g, w, s);
     if (s.kind === 'spear') planted(g, s, time);
   }

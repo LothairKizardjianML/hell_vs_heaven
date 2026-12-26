@@ -1,5 +1,5 @@
 import { text } from '../art/font';
-import { drawAhead } from '../art/sprites';
+import { drawAhead } from '../art/ahead';
 import { music, type TrackId } from '../audio/conductor';
 import type { Faction } from '../content/factions';
 import type { Input } from '../input/input';

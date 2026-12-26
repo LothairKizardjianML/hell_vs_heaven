@@ -47,8 +47,8 @@ Written after looking at every screen of the previous look, so that it does not 
 
 ## Painted figures
 
-Champions, their weapons and invaders are painted dolls that move without frames. Foes and lords are
-still carved one frame at a time, until they are painted too.
+Everyone who fights is painted, and moves without frames: champions, foes and lords on two legs as
+dolls (`src/puppet`), and beasts as creatures (`src/puppet/beasts`).
 
 1. **Parts, not frames.** A figure is a doll (`src/puppet/doll.ts`) of about fifteen pieces. Each is
    painted once, at the size it will be seen, and then moved. Nothing may be redrawn frame by frame.
@@ -65,7 +65,11 @@ still carved one frame at a time, until they are painted too.
 6. **Six colours for a material**, from `palette.ts`, and `wear` for scratches and soot.
 7. **No faces.** A visor with embers behind it, or a golden mask without a mouth. What someone feels
    shows in how they stand.
-8. **The two sides differ in shape.** Hell is spikes, tears and one long horn. Heaven is feathers, a
+8. **Beasts lay themselves out.** A creature says in `draw` where each of its pieces goes in a pose:
+   `bone` between two joints, `row` along a neck or a tail, `web` for the skin of a wing. The same
+   rules hold for them: painted once, a new pose in every picture, and a test that keeps every
+   moment of every movement within reach.
+9. **The two sides differ in shape.** Hell is spikes, tears and one long horn. Heaven is feathers, a
    hood and a cracked ring. Second outfits change the colours only.
 
 ## Places
@@ -94,9 +98,11 @@ owns any more, a line in that tool, a colour of air, and a ground in `src/scener
 | `art/carve.ts`  | `Slab`: `carve`, `fill`, `line`, `score`, `dots`, `at` to move and turn |
 | `art/tones.ts`  | `T`: every material                                                     |
 | `art/cloth.ts`  | `drape`, `edges`, `folds`: capes, robes and banners, fold by fold       |
-| `art/figure.ts` | `Kit` and `drawFigure`: a skeleton that wears hand-drawn parts          |
+| `art/figure.ts` | The joints of whoever walks on two legs                                 |
 | `art/poses.ts`  | Every animation, as key poses                                           |
-| `art/heroes.ts` | The champions. `art/arms.ts` has their weapons, at five rarities        |
+| `art/arms.ts`   | Weapons as they look on icons, at five rarities                         |
+| `puppet/`       | `Brush`, dolls and their clothes: champions, foes, lords                |
+| `puppet/beasts` | `Stage`, `Beast`, and hides: hair, scales, feathers, stone, wool        |
 | `art/paint.ts`  | Limbs, ovals, and weather on stone                                      |
 | `art/place.ts`  | A painting with fog and rays of light, behind the fight                 |
 | `scenery/`      | Rock, laid stones, thin platforms, what grows on them, and the air      |

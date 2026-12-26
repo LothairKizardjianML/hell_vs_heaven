@@ -20,6 +20,13 @@ export const sized = (part: Part, sx: number, sy = sx): Part => {
   return {
     ...part,
     box: [x0 * sx, y0 * sy, x1 * sx, y1 * sy],
+    aura: part.aura && [
+      part.aura[0] * sx,
+      part.aura[1],
+      part.aura[2],
+      (part.aura[3] ?? 0) * sx,
+      (part.aura[4] ?? 0) * sy,
+    ],
     paint: (b) => b.at(0, 0, 0, () => part.paint(b), sx, sy),
   };
 };

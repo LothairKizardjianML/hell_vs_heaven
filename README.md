@@ -148,8 +148,8 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 - **Physics is custom** (`src/sim/body.ts`). Coyote time, one-way platforms, ledge grabs, hit pause
   and percentage knockback are rules, not forces, and a rigid-body engine would have to be fought
   for each of them.
-- **Nearly all assets are made in code.** Champions are painted by `src/puppet/`. Foes, icons and
-  lettering are drawn by `src/art/`, the ground by `src/scenery/`. Music and sound effects are
+- **Nearly all assets are made in code.** Champions, foes and lords are painted by `src/puppet/`. Icons
+  and lettering are drawn by `src/art/`, the ground by `src/scenery/`. Music and sound effects are
   synthesized by `src/audio/`. Some hit, magic and fire effects come from
   [pixelfx](https://github.com/patch-gg/pixelfx) (MIT), kept in `src/vendor/pixelfx`. The only pictures
   that were not made here are the paintings and the photograph of rock listed under
@@ -161,9 +161,9 @@ TypeScript and Canvas 2D, with no runtime dependencies.
 | -------------- | ----------------------------------------------------- |
 | `src/content/` | Weapons, spells, foes, bosses, rooms, stages          |
 | `src/sim/`     | Physics, combat, enemies, both phases, computer rival |
-| `src/art/`     | Everything carved: foes, props, icons, letters        |
+| `src/art/`     | Everything carved: props, icons, letters              |
 | `src/scenery/` | Paintings behind the fight, rock, fog                 |
-| `src/puppet/`  | Painted champions, their weapons, cloth and motion    |
+| `src/puppet/`  | Painted champions, foes and beasts, and how they move |
 | `src/audio/`   | Everything heard                                      |
 | `src/render/`  | Camera, particles, HUD                                |
 | `src/scenes/`  | Title, side select, both phases, results, menus       |

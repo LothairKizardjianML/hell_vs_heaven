@@ -9,17 +9,7 @@ import { pickupArt, soulArt } from '../art/pickups';
 import { chestArt, graveArt, merchantArt, portal, stallArt, standard } from '../art/rooms';
 import { text } from '../art/font';
 import { icon, type IconId } from '../art/icons';
-import {
-  DENSITY,
-  Pix,
-  css,
-  makeCanvas,
-  mix,
-  outline,
-  paste,
-  silhouette,
-  type Sprite,
-} from '../art/pixels';
+import { DENSITY, Pix, css, makeCanvas, mix, paste, silhouette, type Sprite } from '../art/pixels';
 import { drawTerrain, glow, plankArt, type Light, type Terrain, type Theme } from '../art/terrain';
 import { fire, type FlameId } from '../art/light';
 import { dice } from '../art/paint';
@@ -37,17 +27,17 @@ import { clamp, lerp } from '../core/math';
 import type { Enemy, Entity, Fighter, GameEvent, Zone } from '../sim/entities';
 import { DOOR_LABELS, type Chest, type Grave, type Portal, type ShopItem } from '../sim/run';
 import type { World } from '../sim/world';
-import { ELITE, enemySprite, fighterMotion, invaderDoll, invaderMotion } from './anim';
-import { Troupe, type Shown } from './troupe';
+import { ELITE, fighterMotion, foeMotion, lookOf, sizeOf } from './anim';
+import { Troupe, type Motion, type Shown } from './troupe';
 import { heroDoll } from '../puppet/cast';
 import { sweep, thrust, type SlashTint } from '../puppet/trail';
 import { Between, Glide } from '../core/beat';
 import { SPELL_EVENTS, SpellFx } from './spell-fx';
 import { blaze, omens, thrown, wonders } from './lord-fx';
-import { moundSprite } from '../art/sprites';
+import { moundSprite } from '../art/mound';
 import { FxLayer, type RampId } from './fx-layer';
 import { Particles } from './particles';
-import { drawWarning } from './kit';
+import { alarm, drawWarning } from './kit';
 import { bar } from './ui';
 import { arc, beam, column, ring, snap, threat } from './strokes';
 
@@ -264,19 +254,8 @@ export class WorldView {
       if (e.hitstop === 0) b.stride += Math.abs(e.vx);
       // A thrown foe leaves a trail for as long as it can knock others over.
       const flies = e.hurler && Math.hypot(e.vx, e.vy) > HURL.min && world.frame % 2 === 0;
-      if (e.kind === 'invader') {
-        const now = invaderMotion(e, b.stride, this.time);
-        this.troupe.move(`${e.id}`, invaderDoll(e.faction), now);
-        if (flies) this.echo(e, this.stand(e), 0xffe0a8, 1);
-      } else if (flies)
-        this.ghosts.push({
-          s: enemySprite(e, b.stride, this.time),
-          x: e.x,
-          y: e.y,
-          facing: e.facing,
-          age: 1,
-          color: '#ffe0a8',
-        });
+      this.troupe.move(`${e.id}`, lookOf(e), foeMotion(e, b.stride, this.time));
+      if (flies) this.echo(e, { ...this.stand(e), size: sizeOf(e) }, 0xffe0a8, 1);
     }
     this.ambient(view);
     this.loops();
@@ -310,6 +289,12 @@ export class WorldView {
   /** How a painted figure stands: its feet, its side, and whether there is ground for its cloth. */
   private stand(e: Entity & { facing: number }): Shown {
     return { x: e.x, y: e.y, facing: e.facing, floor: e.grounded ? e.y : undefined };
+  }
+
+  /** Someone who is not there: a foe shown at another place, or before it is back. */
+  private phantom(g: CanvasRenderingContext2D, e: Enemy, name: string, now: Motion, how: Shown) {
+    this.troupe.move(name, lookOf(e), now);
+    this.troupe.draw(g, name, 1, this.time, { ...how, size: sizeOf(e) });
   }
 
   private echo(e: Entity, how: Shown, color: number, age: number): void {
@@ -1195,7 +1180,7 @@ export class WorldView {
     for (const f of world.fighters) this.fighter(g, f, part);
     if (world.soul) this.soul(g, world.soul);
     for (const s of world.shots) if (!this.spells.shot(g, s)) this.shot(g, s);
-    for (const e of lords) wonders(g, world, e, this.time);
+    for (const e of lords) wonders(g, world, e, this.time, (...a) => this.phantom(g, e, ...a));
     this.spells.front(g);
     for (const z of world.zones)
       if (z.kind !== 'sanctuary' && z.kind !== 'fire' && z.age > z.delay) this.zone(g, z);
@@ -1574,8 +1559,6 @@ export class WorldView {
 
   private enemy(g: CanvasRenderingContext2D, e: Enemy, part: number): void {
     if (e.state === 'under') return this.furrow(g, e);
-    const b = this.body(e.id);
-    const s = e.kind === 'invader' ? null : enemySprite(e, b.stride, this.time);
     const scale = e.elite ? ELITE : e.small ? SMALL : 1;
     const traits = e.traits.map((t) => TRAITS[t]);
     const guarded = shelteredBy(this.world, e) !== undefined;
@@ -1628,10 +1611,11 @@ export class WorldView {
           : 0;
     if (e.kind === 'digger' && e.state === 'windup') this.grave(g, e);
     if (e.kind === 'mourner' && e.state === 'windup' && e.pattern === 'raise') this.prayer(g, e);
-    if (e.raised && s) {
+    let rimmed: number | undefined;
+    if (e.raised) {
       // Not quite here, and worth nothing.
       g.globalAlpha *= 0.8;
-      this.put(g, outline(s, 0xfbeab0), e.x + jig, e.y, e.facing);
+      rimmed = 0xfbeab0;
     }
     const rise = e.kind === 'digger' ? risen(e) : 1;
     if (rise < 1) {
@@ -1651,23 +1635,15 @@ export class WorldView {
         e.facing,
       );
     // The rim names the trait at a glance. Allies of a herald wear its colour.
-    let rimmed: number | undefined;
     const rims = guarded ? [TRAITS.herald] : traits;
-    if (rims.length > 0) {
-      const rim = rims[Math.floor(this.time * 1.5) % rims.length].color;
-      if (s) this.put(g, outline(s, rim), e.x + jig, e.y, e.facing);
-      else rimmed = rim;
-    }
-    if (s)
-      this.put(g, e.flash > 2 ? { ...s, img: silhouette(s.img) } : s, e.x + jig, e.y, e.facing);
-    else
-      this.troupe.draw(g, `${e.id}`, part, this.time, {
-        ...this.stand(e),
-        x: e.x + jig,
-        size: scale,
-        flat: e.flash > 2 ? 0xffffff : undefined,
-        rim: rimmed,
-      });
+    if (rims.length > 0) rimmed = rims[Math.floor(this.time * 1.5) % rims.length].color;
+    this.troupe.draw(g, `${e.id}`, part, this.time, {
+      ...this.stand(e),
+      x: e.x + jig,
+      size: sizeOf(e),
+      flat: e.flash > 2 ? 0xffffff : undefined,
+      rim: rimmed,
+    });
     if (rise < 1) g.restore();
     g.globalAlpha = 1;
     if (e.kind === 'digger' && e.grounded && (rise < 1 || e.pattern === 'open'))
@@ -1686,12 +1662,7 @@ export class WorldView {
       });
     const top = e.y - e.h * scale - 12;
     if (e.state === 'windup' && e.kind !== 'boss' && this.world.frame % 8 < 6)
-      text(g, '!', e.x, top - (traits.length > 0 ? 16 : 6), {
-        color: 0xffd040,
-        edge: 0x7a1010,
-        align: 'center',
-        scale: 2,
-      });
+      alarm(g, e.x, top - (traits.length > 0 ? 12 : 3));
     const wide = Math.max(18, e.w);
     if (e.kind !== 'boss' && e.hp < e.maxHp)
       bar(g, e.x - wide / 2, top, wide, 2, e.hp / e.maxHp, e.elite ? 0xf0a030 : 0xd83c38);
@@ -1732,17 +1703,13 @@ export class WorldView {
       pattern: '',
     };
     g.globalAlpha = 0.12 + 0.5 * k;
-    this.put(
-      g,
-      enemySprite(ghost, 0, this.time),
-      dead.x,
-      dead.y + 8 * (1 - k),
-      1,
-      1,
-      1,
-      0,
-      '#fffdf0',
-    );
+    const y = dead.y + 8 * (1 - k);
+    this.phantom(g, ghost, `prayer${e.id}`, foeMotion(ghost, 0, this.time), {
+      x: dead.x,
+      y,
+      facing: 1,
+      flat: 0xfffdf0,
+    });
     g.globalCompositeOperation = 'lighter';
     g.globalAlpha = 0.5 + 0.4 * k;
     g.drawImage(glow(0xffe9a0), dead.x - 24, dead.y - 30, 48, 48);

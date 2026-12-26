@@ -4,7 +4,7 @@ import { AIR } from '../scenery/air';
 import { FOG, fog } from '../scenery/fog';
 import type { GroundId } from '../scenery/grounds';
 import { css, makeCanvas, mix } from './pixels';
-import { later } from './sprites';
+import { later } from './ahead';
 
 /** Every place has a sky and a ground of its own. */
 export type PlaceId = GroundId;

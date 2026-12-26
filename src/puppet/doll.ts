@@ -1,4 +1,4 @@
-import type { Joints, Kit, Pt } from '../art/figure';
+import type { Bones, Joints, Pt } from '../art/figure';
 import type { Actor, Pose } from '../art/poses';
 import { makeCanvas } from '../art/pixels';
 import { Brush, css } from './brush';
@@ -13,8 +13,8 @@ export interface Part {
   /** Left, top, right and bottom, in units around its joint. */
   box: readonly [number, number, number, number];
   paint(b: Brush): void;
-  /** Light that surrounds it: its reach in units, its colour and its strength. */
-  aura?: readonly [number, number, number];
+  /** Light that surrounds it: its reach in units, its colour, its strength, and where its middle is. */
+  aura?: readonly [number, number, number, number?, number?];
   /** Never scratched: cloth, light, feathers. */
   clean?: boolean;
 }
@@ -51,18 +51,19 @@ export interface Frames {
   chest(x: number, y: number): Pt;
 }
 
-export type Bones = Pick<
-  Kit,
-  'leg' | 'arm' | 'torso' | 'broad' | 'hips' | 'grip' | 'reach' | 'pair'
->;
-
-export interface Doll extends Bones {
-  id: string;
-  actor: Actor;
+/** What all painted pieces of one figure share. */
+export interface Look {
   ink: number;
   back: readonly [number, number];
   /** Marks of use to a square unit, and the colours of soot and of bare metal. */
   wear?: readonly [number, readonly [number, number]];
+  /** Thickness of the line around it, in units. */
+  line?: number;
+}
+
+export interface Doll extends Bones, Look {
+  id: string;
+  actor: Actor;
   limbs: Partial<Record<LimbId, Part>>;
   /** Drawn over the near shoulder only, when it is not the same as the far one. */
   chest: Part;
@@ -106,34 +107,39 @@ export function flatten(img: HTMLCanvasElement, color: number): HTMLCanvasElemen
 }
 
 /** Paints a piece. Far ones stand in the shadow of the body. */
-export function bake(part: Part, doll: Doll, k: number, far: boolean): Tex {
-  const [x0, y0, x1, y1] = part.box;
-  const pad = CONTOUR + 0.6;
+export function bake(part: Part, look: Look, k: number, far: boolean): Tex {
+  const thick = look.line ?? CONTOUR;
+  let [x0, y0, x1, y1] = part.box;
+  const [reach = 0, color = 0, alpha = 0, ax = 0, ay = 0] = part.aura ?? [];
+  if (reach) {
+    [x0, y0] = [Math.min(x0, ax - reach), Math.min(y0, ay - reach)];
+    [x1, y1] = [Math.max(x1, ax + reach), Math.max(y1, ay + reach)];
+  }
+  const pad = thick + 0.6;
   const [x, y, w, h] = [x0 - pad, y0 - pad, x1 - x0 + pad * 2, y1 - y0 + pad * 2];
   const img = makeCanvas(w * k, h * k);
   const g = img.getContext('2d')!;
   g.setTransform(k, 0, 0, k, -x * k, -y * k);
-  const b = new Brush(g, doll.back);
+  const b = new Brush(g, look.back);
   part.paint(b);
-  if (doll.wear && !part.clean)
-    b.wear(part.box, w * 31 + h * 17, Math.round(w * h * doll.wear[0]), ...doll.wear[1]);
+  if (look.wear && !part.clean)
+    b.wear(part.box, w * 31 + h * 17, Math.round(w * h * look.wear[0]), ...look.wear[1]);
   if (far) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-atop';
     g.globalAlpha = 0.42;
-    g.fillStyle = css(doll.ink);
+    g.fillStyle = css(look.ink);
     g.fillRect(0, 0, img.width, img.height);
   }
   const line = makeCanvas(img.width, img.height);
   const l = line.getContext('2d')!;
-  const r = CONTOUR * k;
+  const r = thick * k;
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
     l.drawImage(img, Math.cos(a) * r, Math.sin(a) * r);
   }
-  if (part.aura) {
-    const [reach, color, alpha] = part.aura;
-    const light = g.createRadialGradient(0, 0, 0, 0, 0, reach);
+  if (reach) {
+    const light = g.createRadialGradient(ax, ay, 0, ax, ay, reach);
     light.addColorStop(0, css(color));
     light.addColorStop(1, `${css(color)}00`);
     g.setTransform(k, 0, 0, k, -x * k, -y * k);
@@ -142,5 +148,5 @@ export function bake(part: Part, doll: Doll, k: number, far: boolean): Tex {
     g.fillStyle = light;
     g.fillRect(x, y, w, h);
   }
-  return { img, line: flatten(line, doll.ink), x, y, w, h };
+  return { img, line: flatten(line, look.ink), x, y, w, h };
 }

@@ -3,14 +3,18 @@ import { makeCanvas } from '../art/pixels';
 import { LOOPING, type AnimId } from '../art/poses';
 import { lerp } from '../core/math';
 import type { G } from '../puppet/brush';
+import { Beast, type Creature } from '../puppet/beasts/stage';
 import type { Doll } from '../puppet/doll';
 import { Puppet, type Stand } from '../puppet/puppet';
 
-/** A moment of a gesture. */
+/** A moment of a gesture, or of the clip of a creature. */
 export interface Motion {
-  anim: AnimId;
+  anim: string;
   t: number;
 }
+/** Everything that is painted: figures on two legs, and creatures. */
+export type Painted = Doll | Creature;
+const isCreature = (of: Painted): of is Creature => 'clips' in of;
 
 export interface Shown extends Omit<Stand, 'time'> {
   alpha?: number;
@@ -21,14 +25,16 @@ export interface Shown extends Omit<Stand, 'time'> {
 }
 
 interface Player {
-  puppet: Puppet;
+  of: Painted;
+  puppet: Puppet | Beast;
   now: Motion;
   before: Motion;
   used: number;
 }
 
-/** Room around the middle of a figure, for the longest weapon at arm's length. */
-const REACH = 66;
+/** Room around the middle of a figure, for the longest weapon at arm's length, and how high that is. */
+const ROOM = { reach: 66, middle: 13 };
+const roomOf = (of: Painted): typeof ROOM => (isCreature(of) ? of : ROOM);
 /** Pictures after which someone who is no longer shown is forgotten. */
 const FORGET = 240;
 const RIM = 0.55;
@@ -36,15 +42,21 @@ const RIM = 0.55;
 const layer = makeCanvas(1, 1);
 
 /** Draws something on a layer of its own first, so that it can fade as one. */
-function apart(g: G, s: Shown, draw: (h: G) => void, lay: (h: HTMLCanvasElement) => void): void {
+function apart(
+  g: G,
+  s: Shown,
+  { reach, middle }: typeof ROOM,
+  draw: (h: G) => void,
+  lay: (h: HTMLCanvasElement) => void,
+): void {
   const { a, b } = g.getTransform();
   const k = Math.hypot(a, b);
-  const side = Math.ceil(REACH * 2 * (s.size ?? 1) * k);
+  const side = Math.ceil(reach * 2 * (s.size ?? 1) * k);
   if (layer.width < side) layer.width = layer.height = side;
   const h = layer.getContext('2d')!;
   h.setTransform(1, 0, 0, 1, 0, 0);
   h.clearRect(0, 0, side, side);
-  const [x, y, w] = [s.x - side / k / 2, s.y - 13 * (s.size ?? 1) - side / k / 2, side / k];
+  const [x, y, w] = [s.x - side / k / 2, s.y - middle * (s.size ?? 1) - side / k / 2, side / k];
   h.setTransform(k, 0, 0, k, -x * k, -y * k);
   draw(h);
   g.save();
@@ -61,16 +73,18 @@ export class Troupe {
   private n = 0;
 
   /** Call at each step: who it is, what they wear, and what they are doing. */
-  move(id: string, doll: Doll, now: Motion): void {
+  move(id: string, of: Painted, now: Motion): void {
     const p = this.all.get(id);
-    if (!p) {
-      const puppet = new Puppet(doll, this.all.size);
-      this.all.set(id, { puppet, now, before: now, used: this.n });
+    if (!p || isCreature(p.of) !== isCreature(of) || (isCreature(of) && p.of !== of)) {
+      const puppet = isCreature(of) ? new Beast(of) : new Puppet(of, this.all.size);
+      this.all.set(id, { of, puppet, now, before: now, used: this.n });
       return;
     }
-    p.puppet.wear(doll);
+    p.of = of;
+    if (p.puppet instanceof Puppet) p.puppet.wear(of as Doll);
     // Only the same gesture has a moment in between.
-    const same = p.now.anim === now.anim && (LOOPING.has(now.anim) || now.t >= p.now.t);
+    const loops = isCreature(of) ? of.clips[now.anim].loops : LOOPING.has(now.anim as AnimId);
+    const same = p.now.anim === now.anim && (loops || now.t >= p.now.t);
     p.before = same && Math.abs(now.t - p.now.t) < 0.5 ? p.now : now;
     p.now = now;
     p.used = this.n;
@@ -81,15 +95,17 @@ export class Troupe {
     const p = this.all.get(id);
     if (!p) return;
     const { alpha = 1, flat, rim, ...at } = how;
-    p.puppet.play(p.now.anim, lerp(p.before.t, p.now.t, k));
+    p.puppet.play(p.now.anim as AnimId, lerp(p.before.t, p.now.t, k));
+    const room = roomOf(p.of);
     const stand: Stand = { ...at, time };
     if (rim !== undefined)
       apart(
         g,
         how,
+        room,
         (h) => p.puppet.draw(h, stand, rim),
         (img) => {
-          const px = (RIM * img.width) / (REACH * 2 * (how.size ?? 1));
+          const px = (RIM * img.width) / (room.reach * 2 * (how.size ?? 1));
 
           for (let i = 0; i < 8; i++)
             g.drawImage(img, Math.cos((i * Math.PI) / 4) * px, Math.sin((i * Math.PI) / 4) * px);
@@ -99,6 +115,7 @@ export class Troupe {
     apart(
       g,
       how,
+      room,
       (h) => p.puppet.draw(h, stand, flat),
       (img) => {
         g.globalAlpha *= alpha;
@@ -107,12 +124,19 @@ export class Troupe {
     );
   }
 
-  /** An afterimage in one colour. */
-  echo(id: string, time: number, how: Shown, color: number): Sprite | null {
+  /** The figure as it stands now, in one colour, to be left behind as an afterimage. */
+  echo(id: string, time: number, how: Shown, color: number, k = 3): Sprite | null {
     const p = this.all.get(id);
     if (!p) return null;
-    p.puppet.play(p.now.anim, p.now.t);
-    return p.puppet.echo({ ...how, time }, color);
+    p.puppet.play(p.now.anim as AnimId, p.now.t);
+    const { reach, middle } = roomOf(p.of);
+    const { size = 1 } = how;
+    const [r, oy] = [reach * size, (reach + middle) * size];
+    const img = makeCanvas(r * 2 * k, r * 2 * k);
+    const g = img.getContext('2d')!;
+    g.setTransform(k, 0, 0, k, (r - how.x) * k, (oy - how.y) * k);
+    p.puppet.draw(g, { ...how, time }, color);
+    return { img, ox: r, oy, k };
   }
 
   /** Lets go of those who have not been seen for a while. */

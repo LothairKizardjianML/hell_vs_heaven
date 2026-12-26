@@ -1,4 +1,3 @@
-import type { Cutout } from './background';
 import { DENSITY, makeCanvas, mix, type Sprite } from './pixels';
 
 /**
@@ -6,6 +5,16 @@ import { DENSITY, makeCanvas, mix, type Sprite } from './pixels';
  * like a relief: each edge slopes toward the light or away from it, and the slope picks one of a few
  * flat tones. No noise, no dithering, no gradients inside a form.
  */
+
+/** A picture held at a point, as raw pixels. */
+export interface Cutout {
+  d: Uint32Array;
+  w: number;
+  h: number;
+  ox: number;
+  oy: number;
+  k: number;
+}
 
 /** Six tones of one material: ink, deep, shade, base, light, glint. */
 export type Tones = readonly [number, number, number, number, number, number];

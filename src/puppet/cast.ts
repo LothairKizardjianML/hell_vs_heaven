@@ -1,6 +1,6 @@
 import type { Actor } from '../art/poses';
 import { HOLD } from '../art/arms';
-import { STANCES } from '../art/heroes';
+import { STANCES } from './stances';
 import type { Faction } from '../content/factions';
 import { MOVES, type Weapon, type WeaponClass } from '../content/weapons';
 import { armPart } from './arms';

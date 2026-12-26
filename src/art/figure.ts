@@ -1,5 +1,3 @@
-import { Slab } from './carve';
-import { DENSITY } from './pixels';
 import type { Pose } from './poses';
 
 export type Pt = readonly [number, number];
@@ -21,45 +19,20 @@ export interface Joints {
   wp: number;
 }
 
-/**
- * What a two-legged character is made of. Every part is drawn in the frame of its own bone: the
- * joint at (0, 0), the bone running down, the front to the right. Near parts come first in pairs.
- */
-export interface Kit {
+/** The bones of a two-legged figure, and how it holds what it carries. */
+export interface Bones {
   leg: readonly [number, number];
   arm: readonly [number, number];
   torso: number;
   /** How far apart the two shoulders and the two hips look, seen from three quarters. */
   broad: number;
   hips: number;
-  /** Size of the picture, and where the feet go. */
-  frame: readonly [number, number, number, number];
-  ink: number;
-  /** Colour and strength of the light from behind. */
-  back: readonly [number, number];
-  behind?(s: Slab, j: Joints, p: Pose): void;
-  thigh(s: Slab, far: boolean): void;
-  shin(s: Slab, far: boolean): void;
-  foot(s: Slab, far: boolean): void;
-  upperArm(s: Slab, far: boolean): void;
-  foreArm(s: Slab, far: boolean): void;
-  hand(s: Slab, far: boolean): void;
-  /** Its frame is upside down no more than the others: the chest at (0, 0), the hip below. */
-  chest(s: Slab, p: Pose): void;
-  /** Skirts, belts and robes, in the frame of the whole figure. */
-  waist?(s: Slab, j: Joints, p: Pose): void;
-  /** The neck at (0, 0), the face to the right. */
-  head(s: Slab, p: Pose): void;
-  shoulder?(s: Slab, far: boolean): void;
-  /** Its grip at (0, 0), its tip to the right. */
-  weapon?(s: Slab, far: boolean): void;
-  /** Whether both hands hold one. */
+  /** Whether both hands hold a weapon. */
   pair?: boolean;
   /** Where the far hand holds it, along the weapon. */
   grip?: number;
   /** Length and half width of a weapon so big that the ground stops it. */
   reach?: readonly [number, number];
-  front?(s: Slab, j: Joints, p: Pose): void;
 }
 
 const RAD = Math.PI / 180;
@@ -81,7 +54,7 @@ function reachFor(from: Pt, to: Pt, au: number, al: number): [number, number] {
 }
 
 /** Works out where the joints go. Planted figures rest on their lower foot. */
-export function joints(k: Kit, p: Pose, planted: boolean): Joints {
+export function joints(k: Bones, p: Pose, planted: boolean): Joints {
   const [lu, ll] = k.leg;
   const [au, al] = k.arm;
   let hip: Pt = [p.shift, -(lu + ll) - 1.4 + p.dy + p.crouch];
@@ -133,45 +106,4 @@ export function joints(k: Kit, p: Pose, planted: boolean): Joints {
   }
   const neck: Pt = [chest[0] + sin * 1.6 + 0.5, chest[1] - cos * 1.6];
   return { hip, chest, neck, shoulder, elbow, hand, far, wp, ...lower };
-}
-
-/** Draws one pose of a figure. `size` makes it larger or smaller, in pixels of the usual size. */
-export function drawFigure(k: Kit, p: Pose, planted: boolean, size = 1): Slab {
-  const s = new Slab(...k.frame, DENSITY * size);
-  const j = joints(k, p, planted);
-  const on = (at: Pt, deg: number, draw: () => void): void => s.at(at[0], at[1], deg, draw);
-  const leg = (i: 0 | 1): void => {
-    const [up, bend] = i ? [p.lb, p.kb] : [p.lf, p.kf];
-    const far = i === 1;
-    on(j.knee[i], bend - up, () => k.shin(s, far));
-    // A foot on the ground lies flat. In the air it follows the shin.
-    const low = planted && j.foot[i][1] > -3.4 * Math.max(1, (k.leg[0] + k.leg[1]) / 14);
-    const pitch = low ? 0 : Math.max(-20, Math.min(70, (bend - up) * 0.7 + 12));
-    on(j.foot[i], pitch, () => k.foot(s, far));
-    on(j.hipOf[i], -up, () => k.thigh(s, far));
-  };
-  const arm = (i: 0 | 1): void => {
-    const [up, bend] = i ? j.far : [p.af, p.ef];
-    const far = i === 1;
-    on(j.shoulder[i], -up, () => k.upperArm(s, far));
-    on(j.elbow[i], -(up + bend), () => k.foreArm(s, far));
-    if (k.weapon && (i === 0 || k.pair))
-      on(j.hand[i], -(i ? j.wp - 14 : j.wp), () => k.weapon!(s, far));
-    on(j.hand[i], -(up + bend), () => k.hand(s, far));
-    if (k.shoulder) on(j.shoulder[i], p.lean * 0.7 - up * 0.22, () => k.shoulder!(s, far));
-  };
-  k.behind?.(s, j, p);
-  s.shaded(-1, () => {
-    arm(1);
-    leg(1);
-  });
-  leg(0);
-  on(j.chest, p.lean, () => k.chest(s, p));
-  k.waist?.(s, j, p);
-  on(j.neck, p.lean * 0.55 + p.head, () => k.head(s, p));
-  arm(0);
-  k.front?.(s, j, p);
-  s.rim(...k.back);
-  s.ink(k.ink);
-  return s;
 }

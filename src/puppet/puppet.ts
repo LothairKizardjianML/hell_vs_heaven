@@ -1,11 +1,10 @@
 import { along, joints, type Joints, type Pt } from '../art/figure';
-import { makeCanvas, type Sprite } from '../art/pixels';
 import { ANIMS, LOOPING, PLANTED, type AnimId, type Pose } from '../art/poses';
-import { later } from '../art/sprites';
 import { css, type G } from './brush';
 import { Chain } from './chain';
-import { CONTOUR, bake, fineFor, flatten, type Doll, type Mood, type Tex } from './doll';
+import { CONTOUR, type Doll, type Mood, type Part } from './doll';
 import { Ribbon } from './ribbon';
+import { paintSoon, wardrobe } from './wardrobe';
 
 /** Where a figure stands and how it is seen in one picture. */
 export interface Stand {
@@ -54,37 +53,7 @@ const BLINK = { every: 3.7, long: 0.13 } as const;
 
 const turn = (d: number): number => ((((d + 180) % 360) + 360) % 360) - 180;
 
-/** The painted pieces of a doll at one fineness. */
-class Wardrobe {
-  private readonly made = new Map<string, Tex>();
-  private readonly white = new Map<Tex, Map<number, HTMLCanvasElement>>();
-
-  constructor(
-    private readonly doll: Doll,
-    private readonly k: number,
-  ) {}
-
-  get(key: string, far: boolean): Tex | null {
-    const name = far ? `${key}|far` : key;
-    let t = this.made.get(name);
-    if (!t) {
-      const part = partOf(this.doll, key);
-      if (!part) return null;
-      this.made.set(name, (t = bake(part, this.doll, this.k, far)));
-    }
-    return t;
-  }
-
-  flat(t: Tex, color: number): HTMLCanvasElement {
-    let by = this.white.get(t);
-    if (!by) this.white.set(t, (by = new Map()));
-    let img = by.get(color);
-    if (!img) by.set(color, (img = flatten(t.line, color)));
-    return img;
-  }
-}
-
-function partOf(d: Doll, key: string) {
+function partOf(d: Doll, key: string): Part | undefined {
   if (key.startsWith('head:')) return d.head(key.slice(5) as Mood);
   if (key === 'chest') return d.chest;
   if (key === 'hips') return d.hips2;
@@ -92,15 +61,6 @@ function partOf(d: Doll, key: string) {
   if (key === 'halo') return d.halo?.part;
 
   return d.limbs[key as keyof Doll['limbs']];
-}
-
-const wardrobes = new WeakMap<Doll, Map<number, Wardrobe>>();
-function wardrobe(d: Doll, k: number): Wardrobe {
-  let by = wardrobes.get(d);
-  if (!by) wardrobes.set(d, (by = new Map()));
-  let w = by.get(k);
-  if (!w) by.set(k, (w = new Wardrobe(d, k)));
-  return w;
 }
 
 interface Placed {
@@ -328,8 +288,7 @@ export class Puppet {
     this.clock = Number.isNaN(this.clock) ? s.time : Math.max(this.clock, s.time);
     const p = this.pose(dt);
     const planted = PLANTED.has(this.anim);
-    const bones = this.doll as never;
-    const j = joints(bones, p, planted);
+    const j = joints(this.doll, p, planted);
     // When feet leave or meet the ground the body does not jump.
     if (planted !== this.planted) this.sink += this.hipY - j.hip[1];
     this.planted = planted;
@@ -343,7 +302,7 @@ export class Puppet {
     const { size = 1, sx = 1, sy = 1, spin = 0, facing } = s;
     const m = g.getTransform();
     const scale = Math.hypot(m.a, m.b) * size;
-    const clothes = wardrobe(doll, fineFor(scale));
+    const clothes = wardrobe(doll, scale, partOf);
     const [x, y] = [s.x / size, s.y / size];
     // From the frame of the figure to that of the world, for whatever hangs from it.
     const [cos, sin] = [Math.cos(spin), Math.sin(spin)];
@@ -400,9 +359,7 @@ export class Puppet {
           g.translate(at[0], at[1]);
           g.rotate(deg * RAD);
           if (kx !== 1 || ky !== 1) g.scale(kx, ky);
-          const img =
-            color === undefined ? t.img : color === doll.ink ? t.line : clothes.flat(t, color);
-          g.drawImage(img, t.x, t.y, t.w, t.h);
+          g.drawImage(clothes.image(t, color), t.x, t.y, t.w, t.h);
           g.restore();
         }
       });
@@ -423,31 +380,19 @@ export class Puppet {
     g.restore();
   }
 
-  /** The figure as it stands now, in one colour, to be left behind as an afterimage. */
-  echo(s: Stand, color: number, k = 3): Sprite {
-    const [w, h, ox, oy] = [132, 132, 66, 79];
-    const img = makeCanvas(w * k, h * k);
-    const g = img.getContext('2d')!;
-    g.setTransform(k, 0, 0, k, (ox - s.x) * k, (oy - s.y) * k);
-    this.draw(g, s, color);
-    return { img, ox, oy, k };
-  }
-
   /** Where the tip of something held `len` from the grip is, in the frame of the figure. */
   tip(len: number): Pt {
     const p = this.shown ?? ANIMS.idle(0, this.doll.actor);
-    const j = joints(this.doll as never, p, this.planted);
+    const j = joints(this.doll, p, this.planted);
     return along(j.hand[0], len, j.wp + 90);
   }
 }
 
 /** Has all that a doll needs at a size painted soon, rather than in the middle of a fight. */
 export function dress(doll: Doll, scale: number): void {
-  const w = wardrobe(doll, fineFor(scale));
-  const single = ['chest', 'hips', 'halo', 'head:calm', 'head:shut', 'head:fierce', 'head:hurt'];
-  const pairs = [...Object.keys(doll.limbs), 'weapon'];
-  later([
-    ...single.map((key) => () => void w.get(key, false)),
-    ...pairs.flatMap((key) => [false, true].map((far) => () => void w.get(key, far))),
-  ]);
+  paintSoon(
+    wardrobe(doll, scale, partOf),
+    ['chest', 'hips', 'halo', 'head:calm', 'head:shut', 'head:fierce', 'head:hurt'],
+    [...Object.keys(doll.limbs), 'weapon'],
+  );
 }
