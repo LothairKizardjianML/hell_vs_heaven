@@ -211,6 +211,10 @@ export function showListeningRoom(canvas: HTMLElement): void {
       textContent:
         'Heat is how fierce the fight is. The game sets it from the number of foes, how near they are, and the blows that land. The hunts and the duel have a calm and a heated recording. Played from the score instead, by synthesized instruments, every part can be left out with a click, and those that are faded wait for more heat.',
     }),
+    el('p', {
+      textContent:
+        'The musicians were recorded for Sonatina Symphonic Orchestra by Mattias Westlund and others (CC Sampling Plus 1.0), and for VSCO 2 Community Edition and VCSL by Versilian Studios (CC0).',
+    }),
     choice(TRACKS, (id) => {
       track = id as TrackId | null;
       out.clear();
