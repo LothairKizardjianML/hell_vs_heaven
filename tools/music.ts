@@ -36,7 +36,8 @@ if (args[0] === 'take') {
   const s = SESSIONS[name];
   const request = {
     task_type: 'cover-nofsq',
-    audio_cover_strength: 0.5,
+    // How much of the time it looks at the sketch. Drums need a stricter hand, or they blur.
+    audio_cover_strength: s.heat > 0.5 ? 0.75 : 0.5,
     caption: `${s.words}. ${ALWAYS}`,
     lyrics: '[Instrumental]',
     vocal_language: 'unknown',

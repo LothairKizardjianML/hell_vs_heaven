@@ -73,6 +73,19 @@ export const SESSIONS: Record<string, Session> = {
     words:
       'Main theme. Begins almost in silence: concert harp, low strings and a distant bell, then a solo cello lament, then a lone soprano. War drums and timpani rise, and the whole orchestra with a great mixed choir, French horns and trombones sings the theme, mournful and majestic, then only a bell is left',
   },
+  // The grand part of the title once more, with a stricter hand for its drums. `master.py` joins them.
+  'menu-grand': {
+    piece: 'menu',
+    heat: 0.6,
+    form: ['climb', 'A:all', 'B:all', 'still'],
+    again: 0,
+    key: 'D minor',
+    pulse: 52,
+    meter: 3,
+    seed: 12,
+    words:
+      'Main theme at its height. War drums and timpani rise, then the whole orchestra with a great mixed choir, French horns and trombones sings the theme over pounding drums, mournful and majestic, then only a bell is left',
+  },
   hell: {
     ...hell,
     heat: 0.15,

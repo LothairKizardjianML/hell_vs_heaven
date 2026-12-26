@@ -1,10 +1,10 @@
 """Makes the file that the game plays from what the orchestra recorded.
 
-    python3 tools/master.py <recorded.wav> <from> <to> <out.m4a>
+    python3 tools/master.py <recorded.wav> <from> <to> <out.m4a> [<rest.wav> <at>]
 
 It cuts the recording a little after the end of its round, brings it to one loudness, holds back the
 highest peaks, and packs it as AAC with the encoder of macOS. It also tells how well the end of the
-round fits its start.
+round fits its start. With a second recording, that one takes over at the given second.
 """
 
 import subprocess
@@ -60,10 +60,20 @@ def pitches(x):
     return c / np.linalg.norm(c)
 
 
+def join(a, b, at):
+    """Goes from one recording to another, just after a beat that both of them play."""
+    i, n = int(at * RATE), int(0.8 * RATE)
+    b = b * 10 ** ((loudness(a[i : i + 12 * RATE]) - loudness(b[: 12 * RATE])) / 20)
+    k = np.linspace(0, np.pi / 2, n)[:, None]
+    return np.concatenate([a[:i], a[i : i + n] * np.cos(k) + b[:n] * np.sin(k), b[n:]])
+
+
 def main():
     source, out = sys.argv[1], sys.argv[4]
     start, end = float(sys.argv[2]), float(sys.argv[3])
     x = read(source)
+    if len(sys.argv) > 6:
+        x = join(x, read(sys.argv[5]), float(sys.argv[6]))
     stop = int((end + TRAIL + 0.3) * RATE)
     assert stop <= len(x), "The recording is too short for its round."
     a, b = [x[int(t * RATE) :][: int(TRAIL * RATE)] for t in (start, end)]
