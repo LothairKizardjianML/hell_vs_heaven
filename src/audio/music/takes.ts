@@ -24,7 +24,11 @@ export interface Recording {
 }
 
 export const RECORDINGS: Partial<Record<TrackId, Recording>> = {
-  menu: { calm: { file: 'menu', from: 0, to: 167.796, gain: 1.3 } },
+  menu: { calm: { file: 'menu', from: 0, to: 167.665, gain: 1.3 } },
+  hell: {
+    calm: { file: 'hell', from: 0, to: 99.884, gain: 0.55 },
+    hot: { file: 'hell-hot', from: 0, to: 99.884, gain: 0.75 },
+  },
   moloch: { calm: { file: 'moloch', from: 7.382, to: 80.406 } },
 };
 

@@ -1,10 +1,11 @@
 """Makes the file that the game plays from what the orchestra recorded.
 
-    python3 tools/master.py <recorded.wav> <from> <to> <out.m4a> [<rest.wav> <at>]
+    python3 tools/master.py <recorded.wav> <from> <to> <out.m4a> [<rest.wav> <at> <back>]
 
 It cuts the recording a little after the end of its round, brings it to one loudness, holds back the
 highest peaks, and packs it as AAC with the encoder of macOS. It also tells how well the end of the
-round fits its start. With a second recording, that one takes over at the given second.
+round fits its start. A second recording takes over at the second `at`, up to the end of the round, where
+the first goes on from its own second `back`.
 """
 
 import subprocess
@@ -16,6 +17,8 @@ import numpy as np
 
 # As in `src/audio/player.ts`: for this long after the end of a round, both its ends are heard.
 TRAIL = 1.3
+# Seconds in which one recording fades into another.
+JOIN = 0.8
 LOUD = -17.0
 RATE = 48000
 
@@ -32,6 +35,20 @@ def loudness(x):
     n = int(0.4 * RATE)
     m = np.array([np.mean(x[i : i + n] ** 2) for i in range(0, len(x) - n, n)])
     return 10 * np.log10(np.mean(np.sort(m)[len(m) // 2 :]) + 1e-12)
+
+
+def even(x, much=0.3, most=6.0):
+    """Lifts what is quiet by a part of what it lacks. An empty hall is no place for a laptop."""
+    hop, wide = RATE // 4, 3 * RATE
+    at = np.arange(0, len(x) + hop, hop)
+    power = np.concatenate([[0], np.cumsum(np.mean(x**2, axis=1))])
+    lo, hi = np.clip(at - wide // 2, 0, len(x) - 1), np.clip(at + wide // 2, 1, len(x))
+    level = 10 * np.log10((power[hi] - power[lo]) / (hi - lo) + 1e-9)
+    lift = np.clip((LOUD - level) * much, 0, most)
+    # Slowly, so that nobody hears a hand on the dial.
+    k = np.hanning(17)
+    lift = np.convolve(np.pad(lift, 8, mode="edge"), k / k.sum(), mode="valid")
+    return x * 10 ** (np.interp(np.arange(len(x)), at, lift)[:, None] / 20)
 
 
 def limit(x, top=0.89):
@@ -61,9 +78,8 @@ def pitches(x):
 
 
 def join(a, b, at):
-    """Goes from one recording to another, just after a beat that both of them play."""
-    i, n = int(at * RATE), int(0.8 * RATE)
-    b = b * 10 ** ((loudness(a[i : i + 12 * RATE]) - loudness(b[: 12 * RATE])) / 20)
+    """Goes from one recording to another, while both of them play the same."""
+    i, n = int(at * RATE), int(JOIN * RATE)
     k = np.linspace(0, np.pi / 2, n)[:, None]
     return np.concatenate([a[:i], a[i : i + n] * np.cos(k) + b[:n] * np.sin(k), b[n:]])
 
@@ -73,15 +89,19 @@ def main():
     start, end = float(sys.argv[2]), float(sys.argv[3])
     x = read(source)
     if len(sys.argv) > 6:
-        x = join(x, read(sys.argv[5]), float(sys.argv[6]))
+        rest, at, back = read(sys.argv[5]), float(sys.argv[6]), float(sys.argv[7])
+        i, n = int(at * RATE), 12 * RATE
+        rest *= 10 ** ((loudness(x[i : i + n]) - loudness(rest[:n])) / 20)
+        # Back before the end, or the next bar of the second would still be heard.
+        x = join(join(x, rest, at), x[int((back - JOIN) * RATE) :], end - JOIN)
     stop = int((end + TRAIL + 0.3) * RATE)
     assert stop <= len(x), "The recording is too short for its round."
+    x = even(x[:stop] * 10 ** ((LOUD - loudness(x[:stop])) / 20))
+    over = np.mean(np.abs(x) > 0.89) * 100
+    x = limit(x)
     a, b = [x[int(t * RATE) :][: int(TRAIL * RATE)] for t in (start, end)]
     fit = float(pitches(a) @ pitches(b))
     step = loudness(b) - loudness(a)
-    x = x[:stop] * 10 ** ((LOUD - loudness(x[:stop])) / 20)
-    over = np.mean(np.abs(x) > 0.89) * 100
-    x = limit(x)
     fade = int(0.25 * RATE)
     x[-fade:] *= np.linspace(1, 0, fade)[:, None]
     with tempfile.NamedTemporaryFile(suffix=".wav") as t:
