@@ -85,8 +85,10 @@ def write(kind):
     s.add("clash", drums("X", m, m))
     s.now += 8 * m
 
-    s.add("women", line(B), db=6, lead=True)
-    s.add("horns", line(UNDER_B), db=2)
+    s.add("women", line(B), db=7, lead=True)
+    s.add("violins", line(B), db=5, shift=1, lead=True)
+    s.add("trumpets", line(B), db=0, lead=True)
+    s.add("horns", line(UNDER_B), db=0)
     floor(cb, "f")
     dance(cb, "X.x.x. X..xxx", "234565432345")
     s.add("trombones", pad(cb, "f", 3, 50, 5, how="struck", join=False))
